@@ -2,10 +2,37 @@
 // and an npm install's `npx bringup-mcp login` (bin/bringup-mcp.js). Public, in the engine: never imports
 // src/dashboard or cloud/.
 import { STUDIO } from "../brand/names.js"
-import { login, logout, openInBrowser, STUDIO_URL, tokenPath } from "./login.ts"
+import { login, logout, openInBrowser, readToken, STUDIO_URL, tokenPath } from "./login.ts"
 
 // argv starts at the subcommand: ["login", "--url", "https://..."] or ["logout"]. Returns the exit code.
 export async function connectorCli(argv: string[], say: { out: (m: string) => void; err: (m: string) => void } = { out: (m) => console.log(m), err: (m) => console.error(m) }): Promise<number> {
+	// connect: listen for Studio's commands for this machine until Ctrl-C (people without an MCP client open).
+	if (argv[0] === "connect") {
+		const token = readToken()
+		if (!token) {
+			say.err(`bringup: not connected to ${STUDIO}: \`bringup login\` first`)
+			return 1
+		}
+		const { runsRoot, startMachineListener } = await import("./machine.ts")
+		const { startRunProcess } = await import("../runner/spawn-run.ts")
+		const { bringupHome } = await import("../tools/env.ts")
+		const live = new Set<{ kill(): void }>()
+		const launch = (a: Parameters<typeof startRunProcess>[0]) => {
+			const run = startRunProcess(a)
+			live.add(run)
+			void run.done.then(() => live.delete(run))
+			return run
+		}
+		const l = startMachineListener({ url: token.url, token: token.token, account: token.account, home: bringupHome(), outRoot: runsRoot(), launch, log: say.err })
+		if (!l) return 1
+		say.out(`bringup: listening for ${STUDIO}'s commands for this machine (${token.account}); runs go to ${runsRoot()}. Ctrl-C stops.`)
+		await new Promise<void>((done) => {
+			for (const sig of ["SIGINT", "SIGTERM"] as const) process.once(sig, () => done())
+		})
+		for (const run of live) run.kill()
+		await l.stop()
+		return 0
+	}
 	if (argv[0] === "logout") {
 		say.out(logout() ? `bringup: disconnected from ${STUDIO} (removed ${tokenPath()})` : `bringup: this machine wasn't connected to ${STUDIO}`)
 		return 0

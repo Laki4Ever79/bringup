@@ -17,6 +17,7 @@ if (["--help", "-h", "help"].includes(process.argv[2])) {
   npx bringup-mcp add <client>         put Bringup in claude-desktop, cursor, vscode or windsurf's config (--print: show it)
   npx bringup-mcp setup [domain...]    list the hardware tools, or install board, case, firmware, sim or all
   npx bringup-mcp login --url <studio> connect this machine to ${STUDIO}; logout disconnects
+  npx bringup-mcp connect              take ${STUDIO}'s commands for this machine (continue a design, start one) until Ctrl-C
   npx bringup-mcp bench-log <design> <log>   read a real board's serial log into its design
 
 Docs: https://github.com/Laki4Ever79/bringup/blob/main/docs/mcp.md`)
@@ -28,7 +29,7 @@ Docs: https://github.com/Laki4Ever79/bringup/blob/main/docs/mcp.md`)
 } else if (process.argv[2] === "setup") {
 	const { setupCli } = await import("../src/setup/domains.ts")
 	process.exit(await setupCli(process.argv.slice(3)))
-} else if (process.argv[2] === "login" || process.argv[2] === "logout") {
+} else if (process.argv[2] === "login" || process.argv[2] === "logout" || process.argv[2] === "connect") {
 	// Connect this machine to Bringup Studio (docs/studio.md): every run, the MCP's included, then streams there.
 	const { connectorCli } = await import("../src/connector/cli.ts")
 	process.exit(await connectorCli(process.argv.slice(2)))

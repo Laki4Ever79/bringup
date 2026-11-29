@@ -188,7 +188,14 @@ test("bringup login: the device code is shown, the token is written 0600 and nev
 	const said: string[] = []
 	let polls = 0
 	const fake: typeof fetch = (async (u: string, init?: RequestInit) => {
-		if (u.endsWith("/api/connector/pair")) return Response.json({ deviceCode: "dev-1", userCode: "ABCD-1234", verifyUrl: "https://studio.example/pair", intervalS: 1, expiresInS: 60 })
+		if (u.endsWith("/api/connector/pair")) {
+			// The machine's name and system for Studio's machine picker, nothing else (the joint spec 2026-11-28).
+			const body = JSON.parse(String(init!.body))
+			assert.deepEqual(Object.keys(body), ["machine"])
+			assert.deepEqual(Object.keys(body.machine), ["name", "platform", "arch"])
+			assert.equal(body.machine.platform, process.platform)
+			return Response.json({ deviceCode: "dev-1", userCode: "ABCD-1234", verifyUrl: "https://studio.example/pair", intervalS: 1, expiresInS: 60 })
+		}
 		if (u.endsWith("/api/connector/pair/poll")) {
 			assert.deepEqual(JSON.parse(String(init!.body)), { deviceCode: "dev-1" })
 			return ++polls < 3 ? Response.json({ pending: true }, { status: 202 }) : Response.json({ token: TOKEN, account: "aleksa" })

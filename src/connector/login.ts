@@ -6,7 +6,7 @@
 import { STUDIO } from "../brand/names.js"
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { spawn } from "node:child_process"
-import { homedir } from "node:os"
+import { homedir, hostname } from "node:os"
 import { dirname, join } from "node:path"
 
 // Studio's address. No public domain is settled yet (26 Nov 2026), so there is no default: a guessed domain could send
@@ -62,7 +62,8 @@ export async function login(url: string, open: (u: string) => void, opts: { fetc
 		})
 		return { status: res.status, body: (await res.json().catch(() => ({}))) as Record<string, unknown> }
 	}
-	const start = await post("/api/connector/pair", {})
+	// The machine's name and system for Studio's machine picker, nothing else (the joint spec 2026-11-28).
+	const start = await post("/api/connector/pair", { machine: { name: hostname(), platform: process.platform, arch: process.arch } })
 	if (start.status !== 200) throw new Error(`${STUDIO} at ${base} didn't start a pairing (HTTP ${start.status})`)
 	const p = start.body as unknown as Pairing
 	say(`Open ${p.verifyUrl} and enter the code ${p.userCode} to connect this machine to ${STUDIO}.`)

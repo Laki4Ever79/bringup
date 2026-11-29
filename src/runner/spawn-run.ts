@@ -7,6 +7,8 @@ export interface RunProcessArgs {
 	outDir: string
 	// Flags for src/main.ts after the brief, e.g. --no-hardware, --no-review, --engineer-approval.
 	extraArgs?: string[]
+	// More environment for the run (the machine listener's BRINGUP_PLAN_APPROVED: a plan it checked and approved).
+	env?: Record<string, string>
 }
 
 export interface RunExit {
@@ -56,7 +58,7 @@ export function startRunProcess(args: RunProcessArgs, opts: RunProcessOptions = 
 	// closed terminal), the OS closes the pipe and a run that stays up (--stay, --bench) ends instead of lingering.
 	// Its own process group, so kill() reaches the builds it started too (tsci, pio, QEMU): stopping a run used to leave a
 	// board build running on its own (9 Nov 2026).
-	const child = spawn(bin, argv, { cwd: opts.cwd ?? REPO_ROOT, stdio: ["pipe", "pipe", "pipe"], env: { ...process.env, BRINGUP_PARENT_PIPE: "1" }, detached: true })
+	const child = spawn(bin, argv, { cwd: opts.cwd ?? REPO_ROOT, stdio: ["pipe", "pipe", "pipe"], env: { ...process.env, ...(args.env ?? {}), BRINGUP_PARENT_PIPE: "1" }, detached: true })
 	child.stdin.on("error", () => {}) // the run may exit first; nothing is ever written anyway
 	let stdout = ""
 	let stderr = ""
