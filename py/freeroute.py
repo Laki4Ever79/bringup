@@ -44,6 +44,31 @@ def edge_ring(board, mm):
         board.Add(z)
 
 
+# Every unplated hole (a Tag-Connect's locating holes, a mounting hole) as a keepout for tracks and vias on every copper
+# layer, the fab's hole clearance (HOLE_CLEARANCE_MM) plus half the router's track width around it: it has no copper, so
+# Freerouting didn't know to keep off it (real CNC run 3's contract at 4 layers, 29 Nov 2026: a GND track 0.178 mm from
+# JD1's locating hole against 0.2). Named KEEPOUT, so ses() removes it with the edge ring.
+def hole_keepouts(board, track_mm):
+    for fp in board.GetFootprints():
+        for p in fp.Pads():
+            if p.GetAttribute() != pcbnew.PAD_ATTRIB_NPTH:
+                continue
+            c = p.GetPosition()
+            r = max(p.GetDrillSize().x, p.GetDrillSize().y) // 2 + pcbnew.FromMM(0.2 + 0.05 + track_mm / 2)
+            z = pcbnew.ZONE(board)
+            z.SetIsRuleArea(True)
+            z.SetDoNotAllowTracks(True)
+            z.SetDoNotAllowVias(True)
+            z.SetDoNotAllowPads(False)
+            z.SetZoneName(KEEPOUT)
+            z.SetLayerSet(pcbnew.LSET.AllCuMask())
+            o = z.Outline()
+            o.NewOutline()
+            for (dx, dy) in ((-r, -r), (r, -r), (r, r), (-r, r)):
+                o.Append(c.x + dx, c.y + dy)
+            board.Add(z)
+
+
 def inner_keepout(board):
     box = board.GetBoardEdgesBoundingBox()
     z = pcbnew.ZONE(board)
@@ -72,6 +97,7 @@ def dsn(pcb, out, track, clearance, via, drill, edge):
     nc.SetViaDiameter(pcbnew.FromMM(via))
     nc.SetViaDrill(pcbnew.FromMM(drill))
     edge_ring(b, edge)
+    hole_keepouts(b, track)
     # Before any zone is removed: after that, GetFootprints() hands back raw SWIG objects (the arm, 27 Nov 2026:
     # "'SwigPyObject' object has no attribute 'Pads'").
     # Ground isn't Freerouting's job on 4 layers: In1 is its plane and stitch joins every ground pad to it by a via.

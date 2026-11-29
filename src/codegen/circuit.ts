@@ -1891,6 +1891,29 @@ function layoutUncached(s: ContractSnapshot, opts: PlacementOptions): Layout {
 	// Any other part with its own pin parts (wired to its pins) is placed before them, for the same reason: a support
 	// placed before its part has no pin to sit beside.
 	const owners = new Set(supportParts(s).flatMap((sp) => (sp.added && "ref" in sp.a ? [sp.a.ref] : [])))
+	// A series power switch beside the connector that feeds it (lead-2, 28 Nov 2026): a part with pins on two wide rails,
+	// the input (the one with fewer pads, which a connector on the board brings in) and the output (which goes on to the
+	// rest), goes beside that connector, with the parts on the input rail alone (a buck's VIN). Left at the centre, real
+	// CNC run 3's e-stop MOSFET Q2 and buck U10 pulled VMOT from the corner jack J2 across VMOT_SW's drivers: In2 split
+	// VMOT into three islands (necks 12, 1 and 6 mm) and VMOT_SW to a 2 mm neck, and two bigger boards didn't help.
+	{
+		const wide = new Set([...supplyWidths(s)].filter(([n, w]) => n !== "GND" && w > DEFAULT_TRACE_MM).map(([n]) => n))
+		const ends = generatedNets(s)
+		const railsOf = new Map<string, Set<string>>()
+		for (const [net, list] of ends) if (wide.has(net)) for (const e of list) { const r = e.split(".")[0]; railsOf.set(r, (railsOf.get(r) ?? new Set()).add(net)) }
+		// The board's connectors sit at fixed spots on their edges (connectorPosition), not among the placed parts.
+		const feeds = (s.values.connectors ?? []).map((c) => ({ ref: c.ref, ...connectorPosition(c, W, H) }))
+		for (const p of free) {
+			const rails = railsOf.get(p.ref)
+			if (done.has(p.ref) || !rails || rails.size !== 2) continue
+			const [input, output] = [...rails].sort((a, b) => (ends.get(a)?.length ?? 0) - (ends.get(b)?.length ?? 0))
+			const feed = feeds.find((c) => railsOf.get(c.ref)?.has(input) && !railsOf.get(c.ref)?.has(output))
+			if (!feed) continue
+			const at = { x: feed.x, y: feed.y }
+			put(p, at)
+			for (const q of free) if (!done.has(q.ref) && railsOf.get(q.ref)?.size === 1 && railsOf.get(q.ref)!.has(input)) put(q, at)
+		}
+	}
 	for (const p of free) if (owners.has(p.ref)) put(p, centre)
 	const supports = [...pinEndedSupports(s)].sort((a, b) => first(a) - first(b))
 	for (const sp of supports) {
@@ -2465,11 +2488,14 @@ export function powerPlaneRegions(s: ContractSnapshot, placement?: Map<string, P
 		return { x: (b.ox ?? b.x) + (at?.x ?? 0), y: (b.oy ?? b.y) + (at?.y ?? 0) }
 	}
 	const sup = supportParts(s)
+	const resistors = new Set(sup.filter((x) => x.spec.kind === "resistor").map((x) => x.ref))
 	const rails = nets.map((net) => ({
 		net,
 		points: [
-			...(gen.get(net) ?? []).map((e) => centre(e.split(".")[0], e.split(".")[1])),
-			...sup.filter((x) => ("net" in x.a && x.a.net === net) || ("net" in x.b && x.b.net === net)).map((x) => centre(x.ref)),
+			...(gen.get(net) ?? []).filter((e) => !resistors.has(e.split(".")[0])).map((e) => centre(e.split(".")[0], e.split(".")[1])),
+			// A resistor on the rail (a MOSFET gate's pull-up) draws no rail current: no region of its own for it, the router
+			// joins it with a thin track (real CNC run 3's R13 cut a one-pad VMOT island out of VMOT_SW's region).
+			...sup.filter((x) => x.spec.kind !== "resistor" && (("net" in x.a && x.a.net === net) || ("net" in x.b && x.b.net === net))).map((x) => centre(x.ref)),
 		].filter((p): p is { x: number; y: number } => p !== null),
 	}))
 	// Need-weighted (lead-2, 27 Nov 2026): a rail whose region narrows under its IPC-2221 width between its pads takes

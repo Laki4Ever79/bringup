@@ -811,9 +811,18 @@ export function supplyWiring(c: ContractSnapshot, o: { boardFailed?: boolean } =
 	// Not while the board doesn't build: the regions are those of a layout that failed (real CNC run 3, 27 Nov 2026: every
 	// build failed placement, yet the plane check judged that layout, and the architect grew the board to 140×100 for
 	// copper on a board that never existed).
-	for (const r of o.boardFailed ? [] : powerPlaneRegions(c)) {
+	// A rail whose region is in more than one piece is split by another rail's region: that is where its parts sit, not
+	// the board's size (real CNC run 3: VMOT in three islands across VMOT_SW, and the architect grew the board twice for
+	// nothing). Said so once, instead of the neck; a narrower neck on a single region stays a room question.
+	const regions = o.boardFailed ? [] : powerPlaneRegions(c)
+	const split = new Set(regions.filter((r, i) => regions.findIndex((x) => x.net === r.net) !== i).map((r) => r.net))
+	for (const net of split) {
+		const by = regions.filter((r) => r.net !== net).map((r) => r.net).filter((n, i, a) => a.indexOf(n) === i)
+		v.push({ kind: "track-width-narrow", message: `${net} is split by ${by.join(" and ")} on the power layer (In2): its region falls into ${regions.filter((r) => r.net === net).length} separate pieces, so a larger board won't help. Move the parts on ${net} together (a switch between two rails beside the connector that feeds it)`, fields: ["parts"], affects: ["architect"] })
+	}
+	for (const r of regions) {
 		const need = supplyWidths(c).get(r.net)
-		if (need !== undefined && r.neckMm < need)
+		if (need !== undefined && r.neckMm < need && !split.has(r.net))
 			v.push({ kind: "track-width-narrow", message: `${r.net} needs ${need} mm of 1 oz copper for its peak (IPC-2221, 10 °C rise, an estimate), but its region of the power layer (In2) narrows to ${r.neckMm} mm between its pads: move its parts closer together, or give the board room`, fields: ["outline", "parts"], affects: ["architect"] })
 	}
 	// A rail wider than a track reaching a pin (MAX_TRACK_MM) with the pour taken was a violation here (rail-current-copper);
