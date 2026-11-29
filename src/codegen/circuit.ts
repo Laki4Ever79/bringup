@@ -873,7 +873,7 @@ function so8eFootprint(name = SO8E_FOOTPRINT): string {
 // The footprints the generator draws itself (a module's land pattern, or a part tscircuit's string doesn't draw right):
 // the land pattern as JSX, or null for a tscircuit footprint string. test/footprint-clearance.test.ts skips these.
 export function ownFootprint(footprint: string): string | null {
-	return MODULES[footprint] ? moduleFootprint(MODULES[footprint]) : footprint === MIC_FOOTPRINT ? micFootprint() : footprint === IMU_FOOTPRINT ? imuFootprint() : footprint === SO8E_FOOTPRINT || footprint === DDA_FOOTPRINT ? so8eFootprint(footprint) : footprint === XT60_FOOTPRINT ? xt60Footprint() : footprint === SY8368_FOOTPRINT ? sy8368Footprint() : footprint === DC091_FOOTPRINT ? dc091Footprint() : null
+	return MODULES[footprint] ? moduleFootprint(MODULES[footprint]) : footprint === MIC_FOOTPRINT ? micFootprint() : footprint === IMU_FOOTPRINT ? imuFootprint() : footprint === SHT4X_FOOTPRINT ? sht4xFootprint() : footprint === SO8E_FOOTPRINT || footprint === DDA_FOOTPRINT ? so8eFootprint(footprint) : footprint === XT60_FOOTPRINT ? xt60Footprint() : footprint === SY8368_FOOTPRINT ? sy8368Footprint() : footprint === DC091_FOOTPRINT ? dc091Footprint() : null
 }
 export const IMU_FOOTPRINT = "lga14_2.5x3"
 export const IMU_BODY = { w: 3.0, h: 2.5 }
@@ -887,6 +887,26 @@ export function imuLands(): { pin: number; x: number; y: number; w: number; h: n
 	for (let k = 0; k < 3; k++) out.push({ pin: 12 + k, x: 0.5 - 0.5 * k, y: row, w: 0.3, h: 0.575 })
 	return out
 }
+// Sensirion SHT4x DFN-4 (1.5 x 1.5 mm): its own recommended land pattern (SHT4x datasheet V7.3, section 5.3, Figure 17
+// "Recommended land pattern"; pins from Figure 18): 0.5 x 0.3 mm pads, centres 1.4 mm apart across and 0.8 mm along, pin 1
+// top left, then counter-clockwise (1 SDA, 2 SCL, 3 VDD, 4 VSS). No copper under the sensor (Figure 17's note: the die pad
+// left bare, it would heat-sink the heater). It was on the footprinter's generic dfn4, pads spanning 5.3 mm (29 Nov 2026).
+export const SHT4X_FOOTPRINT = "sht4x_dfn4"
+const SHT4X_LANDS = [
+	{ pin: 1, x: -0.7, y: 0.4 },
+	{ pin: 2, x: -0.7, y: -0.4 },
+	{ pin: 3, x: 0.7, y: -0.4 },
+	{ pin: 4, x: 0.7, y: 0.4 },
+]
+function sht4xFootprint(): string {
+	const pads = SHT4X_LANDS.map((p) => `<smtpad portHints={["pin${p.pin}"]} pcbX="${p.x}mm" pcbY="${p.y}mm" width="0.5mm" height="0.3mm" shape="rect" />`).join("")
+	// The 1.5 mm body on silkscreen, 0.25 mm outside it, the pin-1 corner marked.
+	const h = 0.75 + 0.25
+	const outline = [[-h, -h], [h, -h], [h, h], [-h, h], [-h, -h]].map(([x, y]) => `{ x: ${x}, y: ${y} }`).join(", ")
+	const dot = `<silkscreenpath route={[{ x: ${-h - 0.3}, y: ${h} }, { x: ${-h - 0.3}, y: ${h - 0.3} }]} />`
+	return clearSilk(`{<footprint>${pads}<silkscreenpath route={[${outline}]} />${dot}</footprint>}`)
+}
+
 function imuFootprint(): string {
 	const n = (v: number) => `${+v.toFixed(4)}mm`
 	const pads = imuLands().map((p) => `<smtpad portHints={["pin${p.pin}"]} pcbX="${n(p.x)}" pcbY="${n(p.y)}" width="${n(p.w)}" height="${n(p.h)}" shape="rect" />`).join("")
@@ -968,7 +988,7 @@ const FOOTPRINT_SIZE: Record<string, [number, number]> = {
 	// A 3-pin 2.54 mm header (a servo's plug).
 	pinrow3: [8.6, 3.6],
 	// SC-70-6 (the LM66100 ideal diode): about 2.8 × 2.6 mm with pads (an estimate of the footprinter's sot363).
-	sot363: [2.8, 2.6], [MODULE_FOOTPRINT]: [MODULE_BODY.w, MODULE_BODY.h], esp32_s3_mini_1: [S3_BODY.w, S3_BODY.h], esp32_wroom_32e: [WROOM_BODY.w + 1, WROOM_BODY.h + 0.5], [IMU_FOOTPRINT]: [3.6, 3.1], nrs4018: [5.6, 4.4], spm7054: [8.8, 7.6], [SO8E_FOOTPRINT]: [7.2, 5.4], [DDA_FOOTPRINT]: [7.2, 5.4], [SY8368_FOOTPRINT]: [3.9, 3.6], [XT60_FOOTPRINT]: [9.4, 17], [DC091_FOOTPRINT]: [13.6, 10.6],
+	sot363: [2.8, 2.6], [MODULE_FOOTPRINT]: [MODULE_BODY.w, MODULE_BODY.h], esp32_s3_mini_1: [S3_BODY.w, S3_BODY.h], esp32_wroom_32e: [WROOM_BODY.w + 1, WROOM_BODY.h + 0.5], [IMU_FOOTPRINT]: [3.6, 3.1], [SHT4X_FOOTPRINT]: [2.6, 2.0], nrs4018: [5.6, 4.4], spm7054: [8.8, 7.6], [SO8E_FOOTPRINT]: [7.2, 5.4], [DDA_FOOTPRINT]: [7.2, 5.4], [SY8368_FOOTPRINT]: [3.9, 3.6], [XT60_FOOTPRINT]: [9.4, 17], [DC091_FOOTPRINT]: [13.6, 10.6],
 	// The S2B-PH-K housing's courtyard: 6.9 × 5.5 mm, not centred on the part (FOOTPRINT_OFFSET).
 	jst2_ph: [6.9, 5.5],
 	// JST XH 4-pin vertical (a CNC's stepper plug, B4B-XH-A): tscircuit's own courtyard, 13.4 × 6.75 mm, 0.525 mm behind
@@ -1066,6 +1086,10 @@ export function sotPinOffset(footprint: string, pin: number): { x: number; y: nu
 function ownPadOffset(footprint: string, pin: number): { x: number; y: number } | null {
 	if (footprint === IMU_FOOTPRINT) {
 		const l = imuLands().find((x) => x.pin === pin)
+		return l ? { x: l.x, y: l.y } : null
+	}
+	if (footprint === SHT4X_FOOTPRINT) {
+		const l = SHT4X_LANDS.find((x) => x.pin === pin)
 		return l ? { x: l.x, y: l.y } : null
 	}
 	if ((footprint === SO8E_FOOTPRINT || footprint === DDA_FOOTPRINT) && pin >= 1 && pin <= 9) return pin === 9 ? { x: 0, y: 0 } : pin <= 4 ? { x: -2.7, y: +(1.905 - 1.27 * (pin - 1)).toFixed(3) } : { x: 2.7, y: +(-1.905 + 1.27 * (pin - 5)).toFixed(3) }
