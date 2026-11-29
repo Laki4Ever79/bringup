@@ -125,6 +125,9 @@ function fakeStudio() {
 	const got = new Map()
 	const commanded = new Set()
 	let polls = 0
+	// The machine channel (Studio's commands for this machine, src/connector/machine.ts): queued here, replies kept.
+	const machineQueue = []
+	const machineReplies = []
 	const json = (res, code, body) => res.writeHead(code, { "content-type": "application/json" }).end(JSON.stringify(body))
 	const server = createServer((req, res) => {
 		let body = ""
@@ -134,6 +137,12 @@ function fakeStudio() {
 			if (url === "/api/connector/pair") return json(res, 200, { deviceCode: "dc-1", userCode: "CISM-0KE1", verifyUrl: `${base}/verify`, intervalS: 1, expiresInS: 60 })
 			if (url === "/api/connector/pair/poll") return ++polls < 2 ? json(res, 202, { pending: true }) : json(res, 200, { token: TOKEN, account: "ci-smoke" })
 			if (url === "/verify") return res.writeHead(200).end("approved")
+			if (url.startsWith("/api/connector/machine/")) {
+				if (req.headers.authorization !== `Bearer ${TOKEN}`) return json(res, 401, { error: "bad token" })
+				if (url.startsWith("/api/connector/machine/replies")) return (machineReplies.push(JSON.parse(body)), json(res, 200, {}))
+				if (machineQueue.length) return json(res, 200, { commands: machineQueue.splice(0) })
+				return void setTimeout(() => json(res, 200, { commands: [] }), 1000)
+			}
 			const m = /^\/api\/connector\/runs\/([^/?]+)\/(sync|commands)/.exec(url)
 			if (!m) return json(res, 404, {})
 			if (req.headers.authorization !== `Bearer ${TOKEN}`) return json(res, 401, { error: "bad token" })
@@ -148,7 +157,7 @@ function fakeStudio() {
 	})
 	let base = ""
 	const ready = new Promise((r) => server.listen(0, "127.0.0.1", () => ((base = `http://127.0.0.1:${server.address().port}`), r())))
-	return { ready, url: () => base, got, close: () => (server.closeAllConnections(), server.close()) }
+	return { ready, url: () => base, got, machineQueue, machineReplies, close: () => (server.closeAllConnections(), server.close()) }
 }
 
 const LOGGER = "BLE temperature logger, USB-C, 50x30 mm"
@@ -400,6 +409,37 @@ await step("Studio got the run streamed, and its command back in the run", async
 	const cmds = join(lastRun.outDir, "bench-commands.jsonl")
 	if (!existsSync(cmds) || !/"cmd":"H 0 0"/.test(readFileSync(cmds, "utf8"))) throw new Error("Studio's command didn't reach the run's bench-commands.jsonl")
 	return `${got.size} files of ${id}; the command written back`
+})
+// Studio continues a design on this machine (the joint spec 2026-11-28): `bringup-mcp connect` listens, Studio queues a
+// continue of the last design, the machine runs it as a scripted run, streams it under its own id, and replies.
+await step("Studio continues a design on this machine (bringup-mcp connect)", async () => {
+	if (!lastRun) throw new Error("no design to continue")
+	// Node itself, no shell (a shell's kill on Windows would leave connect running): the installed copy's bin with --packed.
+	const bin = packed ? join(user, "node_modules", "bringup-mcp", "bin", "bringup-mcp.js") : "bin/bringup-mcp.js"
+	const cmd = spawn(process.execPath, [bin, "connect"], { cwd: packed ? user : undefined, env, stdio: ["pipe", "pipe", "pipe"] })
+	let said = ""
+	cmd.stdout.on("data", (d) => (said += d))
+	cmd.stderr.on("data", (d) => (said += d))
+	try {
+		const parentId = basename(lastRun.outDir)
+		studio.machineQueue.push({ id: "m-1", kind: "continue", account: "ci-smoke", body: { runId: parentId, text: "make the board 50 mm wide" } })
+		const t = Date.now()
+		const reply = (state) => studio.machineReplies.find((r) => r.id === "m-1" && r.state === state)
+		while (!reply("ended") && !reply("refused") && Date.now() - t < 20 * 60_000) await new Promise((r) => setTimeout(r, 2000))
+		if (reply("refused")) throw new Error(`refused: ${reply("refused").reason}`)
+		const started = reply("started"), ended = reply("ended")
+		if (!started || !ended) throw new Error(`no ${started ? "ended" : "started"} reply in 20 min; connect said: ${said.slice(-600)}`)
+		const dir = join(env.BRINGUP_OUT, started.runId)
+		const parent = JSON.parse(readFileSync(join(dir, "parent.json"), "utf8"))
+		if (parent.runId !== parentId) throw new Error(`parent.json names ${parent.runId}, not ${parentId}`)
+		if (!ended.settled) throw new Error(`the continued run ${started.runId} ended unsettled (exit ${ended.code})`)
+		const streamed = studio.got.get(started.runId)
+		if (!streamed?.has("contract.json")) throw new Error(`the new run ${started.runId} didn't stream to Studio (${streamed?.size ?? 0} files)`)
+		return `run ${started.runId} from ${parentId} rev ${started.parentRevision}: settled; ${streamed.size} files streamed`
+	} finally {
+		cmd.stdin.end()
+		cmd.kill()
+	}
 })
 await step("bringup-mcp logout", async () => {
 	await cli("logout")
