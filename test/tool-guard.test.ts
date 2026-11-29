@@ -4,10 +4,7 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import { guardTool } from "../src/agents/common.ts"
-import { BringupState } from "../src/runtime.ts"
-import { OWNERS } from "../src/contract/types.ts"
-import { fixtureContract } from "./fixture.ts"
-import { tempDir } from "./helpers.ts"
+import { DesignContract } from "../src/contract/contract.ts"
 
 test("a throwing tool returns its error to the agent instead of throwing", async () => {
 	const t = guardTool({ type: "function", name: "boom", description: "", parameters: {}, invoke: async () => { throw new Error('chip support: "VCC" is no end and no pin of U7 ()') } } as never) as { invoke: (a: unknown) => Promise<{ status: string; error: string }> }
@@ -18,11 +15,12 @@ test("a throwing tool returns its error to the agent instead of throwing", async
 	assert.equal(await ok.invoke({}), 42)
 })
 
-test("a part with no pins is refused with the part named", () => {
-	const state = new BringupState(tempDir(), 3000)
-	const b = fixtureContract()
-	const parts = [...b.values.parts!, { ref: "U7", role: "enable-gate", mpn: "SN74LVC1G32DBVR", lcsc: "C19829663", footprint: "sot23_5", pins: [] }]
-	const r = state.contract.propose({ field: "parts", value: parts as never, by: OWNERS.parts, baseVersion: 0 })
-	assert.notEqual(r.status, "applied")
-	assert.match(JSON.stringify(r), /every part needs its pins .* U7 \(SN74LVC1G32DBVR\) has none/)
+test("a catalog part written without the pins its entry lists is refused with the part named; with its pins it applies", () => {
+	const c = new DesignContract()
+	c.setCatalog([{ role: "enable-gate", mpn: "SN74LVC1G32DBVR", lcsc: "C19829663", pins: ["A", "B", "GND", "Y", "VCC"] } as never])
+	const gate = { ref: "U7", role: "enable-gate", mpn: "SN74LVC1G32DBVR", lcsc: "C19829663", footprint: "sot23_5", pins: [] as string[] }
+	const r = c.propose({ field: "parts", value: [gate], by: "parts", baseVersion: 0 })
+	assert.equal(r.status, "invalid")
+	assert.match((r as { reason: string }).reason, /every part needs its pins .* U7 \(SN74LVC1G32DBVR\) has none; its catalog pins are A, B, GND, Y, VCC/)
+	assert.equal(c.propose({ field: "parts", value: [{ ...gate, pins: ["A", "B", "GND", "Y", "VCC"] }], by: "parts", baseVersion: 0 }).status, "applied")
 })

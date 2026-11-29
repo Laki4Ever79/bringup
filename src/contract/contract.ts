@@ -115,6 +115,12 @@ export class DesignContract {
 					this.catalog!.filter((c) => c.role === role).map((c) => `${c.mpn} (${c.lcsc ?? "no LCSC"})`).join(", ") || "none in the catalog"
 				return `only catalog parts are allowed: ${unknown.map((u) => `${u.ref} ${u.mpn} is not in the catalog; options for role ${u.role}: ${options(u.role)}`).join("; ")}`
 			}
+			// A catalog part written without the pins its entry lists can't be wired, and chip support threw on it (real CNC
+			// run 4, 29 Nov 2026: U7, the enable gate, with pins [], halted the architect). Checked after membership, and only
+			// against the catalog: a part the catalog lists no pins for is left as written.
+			const byMpn = new Map(this.catalog.map((c) => [c.mpn.toLowerCase(), c]))
+			const noPins = (p.value as ContractValues["parts"]).filter((part) => part.pins.length === 0 && ((byMpn.get(part.mpn.toLowerCase()) as { pins?: string[] } | undefined)?.pins?.length ?? 0) > 0)
+			if (noPins.length) return `every part needs its pins (names, as its catalog entry lists them): ${noPins.map((part) => `${part.ref} (${part.mpn}) has none; its catalog pins are ${((byMpn.get(part.mpn.toLowerCase()) as { pins?: string[] }).pins ?? []).join(", ")}`).join("; ")}`
 		}
 		if (p.field === "pins") {
 			const mcus = new Set((this.values.parts ?? []).filter((part) => part.role === "mcu").map((part) => part.ref))
@@ -247,10 +253,6 @@ export function shapeError(field: FieldName, value: unknown): string | null {
 			if (shape) return shape
 			const noReason = (value as { ref: string; reason?: unknown }[]).filter((p) => p.reason !== undefined && typeof p.reason !== "string")
 			if (noReason.length) return `part reason must be a string: ${noReason.map((p) => p.ref).join(", ")}`
-			// A part with no pins can't be wired, and chip support threw on it (real CNC run 4, 29 Nov 2026: U7, the enable
-			// gate, written with pins: [], halted the architect).
-			const noPins = (value as { ref: string; mpn: string; pins: unknown[] }[]).filter((p) => p.pins.length === 0 || !p.pins.every(isStr))
-			if (noPins.length) return `every part needs its pins (names, as its catalog entry lists them): ${noPins.map((p) => `${p.ref} (${p.mpn})`).join(", ")} has none`
 			const badNets = (value as { ref: string; nets?: unknown }[]).filter((p) => p.nets !== undefined && !(obj(p.nets) && Object.values(p.nets).every(isStr)))
 			if (badNets.length) return `part nets must map a pin to a rail name or "GND", e.g. { "2": "5V", "6": "GND" }: ${badNets.map((p) => p.ref).join(", ")}`
 			const bad = (value as { ref: string; role: string }[]).filter((p) => !(PART_ROLES as readonly string[]).includes(p.role))
