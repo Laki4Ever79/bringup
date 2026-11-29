@@ -193,7 +193,8 @@ test("every chip and the added resistor get a fixed position", () => {
 
 test("ESP32-C3-MINI-1 gets the module land pattern with datasheet pin numbers", () => {
 	const src = circuitFromContract(fixtureContract())
-	assert.equal(src.match(/<smtpad /g)?.length, 53)
+	// The module's own pads only (other parts may draw their own land patterns too: the SHT40's, 29 Nov 2026).
+	assert.equal(src.split("\n").find((l) => /<chip name="U1"/.test(l))?.match(/<smtpad /g)?.length, 53)
 	assert.match(src, /name="U1"[^>]*pinLabels=\{\{[^}]*pin22: "GPIO8"/)
 	assert.match(src, /pin23: "GPIO9"/)
 	assert.match(src, /pin16: "GPIO10"/)

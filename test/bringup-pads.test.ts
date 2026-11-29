@@ -68,7 +68,11 @@ test("bring-up pads never change the smallest board, and a pad with no room is d
 	const tiny = logger()
 	tiny.values.outline = { ...tiny.values.outline!, widthMm: 24, heightMm: 18 }
 	const { placed, unplaced } = bringupPads(tiny)
-	assert.equal(placed.length + unplaced.length, bringupNets(tiny).filter((n) => !recoveryPads(tiny).placed.some((p) => p.net === n)).length)
+	// The recovery pads' nets (BOOT's and GND) get no bring-up pad, whether or not those pads found room (the 24 x 18 board
+	// leaves one unplaced since the SHT40 sits on its own land pattern, 29 Nov 2026).
+	const rec = recoveryPads(tiny)
+	const recNets = new Set([...rec.placed.map((p) => p.net), ...rec.unplaced])
+	assert.equal(placed.length + unplaced.length, bringupNets(tiny).filter((n) => !recNets.has(n)).length)
 })
 
 test("the report lists the bring-up pads under Added for you, with how to turn them off", () => {
