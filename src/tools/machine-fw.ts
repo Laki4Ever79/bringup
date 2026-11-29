@@ -11,7 +11,8 @@ import type { ContractSnapshot } from "../contract/types.ts"
 import { fluidncConfig } from "../cnc/fluidnc.ts"
 import { grblhalMcuProblem } from "../cnc/grblhal.ts"
 import { defaultCheckCatalog } from "../mechanics/checks.ts"
-import { buildGrblhal, grblhalReady } from "./grblhal-build.ts"
+import { buildGrblhal, GRBLHAL_PACK, grblhalReady, pioAt } from "./grblhal-build.ts"
+import { toolAt } from "./env.ts"
 import { run } from "./exec.ts"
 
 export interface MachineFwArtifact {
@@ -28,11 +29,12 @@ export interface MachineFwArtifact {
 	fsImage?: string // FluidNC's LittleFS image with config.yaml
 }
 
-export const fluidncClone = (root: string) => join(root, "tools/FluidNC")
+export const fluidncClone = (root: string) => toolAt(root, "tools/FluidNC") ?? join(root, "tools/FluidNC")
+export const FLUIDNC_PACK = "npx bringup-mcp setup fluidnc (FluidNC and its pinned ESP32 platform, about 2.9 GB, measured)"
 // FluidNC's platform, pinned in its platformio.ini (pioarduino platform-espressif32 55.03.39).
 const FLUIDNC_PLATFORM = "55.03.39"
 export function fluidncReady(root: string): boolean {
-	if (!existsSync(join(fluidncClone(root), "platformio.ini")) || !existsSync(join(root, ".venv/bin/pio"))) return false
+	if (!existsSync(join(fluidncClone(root), "platformio.ini")) || !existsSync(pioAt(root))) return false
 	const core = process.env.PLATFORMIO_CORE_DIR ?? join(homedir(), ".platformio")
 	try {
 		return String(JSON.parse(readFileSync(join(core, "platforms/espressif32/platform.json"), "utf8")).version).startsWith(FLUIDNC_PLATFORM)
@@ -83,12 +85,12 @@ export async function buildMachineFirmware(root: string, s: ContractSnapshot, di
 	if (fw === "grblhal") {
 		const mcu = grblhalMcuProblem(s.values.parts ?? [])
 		if (mcu) return { firmware: fw, result: "not run", reason: mcu }
-		if (!grblhalReady(root)) return { firmware: fw, result: "not run", reason: "grblHAL's STM32F4xx clone (tools/grblhal-STM32F4xx) or PlatformIO isn't installed: the machine's firmware isn't built" }
+		if (!grblhalReady(root)) return { firmware: fw, result: "not run", reason: `grblHAL's STM32F4xx clone or PlatformIO isn't installed, so the machine's firmware isn't built: ${GRBLHAL_PACK}` }
 		const r = buildGrblhal({ root, dir, s, env: "bringup_cnc" })
 		return r.ok ? { firmware: fw, result: "built", ...pioSizes(r.out), ms: Date.now() - t0, image: r.elf } : { firmware: fw, result: "failed", reason: firstError(r.out), ms: Date.now() - t0 }
 	}
 	if (fw === "fluidnc") {
-		if (!fluidncReady(root)) return { firmware: fw, result: "not run", reason: `FluidNC's clone (tools/FluidNC) or its pinned platform (pioarduino ${FLUIDNC_PLATFORM}, about 2.9 GB on disk) isn't installed: the machine's firmware isn't built` }
+		if (!fluidncReady(root)) return { firmware: fw, result: "not run", reason: `FluidNC or its pinned platform (pioarduino ${FLUIDNC_PLATFORM}) isn't installed, so the machine's firmware isn't built: ${FLUIDNC_PACK}` }
 		const cat = defaultCheckCatalog()
 		const config = cat ? fluidncConfig(s, cat.mech) : null
 		if (!config) return { firmware: fw, result: "failed", reason: "no config.yaml: the machine's pins or numbers are incomplete" }
@@ -99,8 +101,8 @@ export async function buildMachineFirmware(root: string, s: ContractSnapshot, di
 		mkdirSync(join(src, "FluidNC/data"), { recursive: true })
 		writeFileSync(join(src, "FluidNC/data/config.yaml"), config)
 		// Its build flags run `python git-version.py`: the venv's python first on PATH (there is no bare `python` beside it).
-		const env = { PATH: `${join(root, ".venv/bin")}:${process.env.PATH ?? ""}` }
-		const pio = join(root, ".venv/bin/pio")
+		const pio = pioAt(root)
+		const env = { PATH: `${dirname(pio)}${process.platform === "win32" ? ";" : ":"}${process.env.PATH ?? ""}` }
 		const bin = join(src, ".pio/build/wifi/firmware.bin")
 		let b = await run(pio, ["run", "-e", "wifi"], { cwd: src, timeoutMs: 30 * 60_000, env })
 		// A library that failed to download (the registry, GitHub, another PlatformIO beside it) fails the build before

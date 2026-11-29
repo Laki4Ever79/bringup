@@ -9,13 +9,19 @@
 import { PRODUCT } from "../brand/names.js"
 import { spawn } from "node:child_process"
 import { createHash } from "node:crypto"
-import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs"
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs"
+import { homedir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { BIN, VENV, bringupHome } from "../tools/env.ts"
 import { QEMU_BINS } from "../tools/qemu.ts"
 
-export type Domain = "board" | "case" | "firmware" | "sim"
+export type Domain = "board" | "case" | "firmware" | "sim" | "grblhal" | "fluidnc"
+// The domains every kind of design can use: what "all" installs. A CNC's packs are pulled only for a CNC of that
+// firmware, or by name (the user, 27 Nov 2026: "only what they need. Like if they want to build CNCs, only they pull
+// needed deps"; FluidNC's alone is 2.9 GB).
+export const GENERAL_DOMAINS: Domain[] = ["board", "case", "firmware", "sim"]
+export const CNC_DOMAINS: Domain[] = ["grblhal", "fluidnc"]
 export interface DomainInfo {
 	what: string
 	sizeMb: number
@@ -36,6 +42,14 @@ export const DOMAINS: Record<Domain, DomainInfo> = {
 	// release's tarballs (Linux 32 MB, macOS 8 MB, Windows 74 MB) and MuJoCo's wheel; an ESTIMATE, not measured clean.
 	sim: { what: "MuJoCo 3.17 and Espressif's QEMU 9.2.2, pinned (a robot's firmware driving its physics model)", sizeMb: 180, seconds: 40, gives: "a robot's drive proven in simulation: its own firmware in QEMU driving the MuJoCo model", needs: "QEMU's system libraries: on Linux `sudo apt install libsdl2-2.0-0 libpixman-1-0 libgcrypt20 libglib2.0-0` (libslirp comes with setup), on macOS `brew install libgcrypt glib pixman sdl2 libslirp`" },
 	firmware: { what: "PlatformIO 6.2, pinned (the firmware's build tool; installing it takes seconds). The first firmware build then downloads the chip's platform and compiler, about 1 GB more (an estimate), which made that first build take 2.5-3 min on GitHub's runners", sizeMb: 125, seconds: 15, gives: "firmware built against the board's real pin map" },
+	// A CNC on grblHAL (src/tools/grblhal-build.ts, machine-fw.ts, cnc-sim.ts): grblHAL's STM32F4xx driver at a pinned
+	// commit with its submodules (43 MB), and Renode 1.17 for the simulated machine (184 MB, Linux only). The first
+	// firmware build then fetches the STM32 platform and compiler: about 1 GB (an estimate). Measured on this laptop, 29
+	// Nov 2026; not yet on a clean container.
+	grblhal: { what: "grblHAL's STM32F4xx driver, pinned, and Renode 1.17 (a CNC's grblHAL firmware and its simulated machine)", sizeMb: 230, seconds: 60 /* measured on a dev laptop */, gives: "a grblHAL CNC's own firmware built from its pin map, and the machine simulated in Renode", needs: "the firmware domain first (npx bringup-mcp setup firmware); Renode's simulation runs on Linux only" },
+	// A CNC on FluidNC: FluidNC at a pinned commit (22 MB) and its own pinned ESP32 platform (pioarduino 55.03.39), which
+	// `pio pkg install -e wifi` fetches: +2.86 GB in ~/.platformio, about 3 min (measured 27 Nov 2026).
+	fluidnc: { what: "FluidNC, pinned, and its ESP32 platform (pioarduino 55.03.39)", sizeMb: 2900, seconds: 180 /* measured on a dev laptop */, gives: "a FluidNC CNC's own firmware with the board's config.yaml in its flash image", needs: "the firmware domain first (npx bringup-mcp setup firmware)" },
 }
 
 export const describeDomain = (d: Domain): string => `${d}: about ${DOMAINS[d].sizeMb >= 1000 ? `${(DOMAINS[d].sizeMb / 1000).toFixed(1)} GB` : `${DOMAINS[d].sizeMb} MB`} and ${DOMAINS[d].seconds} s, once, for ${DOMAINS[d].what}; gives ${DOMAINS[d].gives}`
@@ -165,6 +179,40 @@ async function installQemu(home: string, d: Required<InstallDeps>): Promise<void
 	}
 }
 
+// The CNC packs' sources, pinned by commit: each clone is checked out at its sha and checked after, as uv and QEMU are by
+// their sha256; a mismatch installs nothing.
+export const CNC_SOURCES = {
+	grblhal: { url: "https://github.com/grblHAL/STM32F4xx.git", sha: "b0cd1bbc471e0223d711570f35e7e718cef1f308", dir: "tools/grblhal-STM32F4xx", uses: "Src/driver.c", submodules: true },
+	fluidnc: { url: "https://github.com/bdring/FluidNC.git", sha: "5b8fbfd0780979463f972c4fca39275795be96e5", dir: "tools/FluidNC", uses: "FluidNC/src/Main.cpp", submodules: false },
+} as const
+// Renode's portable build, the version setup.ts pins (Linux only: there is no portable build for macOS or Windows), by
+// its sha256 (downloaded once to read it, 29 Nov 2026: 63 MB).
+const RENODE_TGZ = "https://github.com/renode/renode/releases/download/v1.17.0/renode-1.17.0.linux-portable.tar.gz"
+const RENODE_SHA256 = "4ba7c68b59e2447f188ef4b4b112fcccd2802582c460beedceb63b84e5605a5f"
+export const RENODE_BIN = "tools/renode/renode_1.17.0-portable/renode"
+
+// A pinned clone into the tools home: cloned beside, checked out at the sha, HEAD checked with git alone (no shell: no
+// bash on most Windows machines, and a quote in the home path can't break it), then moved in. The temporary folder goes
+// on every way out.
+async function pinnedClone(home: string, src: (typeof CNC_SOURCES)[keyof typeof CNC_SOURCES], d: Required<InstallDeps>): Promise<void> {
+	const dest = join(home, src.dir)
+	const tmp = `${dest}.installing`
+	rmSync(tmp, { recursive: true, force: true })
+	mkdirSync(join(home, "tools"), { recursive: true })
+	try {
+		if ((await d.exec("git", ["clone", "-q", src.url, tmp])) !== 0) throw new Error(`couldn't clone ${src.url} (git, and the network to GitHub, are needed)`)
+		if ((await d.exec("git", ["-C", tmp, "checkout", "-q", src.sha])) !== 0) throw new Error(`${src.url} has no commit ${src.sha}: nothing installed`)
+		// HEAD is the sha exactly when each is an ancestor of the other.
+		const isPinned = (await d.exec("git", ["-C", tmp, "rev-parse", "--verify", "-q", `${src.sha}^{commit}`])) === 0 && (await d.exec("git", ["-C", tmp, "merge-base", "--is-ancestor", "HEAD", src.sha])) === 0 && (await d.exec("git", ["-C", tmp, "merge-base", "--is-ancestor", src.sha, "HEAD"])) === 0
+		if (!isPinned) throw new Error(`${src.url}: HEAD isn't the pinned ${src.sha} after checkout, so nothing was installed`)
+		if (src.submodules && (await d.exec("git", ["-C", tmp, "submodule", "update", "-q", "--init", "--recursive"])) !== 0) throw new Error(`${src.url}'s submodules didn't fetch`)
+		rmSync(dest, { recursive: true, force: true })
+		renameSync(tmp, dest)
+	} finally {
+		rmSync(tmp, { recursive: true, force: true })
+	}
+}
+
 // Installs one domain into the tools home. Idempotent: an installed domain is left as it is.
 export async function installDomain(domain: Domain, deps: InstallDeps = {}): Promise<{ installed: boolean; note: string }> {
 	const d: Required<InstallDeps> = { home: deps.home ?? bringupHome(), log: deps.log ?? ((m) => console.error(m)), exec: deps.exec ?? execDefault, fetch: deps.fetch ?? fetch }
@@ -181,6 +229,30 @@ export async function installDomain(domain: Domain, deps: InstallDeps = {}): Pro
 		const code = await d.exec("npm", ["ci", "--no-audit", "--no-fund"], { cwd: dir })
 		if (code !== 0 || !existsSync(join(dir, "node_modules", ".bin", BIN.tsci))) throw new Error(`board tools didn't install (npm ci exited ${code})`)
 		return { installed: true, note: `board tools in ${dir}` }
+	}
+	if (domain === "grblhal" || domain === "fluidnc") {
+		const src = CNC_SOURCES[domain]
+		const pio = join(home, VENV.pio)
+		if (!existsSync(pio)) throw new Error(`${domain} needs the firmware domain first: npx bringup-mcp setup firmware`)
+		const have = installedDomains(home).includes(domain)
+		if (have) return { installed: false, note: `${domain} already installed` }
+		d.log(`${domain}: ${DOMAINS[domain].what} into ${join(home, src.dir)}`)
+		if (!existsSync(join(home, src.dir, src.uses))) await pinnedClone(home, src, d)
+		if (domain === "fluidnc") {
+			if ((await d.exec(pio, ["pkg", "install", "-e", "wifi"], { cwd: join(home, src.dir) })) !== 0) throw new Error("FluidNC's ESP32 platform didn't install (pio pkg install -e wifi)")
+			return { installed: true, note: `FluidNC and its platform in ${join(home, src.dir)}` }
+		}
+		if (process.platform !== "linux") return { installed: true, note: `grblHAL in ${join(home, src.dir)}; the simulated machine needs Linux (Renode's portable build is Linux only), so it isn't installed here` }
+		if (!existsSync(join(home, RENODE_BIN))) {
+			const dir = join(home, "tools", "renode")
+			mkdirSync(dir, { recursive: true })
+			const archive = join(dir, "renode-1.17.0.linux-portable.tar.gz")
+			writeFileSync(archive, await fetchChecked(RENODE_TGZ, RENODE_SHA256, d))
+			const code = await d.exec("tar", ["xzf", archive, "-C", dir])
+			rmSync(archive, { force: true })
+			if (code !== 0 || !existsSync(join(home, RENODE_BIN))) throw new Error("Renode 1.17 didn't unpack")
+		}
+		return { installed: true, note: `grblHAL and Renode in ${join(home, "tools")}` }
 	}
 	const venv = join(home, ".venv")
 	const python = join(home, VENV.python)
@@ -221,12 +293,15 @@ const SHORT: Record<Domain, string> = {
 	case: "the case or chassis as STEP and STL, a robot's 3D pictures",
 	firmware: "firmware built against the board's real pin map",
 	sim: "a robot's firmware in QEMU driving its MuJoCo model",
+	grblhal: "a grblHAL CNC's own firmware, and its machine simulated (Linux)",
+	fluidnc: "a FluidNC CNC's own firmware with its config in flash",
 }
 export function setupListing(home = bringupHome()): string {
 	const have = new Set(installedDomains(home))
-	const all: Domain[] = ["board", "case", "firmware", "sim"]
+	const all = GENERAL_DOMAINS
 	const size = (d: Domain) => (DOMAINS[d].sizeMb >= 1000 ? `~${(DOMAINS[d].sizeMb / 1000).toFixed(1)} GB` : `~${DOMAINS[d].sizeMb} MB`)
-	const rows = all.map((d) => `  ${d.padEnd(9)} ${(have.has(d) ? "installed" : "not installed").padEnd(14)} ${`${size(d)}, ~${DOMAINS[d].seconds} s`.padEnd(16)} ${SHORT[d]}`)
+	const row = (d: Domain) => `  ${d.padEnd(9)} ${(have.has(d) ? "installed" : "not installed").padEnd(14)} ${`${size(d)}, ~${DOMAINS[d].seconds} s`.padEnd(16)} ${SHORT[d]}`
+	const rows = all.map(row)
 	const missing = all.filter((d) => !have.has(d))
 	return [
 		`${PRODUCT}'s tools, each installed once into ${home} (pinned versions, nothing system-wide):`,
@@ -238,6 +313,10 @@ export function setupListing(home = bringupHome()): string {
 			? `Install:  npx bringup-mcp setup ${missing.join(" ")}${missing.length > 1 ? `      (or one at a time; "all" installs every domain)` : ""}`
 			: "Everything is installed.",
 		"Without a domain's tools, designs still run: those parts are stubbed and the run's summary says which command builds them.",
+		"",
+		"For CNC machines only (not in \"all\"; each needs firmware first, and is pulled for a CNC on that firmware):",
+		...CNC_DOMAINS.map(row),
+		`           (install one by name: npx bringup-mcp setup grblhal | fluidnc${process.platform === "linux" ? "" : "; grblHAL's simulated machine needs Linux"})`,
 	].join("\n")
 }
 
@@ -245,9 +324,9 @@ export function setupListing(home = bringupHome()): string {
 // only lists them, so nothing is downloaded by accident.
 export async function setupCli(args: string[]): Promise<number> {
 	const asked = args.filter((a) => !a.startsWith("-"))
-	const all: Domain[] = ["board", "case", "firmware", "sim"]
-	const picked = asked.includes("all") ? all : (asked.filter((a) => all.includes(a as Domain)) as Domain[])
-	const unknown = asked.filter((a) => a !== "all" && !all.includes(a as Domain))
+	const known = [...GENERAL_DOMAINS, ...CNC_DOMAINS]
+	const picked = asked.includes("all") ? GENERAL_DOMAINS : (asked.filter((a) => known.includes(a as Domain)) as Domain[])
+	const unknown = asked.filter((a) => a !== "all" && !known.includes(a as Domain))
 	if (!picked.length || unknown.length) {
 		console.error(`${unknown.length ? `unknown domain: ${unknown.join(", ")}\n\n` : ""}${setupListing()}`)
 		return unknown.length ? 2 : 0
@@ -267,6 +346,14 @@ export async function setupCli(args: string[]): Promise<number> {
 }
 
 // For tests and doctor: the domains installed in a tools home.
+// FluidNC's platform, the version its platformio.ini pins, in PlatformIO's home.
+function fluidncPlatformInstalled(): boolean {
+	try {
+		return String(JSON.parse(readFileSync(join(process.env.PLATFORMIO_CORE_DIR ?? join(homedir(), ".platformio"), "platforms/espressif32/platform.json"), "utf8")).version).startsWith("55.03.39")
+	} catch {
+		return false
+	}
+}
 export function installedDomains(home = bringupHome()): Domain[] {
 	const out: Domain[] = []
 	if (existsSync(join(home, "tools", "node", "node_modules", ".bin", BIN.tsci))) out.push("board")
@@ -276,5 +363,10 @@ export function installedDomains(home = bringupHome()): Domain[] {
 	if (site.some((p) => existsSync(join(p, "build123d")))) out.push("case")
 	if (existsSync(join(home, VENV.pio))) out.push("firmware")
 	if (site.some((p) => existsSync(join(p, "mujoco"))) && existsSync(join(home, QEMU_BINS.riscv32))) out.push("sim")
+	// A CNC pack by the files its builds use, so a half-finished clone isn't "installed": grblHAL's driver (and Renode on
+	// Linux), FluidNC's sources and its pinned platform.
+	const g = CNC_SOURCES.grblhal, f = CNC_SOURCES.fluidnc
+	if (existsSync(join(home, g.dir, "platformio.ini")) && existsSync(join(home, g.dir, g.uses)) && (process.platform !== "linux" || existsSync(join(home, RENODE_BIN)))) out.push("grblhal")
+	if (existsSync(join(home, f.dir, "platformio.ini")) && existsSync(join(home, f.dir, f.uses)) && fluidncPlatformInstalled()) out.push("fluidnc")
 	return out
 }

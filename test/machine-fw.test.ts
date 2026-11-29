@@ -28,7 +28,7 @@ test("not run: grblHAL on the ESP32 names the fix; FluidNC without its platform 
 	assert.equal(fluidncReady(empty), false)
 	const f = await buildMachineFirmware(empty, s("fluidnc"), join(empty, "out"))
 	assert.equal(f.result, "not run")
-	assert.match(f.reason!, /FluidNC's clone \(tools\/FluidNC\) or its pinned platform/)
+	assert.match(f.reason!, /FluidNC or its pinned platform .* isn't installed.*npx bringup-mcp setup fluidnc \(.*about 2\.9 GB/)
 })
 
 test("FluidNC's copy keeps the clone's installed libraries and drops only an earlier build; complete libraries seed the clone once", async () => {

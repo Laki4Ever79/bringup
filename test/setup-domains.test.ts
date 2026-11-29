@@ -145,3 +145,70 @@ test("the sim domain counts as installed with MuJoCo in the venv and QEMU in too
 	assert.match(setupListing(home), /sim\s+installed/)
 	assert.match(DOMAINS.sim.gives, /MuJoCo/)
 })
+
+// The CNC packs (src/setup/domains.ts grblhal, fluidnc): listed apart, never in "all", firmware first, pinned by commit.
+test("the CNC packs: listed under their own heading with their sizes, and not in \"all\"", async () => {
+	const { GENERAL_DOMAINS, CNC_DOMAINS } = await import("../src/setup/domains.ts")
+	assert.deepEqual(GENERAL_DOMAINS, ["board", "case", "firmware", "sim"])
+	assert.deepEqual(CNC_DOMAINS, ["grblhal", "fluidnc"])
+	const listing = setupListing(tempDir())
+	assert.match(listing, /For CNC machines only \(not in "all"/)
+	assert.match(listing, /fluidnc\s+not installed\s+~2\.9 GB/)
+	assert.match(DOMAINS.grblhal.needs!, /firmware domain first/)
+})
+
+test("a CNC pack needs the firmware domain first, and a clone that isn't at the pinned commit installs nothing", async () => {
+	const home = tempDir()
+	await assert.rejects(installDomain("grblhal", { home, exec: async () => 0, log: () => {} }), /needs the firmware domain first: npx bringup-mcp setup firmware/)
+	mkdirSync(join(home, ".venv", "bin"), { recursive: true })
+	writeFileSync(join(home, ".venv", "bin", "pio"), "")
+	// git clone "works" but HEAD isn't the pinned sha: git's ancestry check fails; no shell is used.
+	const calls: string[] = []
+	const exec = async (cmd: string, args: string[]) => {
+		calls.push(cmd)
+		if (cmd === "git" && args[0] === "clone") mkdirSync(args[3], { recursive: true })
+		return cmd === "git" && args.includes("merge-base") && args[args.length - 1] === "HEAD" ? 1 : 0
+	}
+	await assert.rejects(installDomain("fluidnc", { home, exec, log: () => {} }), /HEAD isn't the pinned 5b8fbfd/)
+	assert.equal(existsSync(join(home, "tools", "FluidNC")), false)
+	assert.equal(existsSync(join(home, "tools", "FluidNC.installing")), false)
+	assert.ok(calls.every((c) => c === "git"), "git alone, no shell")
+	// A clone that fails leaves no temporary folder either.
+	await assert.rejects(installDomain("fluidnc", { home, exec: async (cmd: string, args: string[]) => { if (args[0] === "clone") mkdirSync(args[3], { recursive: true }); return args[0] === "checkout" || args[2] === "checkout" ? 1 : 0 }, log: () => {} }), /has no commit/)
+	assert.equal(existsSync(join(home, "tools", "FluidNC.installing")), false)
+})
+
+test("fluidnc: the pinned clone and its platform install; it counts as installed by the files its builds use", async () => {
+	const home = tempDir()
+	const core = tempDir()
+	const prev = process.env.PLATFORMIO_CORE_DIR
+	process.env.PLATFORMIO_CORE_DIR = core
+	try {
+		mkdirSync(join(home, ".venv", "bin"), { recursive: true })
+		writeFileSync(join(home, ".venv", "bin", "pio"), "")
+		const calls: string[][] = []
+		const exec = async (cmd: string, args: string[]) => {
+			calls.push([cmd, ...args])
+			if (cmd === "git" && args[0] === "clone") {
+				mkdirSync(join(args[3], "FluidNC", "src"), { recursive: true })
+				writeFileSync(join(args[3], "platformio.ini"), "")
+				writeFileSync(join(args[3], "FluidNC", "src", "Main.cpp"), "")
+			}
+			if (args[0] === "pkg") {
+				mkdirSync(join(core, "platforms", "espressif32"), { recursive: true })
+				writeFileSync(join(core, "platforms", "espressif32", "platform.json"), JSON.stringify({ version: "55.03.39" }))
+			}
+			return 0
+		}
+		assert.equal(installedDomains(home).includes("fluidnc"), false)
+		const r = await installDomain("fluidnc", { home, exec, log: () => {} })
+		assert.equal(r.installed, true)
+		assert.ok(calls.some((c) => c[0] === "git" && c.includes("checkout") && c.includes("5b8fbfd0780979463f972c4fca39275795be96e5")))
+		assert.ok(calls.some((c) => c.join(" ").endsWith("pkg install -e wifi")))
+		assert.ok(installedDomains(home).includes("fluidnc"))
+		assert.equal((await installDomain("fluidnc", { home, exec, log: () => {} })).installed, false)
+	} finally {
+		if (prev === undefined) delete process.env.PLATFORMIO_CORE_DIR
+		else process.env.PLATFORMIO_CORE_DIR = prev
+	}
+})

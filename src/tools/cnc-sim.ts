@@ -19,6 +19,7 @@ import { stallParams } from "../cnc/stall.ts"
 import { motorLabels } from "../cnc/signals.ts"
 import { defaultCheckCatalog } from "../mechanics/checks.ts"
 import { buildGrblhal, grblhalReady } from "./grblhal-build.ts"
+import { toolAt } from "./env.ts"
 
 export const CNC_SIM_LIMITS = [
 	"Renode's STM32F412 model stands in for the STM32F411 (Renode 1.17 has none): the same Cortex-M4F core, timers, GPIO and USARTs grblHAL uses",
@@ -275,7 +276,7 @@ export function cncSimLines(a: CncSimArtifact | undefined): string[] {
 	]
 }
 
-export const renodeDir =(root: string) => join(root, "tools/renode/renode_1.17.0-portable")
+export const renodeDir = (root: string) => toolAt(root, "tools/renode/renode_1.17.0-portable") ?? join(root, "tools/renode/renode_1.17.0-portable")
 export const cncSimReady = (root: string) => grblhalReady(root) && existsSync(join(renodeDir(root), "renode"))
 
 // The whole simulation: grblHAL's simulation build in its own copy, the scenario in Renode, the judgement. Its files
