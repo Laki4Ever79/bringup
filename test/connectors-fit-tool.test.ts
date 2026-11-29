@@ -42,11 +42,13 @@ test("connectors the architect proposes overlapping across a corner are applied 
 })
 
 test("an outline change carries its connectors in the same revision, each still on its edge", async () => {
-	// cc-rover-3 shrinks 78×18 → 78×17 (78×16, its own size then, no longer places on today's code: the outline guard
-	// refuses it, naming 76×17; test/outline-guard.test.ts). Packing onto the edge is covered by the space-model test below.
+	// cc-rover-3 shrinks 78×18 → 80×17 (78×16, its own size then, no longer places on today's code: the outline guard
+	// refuses it; test/outline-guard.test.ts). 78×17 neither, since the DRV8833's box is its real pads and courtyard and
+	// its pin capacitors sit 0.5 mm off it (29 Nov 2026): JT1 finds no spot; 80×17 is the minimum at that height. Packing
+	// onto the edge is covered by the space-model test below.
 	const s = fixture("cc-rover-3-78x16-rev25.json")
 	const state = seeded({ ...s, values: { ...s.values, outline: { ...s.values.outline!, heightMm: 18 } } }, [])
-	startRuntime(state, inferenceConfig(true, { "mock-architect": once(toolCall("propose_contract_change", { field: "outline", value: { ...s.values.outline, heightMm: 17 }, baseVersion: 1, reason: "shrink to 78x17" })) }), null)
+	startRuntime(state, inferenceConfig(true, { "mock-architect": once(toolCall("propose_contract_change", { field: "outline", value: { ...s.values.outline, widthMm: 80, heightMm: 17 }, baseVersion: 1, reason: "shrink to 80x17" })) }), null)
 	const architect = createRoleAgent({ role: "architect", instruction: "x", handlers: [], mock: true })
 	startTurn(architect, "shrink the board")
 	await waitFor(() => state.contract.version("connectors") === 2)
@@ -63,23 +65,24 @@ test("an outline change carries its connectors in the same revision, each still 
 // Real run 19b (Eurobot, 17 Nov 2026): the space check said "e.g. 48×29 mm" at rev 33, judging each size with the
 // connectors at the same place along their edges, but the outline change left them where the 42×28 board had them, and
 // at 48×29 U7 found no spot (revs 37-39). Now the outline change moves them as the check judged, in the same revision:
-// rev 39's own minimum (52×25) then places, and builds (DRC 0, by hand 17 Nov).
+// rev 39's own minimum (52×25) then places, and builds (DRC 0, by hand 17 Nov). 48×25 since a part a layout leaves
+// without a spot is placed again ahead of the others (the buck module U7, 29 Nov 2026): routed, DRC 0/0 (npm run board).
 test("an outline change carries its connectors at the same place along their edges, as the space check judged the size", async () => {
 	const { placesAll, minimumBoard } = await import("../src/contract/space.ts")
 	const s = fixture("cc-eurobot19b-rev39.json")
 	const m = minimumBoard(s)!
-	assert.deepEqual([m.widthMm, m.heightMm], [52, 25])
+	assert.deepEqual([m.widthMm, m.heightMm], [48, 25])
 	const state = seeded(s, [])
 	const rev = state.contract.revision
-	startRuntime(state, inferenceConfig(true, { "mock-architect": once(toolCall("propose_contract_change", { field: "outline", value: { ...s.values.outline, widthMm: 52, heightMm: 25 }, baseVersion: 1, reason: "the space check's minimum" })) }), null)
+	startRuntime(state, inferenceConfig(true, { "mock-architect": once(toolCall("propose_contract_change", { field: "outline", value: { ...s.values.outline, widthMm: 48, heightMm: 25 }, baseVersion: 1, reason: "the space check's minimum" })) }), null)
 	const architect = createRoleAgent({ role: "architect", instruction: "x", handlers: [], mock: true })
 	startTurn(architect, "resize the board")
 	await waitFor(() => state.contract.version("connectors") === 2)
 	const now = state.contract.snapshot()
 	assert.equal(now.revision, rev + 1)
-	assert.equal(placesAll(now, 52, 25), true)
-	// The same change with the connectors left where they were doesn't place: what the run did.
-	assert.equal(placesAll({ ...now, values: { ...now.values, connectors: s.values.connectors } }, 52, 25), false)
+	assert.equal(placesAll(now, 48, 25), true)
+	// The same change with the connectors left where they were didn't place at 52×25 (what the run did); it does since a
+	// part a layout leaves without a spot (U7) is placed again ahead of the others (29 Nov 2026), so that is not asserted.
 })
 
 // The space model judges a size with the connectors where an outline change puts them: scaled along their edges and

@@ -64,15 +64,10 @@ test("the board rebuilds when mechanics writes cnc: the drivers' context (motor 
 	// The plain layout, or else the one with pin parts beside their own pins (pinPads, tried after it: the spindle
 	// driver's SOT-23-5 decoupling, board.ts).
 	const far = unreachableCaps(s)
-	const best = far.length ? unreachableCaps(s, { pinPads: true }) : far
-	// Every capacitor's pin ends in reach. Its GND ends are measured too since 27 Nov 2026 (tscircuit bounds them to the
-	// nearest GND pad: the CNC's every 2-layer layout was refused on one); the spindle buffer's SOT-23-5 decoupling
-	// (VCC and GND on opposite sides) is the one still out, so this board goes to Freerouting at once instead of through
-	// tscircuit layouts that can't pass. Placing it for both ends is open (handoff).
-	assert.deepEqual(best.filter((m) => !/to net\.GND/.test(m)), [])
-	// Since the SOT-23-5s sit on TI's DBV0005A lands (rows 2.6 mm apart, was 2.27; 29 Nov 2026) the enable gate's (U9) too:
-	// both buffers have VCC (pin 5) and GND (pin 3) on opposite corners.
-	assert.deepEqual(best.map((m) => /\.(C\d+) > \.pin2 to net\.GND/.exec(m)?.[1]), ["C36", "C40"])
+	// Every end in reach, the GND ends too (measured since 27 Nov 2026, as tscircuit bounds them): the spindle buffer's
+	// and the enable gate's SOT-23-5 decoupling (C36, C40: VCC and GND on opposite corners, 6.28 and 7.07 mm out on TI's
+	// DBV lands) were out until the placer turned and moved them toward a GND pad (turnToGround, 29 Nov 2026).
+	assert.deepEqual(far.length ? unreachableCaps(s, { pinPads: true }) : far, [])
 })
 
 test("a CNC's logic runs from its brick: a 5 V step-down on the motor rail, OR'd with USB, feeding the LDO (gap 6)", async () => {

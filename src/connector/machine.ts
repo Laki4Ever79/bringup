@@ -19,6 +19,7 @@ import { recordRunPlan } from "../runner/plan-actual.ts"
 import type { RunProcessArgs } from "../runner/spawn-run.ts"
 import { approveRunPlan, makeRunPlan, planText, readRunPlan, subjectHash } from "../system/plan-gate.ts"
 import { providerProblem } from "../inference/providers.ts"
+import { specErrors, type SystemSpec } from "../system/spec.ts"
 
 // Where this machine's runs go, as the MCP server keeps them: a git checkout's out/, an npm install's ~/.bringup/runs;
 // BRINGUP_OUT overrides both.
@@ -29,6 +30,7 @@ export function runsRoot(): string {
 
 export const TEXT_MAX = 2_000
 export const BRIEF_MAX = 20_000
+export const SPEC_MAX = 200_000
 const RUN_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/
 
 export type MachineCommand =
@@ -36,6 +38,8 @@ export type MachineCommand =
 	| { id: string; kind: "new"; account: string; brief: string; mock?: boolean; planId?: string }
 	| { id: string; kind: "plan"; account: string; for: "continue"; runId: string; rev?: number; text: string }
 	| { id: string; kind: "plan"; account: string; for: "new"; brief: string }
+	| { id: string; kind: "system"; account: string; spec: unknown; briefs?: Record<string, unknown>; hardware?: boolean; review?: boolean; mock?: boolean; planId?: string }
+	| { id: string; kind: "plan"; account: string; for: "system"; spec: unknown; briefs?: Record<string, unknown> }
 
 export type MachineReply =
 	| { commandId: string; status: "planned"; planId: string; plan: string; estimate: unknown; questions: unknown }
@@ -77,6 +81,45 @@ function parentOf(ctx: MachineContext, runId: string, rev?: number): { dir: stri
 	return { dir, revision: seed.contract.revision, brief }
 }
 
+// A system from Studio's plan page (lead-5, 29 Nov 2026): the spec as the hub's buildSpec(plan) writes it, its designed
+// boards' briefs by board name. Checked before anything is written: the spec's own rules (specErrors), plain board
+// names, each brief a relative .md path inside the run folder with its text given, a board from an existing run one
+// of this machine's runs. Its plan's subject is the spec and the briefs together, so a plan made for one set of briefs
+// can't start another.
+const BOARD_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/
+const BRIEF_PATH = /^(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+\.md$/
+type SystemReady = { spec: SystemSpec; files: Record<string, string>; subject: string }
+function systemOf(ctx: MachineContext, c: { spec: unknown; briefs?: Record<string, unknown> }): SystemReady | { refused: string } {
+	const text = (() => { try { return JSON.stringify(c.spec) ?? "" } catch { return "" } })()
+	if (!text || text === "null" || !c.spec || typeof c.spec !== "object") return { refused: "the system spec is empty" }
+	if (text.length > SPEC_MAX) return { refused: `the system spec is over ${SPEC_MAX} characters` }
+	const spec = structuredClone(c.spec) as SystemSpec
+	if (!Array.isArray(spec.boards) || !spec.boards.length) return { refused: "the system spec has no boards" }
+	if (spec.links === undefined) spec.links = []
+	if (!Array.isArray(spec.links)) return { refused: "the system spec's links must be a list" }
+	const bad = spec.boards.find((b) => typeof b?.name !== "string" || !BOARD_NAME.test(b.name))
+	if (bad) return { refused: `"${String(bad?.name).slice(0, 40)}" isn't a board name (letters, digits, - and _)` }
+	const errors = specErrors(spec)
+	if (errors.length) return { refused: `the system spec can't be used: ${errors.slice(0, 3).join("; ")}` }
+	const briefs = c.briefs ?? {}
+	const files: Record<string, string> = {}
+	for (const b of spec.boards) {
+		if (b.brief !== undefined) {
+			if (!BRIEF_PATH.test(b.brief)) return { refused: `board ${b.name}: its brief must be a .md file in the run's folder, not "${b.brief.slice(0, 60)}"` }
+			const t = briefs[b.name]
+			const why = empty(t, BRIEF_MAX, `brief of board ${b.name}`)
+			if (why) return { refused: why }
+			files[b.brief] = t as string
+		}
+		if (b.run !== undefined) {
+			if (!RUN_ID.test(b.run) || !existsSync(join(ctx.outRoot, b.run, "contract.json"))) return { refused: `board ${b.name}: run ${String(b.run).slice(0, 60)} isn't on this machine (not in its runs folder)` }
+			b.run = join(ctx.outRoot, b.run)
+		}
+	}
+	const subject = `${text}\n\nBriefs: ${JSON.stringify(Object.keys(files).sort().map((f) => [f, files[f]]))}`
+	return { spec, files, subject }
+}
+
 const empty = (s: unknown, max: number, what: string): string | null => (typeof s !== "string" || !s.trim() ? `the ${what} is empty` : s.length > max ? `the ${what} is over ${max} characters` : null)
 
 // One command: its reply now, and for a started run its "ended" reply later. Never throws.
@@ -85,6 +128,7 @@ export function handleCommand(c: MachineCommand, ctx: MachineContext): void {
 	try {
 		if (c.account !== ctx.account) return refuse(`this machine is logged in as ${ctx.account || "another account"}, not the account that sent this`)
 		const env = ctx.env ?? process.env
+		if (c.kind === "system" || (c.kind === "plan" && c.for === "system")) return handleSystem(c as SystemCommand, ctx, env, refuse)
 		// The subject (and, for a continue, its parent) for either a plan or a start.
 		let parent: { dir: string; revision: number; brief: string } | null = null
 		let subject: string
@@ -149,6 +193,54 @@ export function handleCommand(c: MachineCommand, ctx: MachineContext): void {
 	}
 }
 
+type SystemCommand = Extract<MachineCommand, { kind: "system" }> | Extract<MachineCommand, { for: "system" }>
+// A system: its plan (free), or its start, as the hub's startSystemAt starts one (main.ts system <spec> …).
+function handleSystem(c: SystemCommand, ctx: MachineContext, env: Record<string, string | undefined>, refuse: (r: string) => void): void {
+	const ready = systemOf(ctx, c)
+	if ("refused" in ready) return refuse(ready.refused)
+	const briefTexts = Object.values(ready.files)
+	if (c.kind === "plan") {
+		const plan = makeRunPlan({ system: ready.spec, briefs: briefTexts }, ctx.outRoot, env, new Date(), ready.subject)
+		return ctx.reply({ commandId: c.id, status: "planned", planId: plan.id, plan: planText(plan), estimate: plan.estimate, questions: plan.questions })
+	}
+	if (running) return refuse(`busy: run ${running.runId} is still running on this machine`)
+	const mock = c.mock !== false
+	let planId: string | null = null
+	if (!mock) {
+		const problem = providerProblem(env)
+		if (problem) return refuse(`no real-model provider on this machine: ${problem}`)
+		const plan = c.planId ? readRunPlan(c.planId) : null
+		if (!plan || plan.subjectHash !== subjectHash(ready.subject)) return refuse("a real run needs a plan this machine made for exactly this system, approved in Studio")
+		planId = approveRunPlan(plan.id)!.id
+	}
+	const runId = `system-${newRunId()}`
+	const outDir = join(ctx.outRoot, runId)
+	mkdirSync(outDir, { recursive: true })
+	const specPath = join(outDir, "spec.json")
+	writeFileSync(specPath, JSON.stringify(ready.spec, null, "\t"))
+	for (const [rel, text] of Object.entries(ready.files)) {
+		const f = join(outDir, rel)
+		mkdirSync(join(f, ".."), { recursive: true })
+		writeFileSync(f, text.endsWith("\n") ? text : text + "\n")
+	}
+	if (planId) recordRunPlan(outDir, planId)
+	// The launcher puts briefPath after main.ts: "system", then the spec and the system's own flags.
+	const extraArgs = [specPath, "--stay", ...(mock ? ["--mock"] : []), ...(c.hardware ? [] : ["--no-hardware"]), ...(c.review ? [] : ["--no-review"]), ...(planId ? ["--plan", planId] : [])]
+	running = { runId }
+	const run = ctx.launch({ briefPath: "system", mock: false, outDir, extraArgs })
+	ctx.reply({ commandId: c.id, status: "started", runId })
+	void run.done.then(
+		({ code }) => {
+			running = null
+			ctx.reply({ commandId: c.id, status: "ended", runId, settled: code === 0, code })
+		},
+		() => {
+			running = null
+			ctx.reply({ commandId: c.id, status: "ended", runId, settled: false, code: 1 })
+		},
+	)
+}
+
 // One listener per machine: a lock file with its pid in the tools home. A stale one (its process gone) is taken over.
 export function takeListenerLock(home: string, pid = process.pid): boolean {
 	const lock = join(home, "studio-listener.lock")
@@ -207,6 +299,9 @@ export function fromWire(w: unknown): MachineCommand {
 	const rev = typeof b.revision === "number" ? b.revision : typeof b.rev === "number" ? b.rev : undefined
 	const cont = { runId: String(b.runId ?? ""), ...(rev !== undefined ? { rev } : {}), text: String(b.text ?? "") }
 	if (x.kind === "continue") return { ...common, kind: "continue", ...cont }
+	const briefs = b.briefs && typeof b.briefs === "object" ? { briefs: b.briefs as Record<string, unknown> } : {}
+	if (x.kind === "system") return { ...common, kind: "system", spec: b.spec, ...briefs, ...(b.hardware === true ? { hardware: true } : {}), ...(b.review === true ? { review: true } : {}) }
+	if (x.kind === "plan" && (b.system !== undefined || b.spec !== undefined)) return { id: common.id, account: common.account, kind: "plan", for: "system", spec: b.system ?? b.spec, ...briefs }
 	if (x.kind === "plan") return typeof b.runId === "string" ? { ...common, kind: "plan", for: "continue", ...cont } : { ...common, kind: "plan", for: "new", brief: String(b.brief ?? "") }
 	return { ...common, kind: "new", brief: String(b.brief ?? "") }
 }

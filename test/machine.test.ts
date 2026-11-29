@@ -6,7 +6,7 @@ import assert from "node:assert/strict"
 import { createServer } from "node:http"
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
-import { handleCommand, releaseListenerLock, startMachineListener, takeListenerLock, type MachineCommand, type MachineReply } from "../src/connector/machine.ts"
+import { fromWire, handleCommand, releaseListenerLock, startMachineListener, takeListenerLock, type MachineCommand, type MachineReply } from "../src/connector/machine.ts"
 import type { RunProcessArgs } from "../src/runner/spawn-run.ts"
 import { tempDir } from "./helpers.ts"
 
@@ -149,4 +149,68 @@ test("the listener over a fake Studio: polls with its token, runs each command o
 	assert.deepEqual(f.calls[0].extraArgs?.slice(2, 4), ["--rev", "2"])
 	assert.deepEqual(JSON.parse(readFileSync(join(home, "studio-commands.json"), "utf8")).last, "m1")
 	assert.ok(!existsSync(join(home, "studio-listener.lock")), "the lock goes with the listener")
+})
+
+// A system from Studio's plan page (lead-5, 29 Nov 2026: "this dashboard can't start runs" on a forked arm's Build).
+const ARM_SPEC = { name: "arm", boards: [{ name: "base", brief: "briefs/base.md" }, { name: "joints", brief: "briefs/joints.md" }], links: [] }
+const ARM_BRIEFS = { base: "# Brief: arm base\nA base board.\n", joints: "# Brief: arm joints\nThe joints.\n" }
+
+test("system: spec.json and its boards' briefs written into a new run, started as the hub starts one; ended comes back", async () => {
+	const root = outRoot()
+	const f = fakeLaunch()
+	const replies: MachineReply[] = []
+	handleCommand(fromWire({ id: "s1", kind: "system", account: "acct-1", body: { spec: ARM_SPEC, briefs: ARM_BRIEFS } }), ctxOf(root, f.launch, replies))
+	assert.equal(replies[0].status, "started", JSON.stringify(replies[0]))
+	const runId = (replies[0] as { runId: string }).runId
+	assert.match(runId, /^system-/)
+	const a = f.calls[0]
+	assert.equal(a.briefPath, "system")
+	assert.equal(a.outDir, join(root, runId))
+	assert.deepEqual(a.extraArgs, [join(a.outDir, "spec.json"), "--stay", "--mock", "--no-hardware", "--no-review"])
+	assert.deepEqual(JSON.parse(readFileSync(join(a.outDir, "spec.json"), "utf8")), ARM_SPEC)
+	assert.equal(readFileSync(join(a.outDir, "briefs", "base.md"), "utf8"), ARM_BRIEFS.base)
+	assert.equal(readFileSync(join(a.outDir, "briefs", "joints.md"), "utf8"), ARM_BRIEFS.joints)
+	f.end(0)
+	await tick()
+	assert.deepEqual(replies[1], { commandId: "s1", status: "ended", runId, settled: true, code: 0 })
+})
+
+test("system: every refusal said: no boards, a bad spec, a brief path out of the folder, a missing brief, an unknown run, over the cap", () => {
+	const root = outRoot()
+	const f = fakeLaunch()
+	const replies: MachineReply[] = []
+	const send = (body: Record<string, unknown>) => handleCommand(fromWire({ id: "x", kind: "system", account: "acct-1", body }), ctxOf(root, f.launch, replies))
+	send({ spec: { name: "x", boards: [] } })
+	send({ spec: { name: "x", boards: [{ name: "a" }] } })
+	send({ spec: { name: "x", boards: [{ name: "a", brief: "../../etc/passwd.md" }] }, briefs: { a: "x" } })
+	send({ spec: { name: "x", boards: [{ name: "a", brief: "briefs/a.md" }] } })
+	send({ spec: { name: "x", boards: [{ name: "a", run: "nope" }] } })
+	send({ spec: { name: "x", boards: [{ name: "a", brief: "briefs/a.md" }], pad: "y".repeat(200_001) }, briefs: { a: "x" } })
+	const why = replies.map((r) => (r as { reason: string }).reason)
+	assert.equal(f.calls.length, 0, "nothing started")
+	assert.match(why[0], /no boards/)
+	assert.match(why[1], /can't be used: board a: give a brief/)
+	assert.match(why[2], /must be a \.md file in the run's folder/)
+	assert.match(why[3], /the brief of board a is empty/)
+	assert.match(why[4], /run nope isn't on this machine/)
+	assert.match(why[5], /over 200000 characters/)
+})
+
+test("system, real: the plan is made here for the spec and its briefs; the start needs that plan, not one for other briefs", () => {
+	const root = outRoot()
+	const f = fakeLaunch()
+	const replies: MachineReply[] = []
+	const env = { OPENAI_API_KEY: "sk-test" }
+	handleCommand(fromWire({ id: "p1", kind: "plan", account: "acct-1", body: { system: ARM_SPEC, briefs: ARM_BRIEFS } }), ctxOf(root, f.launch, replies, env))
+	assert.equal(replies[0].status, "planned", JSON.stringify(replies[0]))
+	const planId = (replies[0] as { planId: string }).planId
+	// Another brief for the same spec: not this plan's subject.
+	handleCommand(fromWire({ id: "s2", kind: "system", account: "acct-1", body: { spec: ARM_SPEC, briefs: { ...ARM_BRIEFS, joints: "# other\n" }, mock: false, planId } }), ctxOf(root, f.launch, replies, env))
+	assert.match((replies[1] as { reason: string }).reason, /plan this machine made for exactly this system/)
+	handleCommand(fromWire({ id: "s3", kind: "system", account: "acct-1", body: { spec: ARM_SPEC, briefs: ARM_BRIEFS, mock: false, planId } }), ctxOf(root, f.launch, replies, env))
+	assert.equal(replies[2].status, "started", JSON.stringify(replies[2]))
+	const args = f.calls[0].extraArgs!
+	assert.deepEqual(args.slice(-2), ["--plan", planId])
+	assert.ok(!args.includes("--mock"))
+	f.end(0)
 })

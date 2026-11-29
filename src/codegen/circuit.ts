@@ -1360,6 +1360,9 @@ function sizeAt(footprint: string, rotation: number): [number, number] {
 export const LDO_FROM_USB_MM = 8
 
 export interface PlacementOptions {
+	// Parts placed before the rest (after the engineer's and the connectors): the layout's second try for a part the first
+	// left without a spot (layoutUncached).
+	early?: string[]
 	// The gap kept between two parts' boxes, in mm (default GAP_MM, 1.5): the tight-first experiment places at 1.0 mm
 	// and keeps the wider gap as the retry (backlog "Tighter part spacing, proven by the router").
 	gapMm?: number
@@ -1557,7 +1560,20 @@ export function layoutBoard(s: ContractSnapshot, opts: PlacementOptions = {}): L
 	return fresh
 }
 
+// A part the layout left without a spot is placed again ahead of the others, once, and that layout kept when it places
+// more. The parts go in a fixed order (owners, then their pin parts, then the rest), and a big part last in it found the
+// board taken by small ones: the Eurobot 19b's 5 V buck module (U7, 11.2×3.6 mm) at 52×25 once the motor driver U5,
+// its capacitors 0.5 mm off its pads (29 Nov 2026), took the left side U7 had held; its minimum board went to 49×32.
 function layoutUncached(s: ContractSnapshot, opts: PlacementOptions): Layout {
+	const first = layoutOnce(s, opts)
+	if (opts.early) return first
+	const got = new Set(first.parts.map((p) => p.ref))
+	const missing = boardParts(s).filter((p) => !got.has(p.ref)).map((p) => p.ref)
+	if (!missing.length) return first
+	const again = layoutOnce(s, { ...opts, early: missing })
+	return again.parts.length > first.parts.length ? again : first
+}
+function layoutOnce(s: ContractSnapshot, opts: PlacementOptions): Layout {
 	// The gap between two parts: GAP_MM, or a build's own (PlacementOptions.gapMm: the tight-first experiment).
 	const gapMm = opts.gapMm ?? GAP_MM
 	const { outline, parts = [], connectors = [] } = s.values
@@ -1937,6 +1953,72 @@ function layoutUncached(s: ContractSnapshot, opts: PlacementOptions): Layout {
 	}
 	// One on a single pad has that end toward it: with the driver turned 180°, VINT's capacitor sat left of it with the
 	// VINT end outside, and VINT's trace went round the capacitor's own GND pin (10.2 mm, a real build, 14 Nov 2026).
+	// A bounded capacitor whose other end is the GND net (tscircuit bounds that trace to the nearest GND pad): laid out
+	// from its pin, pin 2 pointed away from its part, and on a SOT-23-5 (VCC and GND on opposite sides) that end was
+	// 5.58 mm from any GND pad (the CNC's spindle buffer C36, 27 Nov 2026). Out of reach, the other quarter turns on the
+	// same spot are tried, and the one whose farther end is nearest its pad kept, where its box fits.
+	const groundPads = (): { x: number; y: number }[] =>
+		(generatedNets(s).get("GND") ?? []).flatMap((e) => {
+			const [ref, pin] = e.split(".")
+			const at = padAt({ ref, pin })
+			return at ? [at] : []
+		})
+	const TURN_REACH_MM = 2
+	const turnToGround = (b: Placed, sp: Support) => {
+		const bound = sp.added && sp.spec.kind === "capacitor" ? (sp.bound ?? (chipProfile(parts.find((p) => p.ref === sp.near)) ? 20 : 5)) : null
+		const gEnd = "net" in sp.b && sp.b.net === "GND" ? 1 : "net" in sp.a && sp.a.net === "GND" ? -1 : 0
+		const pinEnd = gEnd === 1 ? sp.a : sp.b
+		const half = CAP_TERMINAL_MM[sp.spec.footprint]
+		const pa = padAt(pinEnd)
+		// Its own part kept at the chip gap, as where it was placed (place's hug).
+		const owner = "ref" in pinEnd ? pinEnd.ref : undefined
+		if (bound === null || !gEnd || half === undefined || !pa) return
+		const pads = groundPads()
+		if (!pads.length) return
+		const ends = (rot: number, at: { x: number; y: number } = b) => {
+			const r = (rot * Math.PI) / 180
+			const t = (k: number) => ({ x: at.x + k * half * Math.cos(r), y: at.y + k * half * Math.sin(r) })
+			const [g, p] = [t(gEnd), t(-gEnd)]
+			return Math.max(Math.hypot(p.x - pa.x, p.y - pa.y), Math.min(...pads.map((q) => Math.hypot(q.x - g.x, q.y - g.y))))
+		}
+		if (ends(b.rotation) <= bound + CAP_REACH_MARGIN_MM) return
+		const i = placed.indexOf(b)
+		if (i < 0) return
+		placed.splice(i, 1)
+		// The spots on the grid, each turned four ways, within TURN_REACH_MM of where it is and round the middle of its pin's
+		// pad and the GND pad nearest that pad: the nearest that brings both ends in reach, else the one whose farther
+		// end is nearest. Round where it is alone, the CNC's enable gate's C40 (U9's VCC and GND on opposite corners of its
+		// SOT-23-5) had its reserved spot 4.5 mm out on the VCC side, nothing in reach within 2 mm, while the free strip
+		// above the chip held both ends (5.80 mm, 29 Nov 2026).
+		let best = { x: b.x, y: b.y, rot: b.rotation, d: ends(b.rotation), move: 0 }
+		const steps = Math.round(TURN_REACH_MM / GRID_MM)
+		const g = pads.reduce((a, q) => (Math.hypot(q.x - pa.x, q.y - pa.y) < Math.hypot(a.x - pa.x, a.y - pa.y) ? q : a))
+		const snap = (v: number) => Math.round(v / GRID_MM) * GRID_MM
+		const mid = { x: b.x + snap((pa.x + g.x) / 2 - b.x), y: b.y + snap((pa.y + g.y) / 2 - b.y) }
+		const seen = new Set<string>()
+		// Round the middle, as far as half the bound and the capacitor's half length: a spot farther out has an end out of reach.
+		const midSteps = Math.ceil((bound / 2 + half) / GRID_MM)
+		for (const [c, n] of [[{ x: b.x, y: b.y }, steps], [mid, midSteps]] as const)
+		for (let di = -n; di <= n; di++)
+			for (let dj = -n; dj <= n; dj++)
+				for (const rot of [0, 90, 180, 270]) {
+					const at = { x: c.x + di * GRID_MM, y: c.y + dj * GRID_MM }
+					const key = `${at.x.toFixed(3)},${at.y.toFixed(3)},${rot}`
+					if (seen.has(key)) continue
+					seen.add(key)
+					const [w, h] = rot % 180 === b.rotation % 180 ? [b.w, b.h] : [b.h, b.w]
+					const here = Math.abs(at.x - b.x) < 1e-9 && Math.abs(at.y - b.y) < 1e-9
+					if ((!here || rot !== b.rotation) && !fits({ ...b, ...at, w, h, rotation: rot }, owner)) continue
+					const d = ends(rot, at)
+					const move = Math.hypot(at.x - b.x, at.y - b.y) / GRID_MM
+					const inReach = (x: number) => x <= bound + CAP_REACH_MARGIN_MM
+					const better = inReach(d) ? !inReach(best.d) || move < best.move - 1e-9 || (move <= best.move + 1e-9 && d < best.d - 1e-9) : !inReach(best.d) && d < best.d - 1e-9
+					if (better) best = { ...at, rot, d, move }
+				}
+		if (best.rot % 180 !== b.rotation % 180) [b.w, b.h] = [b.h, b.w]
+		Object.assign(b, { x: best.x, y: best.y, rotation: best.rot })
+		placed.splice(i, 0, b)
+	}
 	const facesAway = (b: Placed, sp: Support): boolean => {
 		const [pa, pb] = [padAt(sp.a), padAt(sp.b)]
 		const half = b.w / 4
@@ -1992,13 +2074,22 @@ function layoutUncached(s: ContractSnapshot, opts: PlacementOptions): Layout {
 			const rails = railsOf.get(p.ref)
 			if (done.has(p.ref) || !rails || rails.size !== 2) continue
 			const [input, output] = [...rails].sort((a, b) => (ends.get(a)?.length ?? 0) - (ends.get(b)?.length ?? 0))
-			const feed = feeds.find((c) => railsOf.get(c.ref)?.has(input) && !railsOf.get(c.ref)?.has(output))
+			const feeds_ = (r: string) => railsOf.get(r)?.has(input) && !railsOf.get(r)?.has(output)
+			let feed: { x: number; y: number } | undefined = feeds.find((c) => feeds_(c.ref))
+			// Or a connector among the parts (the mock CNC's barrel jack J2: a part, not an edge connector, so the rule
+			// never fired and Q2 sat 40 mm from it; VMOT fell into 4 pieces on In2 in both CNC mocks, 29 Nov 2026). Not
+			// placed yet, it goes first, to a corner on the USB edge (a power entry beside the other cable).
+			if (!feed) {
+				const jack = free.find((q) => q.role === "connector" && feeds_(q.ref))
+				if (jack) feed = boxOf(jack.ref) ?? put(jack, frame(0, span))
+			}
 			if (!feed) continue
 			const at = { x: feed.x, y: feed.y }
 			put(p, at)
 			for (const q of free) if (!done.has(q.ref) && railsOf.get(q.ref)?.size === 1 && railsOf.get(q.ref)!.has(input)) put(q, at)
 		}
 	}
+	for (const p of free) if (opts.early?.includes(p.ref)) put(p, centre)
 	for (const p of free) if (owners.has(p.ref)) put(p, centre)
 	const supports = [...pinEndedSupports(s)].sort((a, b) => first(a) - first(b))
 	for (const sp of supports) {
@@ -2047,6 +2138,7 @@ function layoutUncached(s: ContractSnapshot, opts: PlacementOptions): Layout {
 			const both = exact && acrossSides(sp)
 			const b = place(sp.ref, sp.spec.footprint, 0, both ? { x: exact.x, y: exact.y } : want, first(sp) === 0 ? mcuPart?.ref : undefined, exact)
 			if (b && facesAway(b, sp)) b.rotation = 180
+			if (b) turnToGround(b, sp)
 		} else put(free.find((p) => p.ref === sp.ref), want)
 	}
 	for (const p of free) put(p, centre)

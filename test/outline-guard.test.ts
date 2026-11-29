@@ -13,8 +13,9 @@ const fixture = (f: string) => JSON.parse(readFileSync(new URL(`./fixtures/${f}`
 
 test("an outline that can't hold what the board carries is refused, naming nearby sizes that place", () => {
 	const s = fixture("cc-eurobot20-rev20.json")
-	const r = outlineRefusal(s, { ...s.values.outline!, widthMm: 46, heightMm: 38 })!
-	assert.match(r, /a 46×38 mm board has no spot for everything it carries.*sizes near it that place: (\d+×\d+(, )?)+ mm; the smallest: \d+×\d+ mm/)
+	// 44×36 (46×38 places since a part left without a spot is placed again ahead of the others, 29 Nov 2026).
+	const r = outlineRefusal(s, { ...s.values.outline!, widthMm: 44, heightMm: 36 })!
+	assert.match(r, /a 44×36 mm board has no spot for everything it carries.*sizes near it that place: (\d+×\d+(, )?)+ mm; the smallest: \d+×\d+ mm/)
 	// Every size it names places.
 	for (const m of r.match(/sizes near it that place: ([^;]+) mm/)![1].split(", ")) {
 		const [w, h] = m.split("×").map(Number)
