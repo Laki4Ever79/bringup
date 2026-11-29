@@ -48,3 +48,19 @@ test("FluidNC's copy keeps the clone's installed libraries and drops only an ear
 	assert.equal(libdepsComplete(clone), true)
 	assert.equal(seedLibdeps(built, clone), false, "once complete, left alone")
 })
+
+test("a failed build's reason is its cause, not PlatformIO's summary, and names the full log", async () => {
+	const { firstError } = await import("../src/tools/machine-fw.ts")
+	const out = [
+		"Library Manager: Installing TMCStepper @ >=0.7.0,<1.0.0",
+		"UnknownPackageError: Could not find the package with 'TMCStepper @ >=0.7.0,<1.0.0' requirements for your system 'linux_x86_64'",
+		"========================== [FAILED] Took 8.55 seconds ==========================",
+		"Environment    Status    Duration",
+		"-------------  --------  ------------",
+		"wifi           FAILED    00:00:08.555",
+	].join("\n")
+	const why = firstError(out, "/r/build.log")
+	assert.match(why, /^UnknownPackageError: Could not find the package with 'TMCStepper/)
+	assert.doesNotMatch(why, /Took 8\.55 seconds|wifi\s+FAILED/)
+	assert.match(why, /\(full output: \/r\/build\.log\)$/)
+})

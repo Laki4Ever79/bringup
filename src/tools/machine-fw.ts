@@ -53,7 +53,16 @@ export function pioSizes(out: string): { ramPct?: number; flashPct?: number } {
 }
 
 // The first lines of a failed build that say why (a compiler error, a missing file), for the report and the owner.
-const firstError = (out: string) => (out.split("\n").filter((l) => /error:|Error \d|FAILED|No such file/.test(l)).slice(0, 4).join("; ") || out.trim().split("\n").slice(-3).join("; ")).slice(0, 600)
+// Why a build failed, for the report and the owner: the lines that say so (a compiler or linker error, a missing file, a
+// library or package that didn't install, an exception), not PlatformIO's "[FAILED] Took 8.55 seconds" summary, which
+// was all a failed FluidNC build said (CNC mocks, 28-29 Nov 2026). The whole output stays in build.log beside it.
+export function firstError(out: string, log?: string): string {
+	const lines = out.split("\n").map((l) => l.trim()).filter(Boolean)
+	const said = lines.filter((l) => !/^=+ \[FAILED\]|^Environment\s+Status|^-+\s+-+|\s(FAILED|SUCCESS)\s+\d\d:\d\d|^=+ \d+ (failed|succeeded)/.test(l))
+	const cause = said.filter((l) => /error:|Error[: ]|No such file|not found|cannot|could not|couldn't|Exception|Traceback|failed to|Failed to|UnknownPackageError|LockFile/i.test(l)).slice(0, 4)
+	const why = (cause.length ? cause : said.slice(-3)).join("; ").slice(0, 500)
+	return log ? `${why} (full output: ${log})` : why
+}
 
 // FluidNC's libraries, by the folder each installs into: its platformio.ini's lib_deps for the wifi env (TMCStepper
 // from the registry, two from GitHub). Builds that copied the clone without them downloaded all six every time, and
@@ -87,7 +96,9 @@ export async function buildMachineFirmware(root: string, s: ContractSnapshot, di
 		if (mcu) return { firmware: fw, result: "not run", reason: mcu }
 		if (!grblhalReady(root)) return { firmware: fw, result: "not run", reason: `grblHAL's STM32F4xx clone or PlatformIO isn't installed, so the machine's firmware isn't built: ${GRBLHAL_PACK}` }
 		const r = buildGrblhal({ root, dir, s, env: "bringup_cnc" })
-		return r.ok ? { firmware: fw, result: "built", ...pioSizes(r.out), ms: Date.now() - t0, image: r.elf } : { firmware: fw, result: "failed", reason: firstError(r.out), ms: Date.now() - t0 }
+		const log = join(dir, "build.log")
+		writeFileSync(log, r.out)
+		return r.ok ? { firmware: fw, result: "built", ...pioSizes(r.out), ms: Date.now() - t0, image: r.elf } : { firmware: fw, result: "failed", reason: firstError(r.out, log), ms: Date.now() - t0 }
 	}
 	if (fw === "fluidnc") {
 		if (!fluidncReady(root)) return { firmware: fw, result: "not run", reason: `FluidNC or its pinned platform (pioarduino ${FLUIDNC_PLATFORM}) isn't installed, so the machine's firmware isn't built: ${FLUIDNC_PACK}` }
@@ -107,9 +118,18 @@ export async function buildMachineFirmware(root: string, s: ContractSnapshot, di
 		let b = await run(pio, ["run", "-e", "wifi"], { cwd: src, timeoutMs: 30 * 60_000, env })
 		// A library that failed to download (the registry, GitHub, another PlatformIO beside it) fails the build before
 		// it compiles anything: once more, while the libraries are incomplete.
-		if ((b.code !== 0 || !existsSync(bin)) && !libdepsComplete(join(src, ".pio/libdeps/wifi"))) b = await run(pio, ["run", "-e", "wifi"], { cwd: src, timeoutMs: 30 * 60_000, env })
+		// Also once more when it failed fast (under 2 min, before compiling much): a FluidNC build failed in 8.5 s on a full
+		// set of libraries beside other work (29 Nov 2026) and built alone in the same folder. A real compile error fails
+		// the same way twice; the reason says it was retried.
+		let retried = false
+		if ((b.code !== 0 || !existsSync(bin)) && (!libdepsComplete(join(src, ".pio/libdeps/wifi")) || Date.now() - t0 < 120_000)) {
+			retried = true
+			b = await run(pio, ["run", "-e", "wifi"], { cwd: src, timeoutMs: 30 * 60_000, env })
+		}
 		const out = b.stdout + b.stderr
-		if (b.code !== 0 || !existsSync(bin)) return { firmware: fw, result: "failed", reason: firstError(out), ms: Date.now() - t0 }
+		const log = join(dir, "build.log")
+		writeFileSync(log, out)
+		if (b.code !== 0 || !existsSync(bin)) return { firmware: fw, result: "failed", reason: `${retried ? "failed twice: " : ""}${firstError(out, log)}`, ms: Date.now() - t0 }
 		// The first build's complete libraries go back into the clone: later builds copy them and download nothing.
 		seedLibdeps(join(src, ".pio/libdeps/wifi"), join(fluidncClone(root), ".pio/libdeps/wifi"))
 		const fs = await run(pio, ["run", "-e", "wifi", "-t", "buildfs"], { cwd: src, timeoutMs: 10 * 60_000, env })
