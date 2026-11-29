@@ -1,5 +1,5 @@
 // The measured pass for a board change (lead-2, 27 Nov 2026: "make that pass one command … so every future board change
-// is measured the same way"). Four cases, one at a time (each wants the machine to itself):
+// is measured the same way"). Six cases, one at a time (each wants the machine to itself):
 //   cnc        the CNC controller at 81×66 mm (test/fixtures/cnc-81x66.json), a contract build
 //   arm        the arm controller, 4 layers (test/fixtures/arm-mock-rev14.json), a contract build
 //   rover      a mock rover run (briefs/rover.md --mock), Freerouting on
@@ -7,6 +7,10 @@
 //   repeat49   the free-tier rover's 49×29 contract (test/fixtures/rover-nofr-49x29-rev13.json) built 3 times without
 //              Freerouting: does tscircuit give the same answer each time? (lead-2, 27 Nov 2026: the same contract built
 //              in three saved runs and failed in three)
+//   cnc3-real  real CNC run 3's final contract (test/fixtures/cnc3-real-rev28.json), a contract build that must route
+//              on 4 layers with 0 DRC errors and 0 unconnected, before or no before (lead-2, 29 Nov 2026: "so this
+//              topology can't regress": VMOT split by VMOT_SW on In2 refused it 15 times until 7d5648eb). Needs
+//              Freerouting, so it is not in the CI job (no Freerouting there).
 // For each: the verdict, the time, the board builds (failed), DRC errors / unconnected, the warnings by type and the
 // silkscreen count. Saved as JSON; with --before <file> the table is before → after.
 //
@@ -38,8 +42,10 @@ export interface PassResult {
 }
 
 const ROOT = resolve(import.meta.dirname, "..")
-const CASES = ["cnc", "arm", "rover", "rover-nofr", "repeat49"] as const
-const CONTRACTS: Record<string, string> = { cnc: "test/fixtures/cnc-81x66.json", arm: "test/fixtures/arm-mock-rev14.json", repeat49: "test/fixtures/rover-nofr-49x29-rev13.json" }
+const CASES = ["cnc", "arm", "rover", "rover-nofr", "repeat49", "cnc3-real"] as const
+const CONTRACTS: Record<string, string> = { cnc: "test/fixtures/cnc-81x66.json", arm: "test/fixtures/arm-mock-rev14.json", repeat49: "test/fixtures/rover-nofr-49x29-rev13.json", "cnc3-real": "test/fixtures/cnc3-real-rev28.json" }
+// A case's fixed bar, checked on every pass whatever before says (a regression when missed).
+export const EXPECT: Record<string, { verdict: RegExp; text: string }> = { "cnc3-real": { verdict: /^ROUTED.* 4L$/, text: "ROUTED on 4 layers, DRC 0/0" } }
 const REPEATS = 3
 
 export const silkOf = (byType: Record<string, number>) => Object.entries(byType).filter(([k]) => k.startsWith("silk")).reduce((t, [, n]) => t + n, 0)
@@ -119,13 +125,15 @@ export function table(after: PassResult[], before: PassResult[] = []): string {
 }
 
 // What got worse since before: a case that settled or routed and no longer does, DRC errors or unconnected more than
-// before. A case missing from before is new, not a regression. A board time over SLOWER × before's is a warning only
+// before. A case missing from before is new, not a regression, unless it misses its EXPECT bar. A board time over SLOWER × before's is a warning only
 // (slowdowns): shared CI runners vary, and lead-2 (27 Nov 2026): "a red badge nobody trusts is worse than none".
 export const SLOWER = 1.25
 const ok = (r: PassResult) => /^(settled|ROUTED)/.test(r.verdict)
 export function regressions(after: PassResult[], before: PassResult[]): string[] {
 	const out: string[] = []
 	for (const a of after) {
+		const want = EXPECT[a.case]
+		if (want && !(want.verdict.test(a.verdict) && a.errors === 0 && a.unconnected === 0)) out.push(`${a.case}: expected ${want.text}, got ${a.verdict} · DRC ${a.errors ?? "?"}/${a.unconnected ?? "?"}`)
 		const b = before.find((x) => x.case === a.case)
 		if (!b) continue
 		if (ok(b) && !ok(a)) out.push(`${a.case}: ${b.verdict} → ${a.verdict}`)
@@ -194,7 +202,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
 	if (val("--save")) writeFileSync(resolve(val("--save")!), json)
 	const worse = regressions(results, before)
 	const slow = slowdowns(results, before)
-	const text = `${table(results, before)}\n\n${before.length ? `${worse.length ? `Regressions:\n${worse.map((w) => `- ${w}`).join("\n")}` : "No regressions."}${slow.length ? `\n\nWarning, slower (not a failure: runner times vary):\n${slow.map((w) => `- ${w}`).join("\n")}` : ""}` : "No before to compare with: this result is the baseline."}`
+	const text = `${table(results, before)}\n\n${before.length || worse.length ? `${worse.length ? `Regressions:\n${worse.map((w) => `- ${w}`).join("\n")}` : "No regressions."}${slow.length ? `\n\nWarning, slower (not a failure: runner times vary):\n${slow.map((w) => `- ${w}`).join("\n")}` : ""}` : "No before to compare with: this result is the baseline."}`
 	console.log(`\n${text}\n\nsaved: ${file}${readdirSync(dir).length > 40 ? " (out/board-pass holds over 40 entries: old ones may go)" : ""}`)
 	if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### Board pass (${head})\n\n${text}\n`)
 	if (args.includes("--fail-on-regression") && worse.length) process.exitCode = 1

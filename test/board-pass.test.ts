@@ -63,3 +63,12 @@ test("repeated builds of one contract: ROUTED when every try routed clean, VARIE
 	assert.equal(repeatResult("repeat49", [bad, bad, bad]).verdict, "FAILED 0/3")
 	assert.equal(repeatResult("repeat49", [ok, bad, ok]).seconds, 240)
 })
+
+test("cnc3-real has a fixed bar: ROUTED on 4 layers at DRC 0/0, a regression when missed even with no before", async () => {
+	const { regressions } = await import("../scripts/board-pass.ts")
+	const r = (o: object) => ({ case: "cnc3-real", verdict: "ROUTED (freerouting) 4L", seconds: 269, builds: 1, failed: 0, errors: 0, unconnected: 0, byType: {}, silk: 0, ...o })
+	assert.deepEqual(regressions([r({})], []), [])
+	assert.deepEqual(regressions([r({ verdict: "ROUTED" })], []), ["cnc3-real: expected ROUTED on 4 layers, DRC 0/0, got ROUTED · DRC 0/0"])
+	assert.deepEqual(regressions([r({ verdict: "DRC errors", unconnected: 3 })], []), ["cnc3-real: expected ROUTED on 4 layers, DRC 0/0, got DRC errors · DRC 0/3"])
+	assert.deepEqual(regressions([r({ verdict: "FAILED: refused", errors: null, unconnected: null })], [r({})]), ["cnc3-real: expected ROUTED on 4 layers, DRC 0/0, got FAILED: refused · DRC ?/?", "cnc3-real: ROUTED (freerouting) 4L → FAILED: refused"])
+})

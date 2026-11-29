@@ -478,8 +478,9 @@ It builds these boards, one after another, with the real toolchain:
 | `rover` | a whole mock rover run (`briefs/rover.md --mock`), Freerouting on |
 | `rover-nofr` | the same without Freerouting (`BRINGUP_FREEROUTING=off`, `BRINGUP_TOOLCHAIN=local`): the free tier's and CI's path, since `bringup setup board` installs no Freerouting |
 | `repeat49` | the free-tier rover's 49×29 mm contract (`test/fixtures/rover-nofr-49x29-rev13.json`) built 3 times without Freerouting: `ROUTED 3/3`, `VARIES 2/3` or `FAILED 0/3` |
+| `cnc3-real` | real CNC run 3's final contract (`test/fixtures/cnc3-real-rev28.json`), one board build that must route on 4 layers at DRC 0/0 whatever the before says: a power rail split on the In2 plane refused this contract 15 times. It needs Freerouting, so it is not in the CI job |
 
-It takes about 45 minutes on a laptop. Each row of the table reads:
+It takes about 50 minutes on a laptop. Each row of the table reads:
 
 - **verdict**: `ROUTED` (with the router, and `4L` for 4 layers) or `DRC errors` for a board build; `settled rN` for a
   run (the contract revision it settled at: a higher N took more rounds), or why it didn't settle.
