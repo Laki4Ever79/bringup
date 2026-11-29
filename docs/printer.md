@@ -1,0 +1,84 @@
+# A desktop 3D printer, one-shot (step 0: what's missing)
+
+The goal (the user, 28 Nov 2026): "add to backlog that I want 3D printer designed as well and we should put it on the
+homegpage". The brief is `briefs/printer.md`: a ~180 mm cube bed-slinger, one hotend, a 24 V heated bed, thermal-runaway
+protection, Marlin on an STM32F411, one 24 V brick, one USB-C cable. As with the CNC (docs/cnc.md), the finish line is a
+one-shot by the real agents; the scripted design is the pipeline's test, and every piece of knowledge it hand-writes is a
+gap the agents lack.
+
+## Before (29 Nov 2026, adopt)
+
+`briefs/printer.md` designs the BLE temperature and humidity logger (ESP32-C3-MINI-1) in the mock: `scriptedDesignFor`
+has no printer, and `briefKind` (the plan's estimate) calls it a board. No contract field holds a printer, and the
+architect's prompt sends a machine tool to `cncTargets` only for a "CNC router, engraver or plotter".
+
+## Decisions, with their reasons
+
+- **Bed-slinger (Cartesian, the bed moving in Y), not CoreXY.** Each axis has its own motor, as in the CNC's `cnc` field:
+  the axis model, the drivers in axis order, the limit and homing logic, steps per mm and the Renode toolpath (one STEP
+  pin per axis) carry over unchanged. CoreXY couples X and Y (A = X + Y, B = X − Y), which needs a new kinematics model,
+  its own checks and a toolpath that un-mixes the motors. At 180 mm a bed-slinger is the common, well-proven layout (the
+  moving bed's mass limits Y's acceleration: a check, below). CoreXY can follow as a variant once this one settles.
+- **Marlin, not Klipper or RepRapFirmware.** Marlin runs on one MCU, which keeps the brief's one board and one USB-C
+  cable. It drives TMC2209s over UART, and has thermal-runaway protection built in (THERMAL_PROTECTION_HOTENDS/BED, on
+  by default), so the configuration generated from the contract can require it and a check can prove it. Klipper plans
+  motion on a Linux host (a Raspberry Pi and Python), with the MCU as a step server: that's a second computer and a host
+  config, a different product. RepRapFirmware targets Duet-class MCUs (SAME5x/SAME70, LPC17xx), which Bringup has no
+  profile for. Marlin is GPLv3, so it's cloned into the gitignored tools/ only, never vendored, and the clone is asked for
+  first. It also reuses the CNC's firmware path: a configuration generated from the pin map (Configuration.h and pins
+  like grblHAL's map.h), the machinefw build kind, and a Renode run.
+- **A 24 V bed, nothing on mains.** A 180 × 180 mm bed at 24 V draws about 6-9 A (150-220 W: an estimate, to source).
+  That needs a MOSFET, copper and a connector sized for it, but no mains wiring, thermal fuse or SSR on a hobbyist's
+  board. A mains bed is out of scope, and the check refuses one.
+- **The STM32F411 (catalog/mcu/stm32f411ceu6.json), the CNC's MCU.** A printer needs about 22 GPIOs: 4 × STEP/DIR, the
+  drivers' enable and UART, 3 limits/probe, 2 heater PWMs, 2 thermistor ADCs, 2 fans, the LED, and the runout sensor. The
+  F411's 48-pin package has enough, and its Renode path (the STM32F412 model) is proven. Fallback: the STM32F446RET6 (64
+  pins). Whether Marlin has an F411 board env, or needs one written like grblHAL's, is to confirm on the clone.
+
+## What the CNC kind already gives (reused, not rebuilt)
+
+| Piece | Where |
+|---|---|
+| Steppers (17HS15-1504S1), TMC2209 drivers over one UART, their wiring and sense resistors | catalog, src/cnc/board.ts, wiring-auto.ts |
+| Limit-switch plugs, homing ends, the drivers' enable gate | src/cnc/wiring-auto.ts, signal-ends.ts |
+| Lead screw (Z), rails, the brick's power tree (24 V → 5 V → 3.3 V) | catalog/mechanics.json, src/contract/power-auto.ts |
+| Fixed wiring and plugs added in code; missing parts named by role | src/cnc/wiring-auto.ts, checks.ts |
+| The machine's own firmware as a build kind; firmware signals from the machine's motors | src/tools/machine-fw.ts, src/cnc/signals.ts |
+| Renode simulation with a toolpath (grblHAL's MPos) | src/tools/cnc-sim.ts (bringup-cad's toolpath) |
+| The design-kind budget (40 revisions), the build grace, per-kind estimates | src/contract/design-kind.ts, src/runner/run-time.ts |
+| Setup packs pulled only for that kind of design | src/setup/domains.ts (grblhal, fluidnc) |
+
+## The gaps, in pipeline order
+
+| # | Gap | Where | Kind |
+|---|---|---|---|
+| 1 | Contract fields: `printTargets` (architect: build volume, nozzle, max hotend and bed temperatures, materials, travel speed, repeatability) and `printer` (mechanics: X/Y/Z axes as the CNC's plus the extruder, the hotend, the bed, the fans, the brick, firmware "marlin"). Decide whether `printer` reuses `cnc`'s axis shape (likely: axes x/y/z with motors, screws or belts, homing) | src/contract/types.ts, a shape module, owners | contract |
+| 2 | The architect can't say "printer": the prompt, the brief router (scriptedDesignFor, briefKind "printer", designKind), a printer's requirements peripherals | src/agents/roles.ts, design-kind.ts | agents |
+| 3 | No scripted printer design for the mock | src/inference/scripts.ts | pipeline test |
+| 4 | Belts and pulleys: GT2 6 mm belt and 20-tooth pulleys for X and Y (steps per mm from the pulley, not a screw), idlers | catalog/mechanics.json | catalog |
+| 5 | Heaters: a 24 V 40 W hotend cartridge, a 24 V ~180 × 180 mm bed (watts and resistance sourced), each switched by a logic-level MOSFET sized to its current (the bed's ~8 A), with a gate resistor and a pull-down | catalog/parts.json, board generator | catalog, board |
+| 6 | Thermistors: 100 kΩ NTC (B 3950) for the hotend and the bed, each on an ADC pin through a 4.7 kΩ pull-up and an RC filter, with its plug | catalog, board generator | catalog, board |
+| 7 | Fans: a 24 V hotend fan (on whenever the hotend is above 50 °C, a firmware setting) and a part-cooling fan on PWM, each through a small MOSFET with a flyback diode | catalog, board generator | catalog, board |
+| 8 | The extruder: a fourth stepper and driver (E), its steps per mm from the gear ratio, and the direct-drive mount as a printed part | catalog, src/cnc/board.ts (cncMotors gains E) | catalog, board |
+| 9 | Checks a printer needs: thermal-runaway enabled in the generated config (refuse a build without it); each heater's MOSFET RDS(on)·I² and the bed's copper and connector against its current; the brick's budget (bed + hotend + motors + fans); heat-up time against the bed's watts (an estimate, labelled); the bed's mass against Y's acceleration and torque; a mains bed refused; thermistor ADC range at 260 °C; the hotend fan tied to the hotend's temperature | src/cnc/checks.ts or src/printer/checks.ts | checks |
+| 10 | Wide copper for the bed (~8 A) and the 24 V input: the CNC's VMOT case, reused | src/codegen/circuit.ts (bringup-board) | board (reuse) |
+| 11 | Firmware: Marlin's Configuration.h and pins file generated from the contract (pins, steps per mm, TMC2209 currents and addresses, thermistor type 1, PID defaults, thermal protection on, homing, the probe, bed size), built by the machinefw kind; a `marlin` setup pack (clone pinned by commit, asked first: GPLv3, into tools/) | src/printer/marlin.ts, src/tools/machine-fw.ts, src/setup/domains.ts | firmware |
+| 12 | Simulation: Marlin in Renode (the STM32F412 model, as for grblHAL), a short G-code print (a skirt and a square), the thermistor ADC fed a heating curve, and a thermal-runaway test: hold the ADC flat while the heater is on, and Marlin must halt (the CNC's stall-stop test, reused). The path drawn like the CNC's toolpath | src/tools/printer-sim.ts | sim |
+| 13 | A frame and bed as printed and bought parts (2020 extrusion, the bed carriage, the X gantry, the extruder mount), and a picture | py/parts, the arm's printed-part path | CAD |
+| 14 | A gallery card and a place on the home page next to the rover, the arm and the CNC (the user's ask) | Studio gallery (bringup-lead-5) | example |
+
+## Order
+
+1. The contract fields (gap 1) and the router (gap 2), so the mock stops designing a logger.
+2. The catalog (gaps 4-8), each number with its source.
+3. The scripted design (gap 3), and the mock run: every builder or check that fails on it is logged below with its fix.
+4. Checks (gap 9), then the firmware (gap 11, after the user's yes to clone Marlin), then the simulation (gap 12).
+5. The frame (gap 13) and the gallery card (gap 14).
+6. The agents' prompts last, then real runs only with the user's own yes.
+
+## Log
+
+Each failure on the way, with its general fix.
+
+- 29 Nov: step 0. The brief and this list. The mock designs the logger for `briefs/printer.md` (scriptedDesignFor has no
+  printer; briefKind says "board").
