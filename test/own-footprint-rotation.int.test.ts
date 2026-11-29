@@ -9,7 +9,7 @@ import { execFileSync } from "node:child_process"
 import { existsSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
-import { DC091_FOOTPRINT, DDA_FOOTPRINT, IMU_FOOTPRINT, MIC_FOOTPRINT, MODULES, ownFootprint, padOffset, SO8E_FOOTPRINT, SY8368_FOOTPRINT, XT60_FOOTPRINT } from "../src/codegen/circuit.ts"
+import { DC091_FOOTPRINT, DDA_FOOTPRINT, IMU_FOOTPRINT, MIC_FOOTPRINT, MODULES, ownFootprint, padOffset, SHT4X_FOOTPRINT, SHTC3_FOOTPRINT, SO8_AOS_FOOTPRINT, SO8E_FOOTPRINT, SOT23_5_FOOTPRINT, SY8368_FOOTPRINT, XT60_FOOTPRINT } from "../src/codegen/circuit.ts"
 import { detectEnvironment } from "../src/tools/env.ts"
 import { tempDir } from "./helpers.ts"
 
@@ -22,11 +22,13 @@ const ROTATIONS = [0, 90, 180, 270]
 const MAX_PINS = 80
 
 test("every own footprint's pads sit where the placer computes them, at every quarter turn", { skip: !(existsSync(bun) && existsSync(core)) && "tscircuit core or bun missing", timeout: 300_000 }, () => {
-	const footprints = [IMU_FOOTPRINT, MIC_FOOTPRINT, SO8E_FOOTPRINT, DDA_FOOTPRINT, XT60_FOOTPRINT, SY8368_FOOTPRINT, DC091_FOOTPRINT, ...Object.keys(MODULES)]
+	// And the footprinter's dual-row strings the catalog uses: padOffset is their pad centre since 29 Nov 2026 (it was ±w/2).
+	const dualRow = ["tssop16_w4.3mm_p0.65mm_pl1.5mm_pw0.45mm_thermalpad2.31mmx2.46mm", "tssop28_w4.3mm_p0.65mm_pl1.5mm_pw0.45mm", "soic16_w6.95mm_p1.27mm_pl1.55mm_pw0.6mm", "soic8_w6.95mm_p1.27mm_pl1.55mm_pw0.6mm"]
+	const footprints = [IMU_FOOTPRINT, MIC_FOOTPRINT, SO8E_FOOTPRINT, DDA_FOOTPRINT, XT60_FOOTPRINT, SY8368_FOOTPRINT, DC091_FOOTPRINT, SHT4X_FOOTPRINT, SHTC3_FOOTPRINT, SO8_AOS_FOOTPRINT, SOT23_5_FOOTPRINT, ...dualRow, ...Object.keys(MODULES)]
 	const expected: Record<string, Record<string, { x: number; y: number }>> = {}
 	const cases: string[] = []
 	for (const fp of footprints) {
-		const jsx = ownFootprint(fp)
+		const jsx = ownFootprint(fp) ?? (dualRow.includes(fp) ? JSON.stringify(fp) : null)
 		const pins = Array.from({ length: MAX_PINS }, (_, i) => i + 1).filter((n) => padOffset(fp, n, 0) !== null)
 		if (!jsx || !pins.length) continue // no pad math to check
 		for (const r of ROTATIONS) {
@@ -52,7 +54,9 @@ for (const [key, el] of cases) {
 	const j: any[] = c.getCircuitJson()
 	actual[key] = {}
 	for (const pad of j.filter((e) => e.type === "pcb_smtpad" || e.type === "pcb_plated_hole")) {
-		const hint = (pad.port_hints ?? []).find((h: string) => /^pin\\d+$/.test(h))
+		// Own footprints name their pads "pin1", the footprinter's "1".
+		const h0 = (pad.port_hints ?? []).find((h: string) => /^(?:pin)?\\d+$/.test(h))
+		const hint = h0 ? "pin" + h0.replace("pin", "") : undefined
 		if (!hint || actual[key][hint]) continue
 		let x = pad.x, y = pad.y
 		if (pad.points?.length) {

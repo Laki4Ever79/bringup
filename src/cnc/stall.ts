@@ -46,7 +46,9 @@ export function stallParams(s: ContractSnapshot, cat: { boardParts?: unknown; me
 	const sense = parts.find((p) => p.role === "current-sense")
 	const pin = (s.values.pins ?? []).find((p) => p.partRef === sense?.ref && p.partPin === "OUT")
 	const entry = ((cat.boardParts ?? []) as { mpn: string; gainVV?: number; support?: { shuntOhm?: number }[] }[]).find((x) => x.mpn === sense?.mpn)
-	const run = cat.mech?.spindles?.find((x) => x.mpn === m?.spindle.part)?.amps
+	// A spindle's stall stop: a mill's only (a printer has no spindle).
+	if (!m || m.process === "print") return null
+	const run = cat.mech?.spindles?.find((x) => x.mpn === m.spindle.part)?.amps
 	const shunt = entry?.support?.find((x) => x.shuntOhm)?.shuntOhm
 	if (!m || !sense || !pin || !entry?.gainVV || !shunt || !run) return null
 	const name = mcuPinName(parts, pin.gpio)

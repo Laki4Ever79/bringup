@@ -33,10 +33,11 @@ test("in the drawCaps retry the drawn traces go into the circuit as pcbPath, rel
 	const src = circuitFromContract(rover(60, 21), { ldoFromUsbMm: 8, drawCaps: true })
 	assert.match(src, /<trace name="U5_VM_C4" from="\.U5 > \.VM" to="\.C4 > \.pin2" pcbPath=\{\[/)
 	assert.match(src, /<trace name="U5_VCP_C4" from="\.U5 > \.VCP" to="\.C4 > \.pin1" pcbPath=\{\[/)
-	// Measured in the real build: U5 at (7.5, 4.5), VM's pad at (11.43, 4.18), C4's pin 2 at (14.51, 3): the corner at
-	// the terminal's column on VM's row is (7.01, -0.32) from U5's origin.
+	// Measured in the real build (on the footprinter's old pads): U5 at (7.5, 4.5), VM's pad at (11.43, 4.18), C4's pin 2
+	// at (14.51, 3): the corner at the terminal's column on VM's row was (7.01, -0.32) from U5's origin. Since the
+	// DRV8833 sits on TI's land pattern and its capacitors keep the chip gap (29 Nov 2026) C4 is 1 mm nearer: (6.0, -0.32).
 	const m = /name="U5_VM_C4".*?pcbPath=\{\[\{ x: ([-\d.]+), y: ([-\d.]+) \}/.exec(src)!
-	assert.ok(Math.abs(Number(m[1]) - 7.01) < 0.02 && Math.abs(Number(m[2]) + 0.32) < 0.02, m[0])
+	assert.ok(Math.abs(Number(m[1]) - 6.0) < 0.02 && Math.abs(Number(m[2]) + 0.32) < 0.02, m[0])
 })
 
 test("a capacitor on one pin, or across two sides of a part, is left to the router", () => {

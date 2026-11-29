@@ -8,38 +8,55 @@ const pair = (v: unknown) => Array.isArray(v) && v.length === 2 && v.every(pos)
 const str = (v: unknown) => typeof v === "string" && v !== ""
 
 export const CNC_TARGETS_SHAPE =
-	"cncTargets must be {travelMm: {x, y, z} > 0 (the work area), footprintMm: [width, depth] > 0 (the most the frame may take), rapidMmMin > 0, feedMmMin > 0, cut: {material, depthMm > 0, toolMm > 0} (one pass), spindleW > 0 (at most), repeatMm > 0} (mm)"
+	'cncTargets must be {travelMm: {x, y, z} > 0 (the work area or build volume), footprintMm: [width, depth] > 0 (the most the frame may take), rapidMmMin > 0, repeatMm > 0, and either a mill\'s {process: "mill" (or left out), feedMmMin > 0, cut: {material, depthMm > 0, toolMm > 0} (one pass), spindleW > 0 (at most)} or a 3D printer\'s {process: "print", nozzleMm > 0, hotendC > 0, bedC > 0, materials: [names], printMmS > 0}} (mm)'
 
 export function cncTargetsShapeError(v: unknown): string | null {
-	if (!obj(v) || !obj(v.travelMm) || !obj(v.cut)) return CNC_TARGETS_SHAPE
-	const t = v.travelMm, c = v.cut
-	const ok = pos(t.x) && pos(t.y) && pos(t.z) && pair(v.footprintMm) && pos(v.rapidMmMin) && pos(v.feedMmMin) && str(c.material) && pos(c.depthMm) && pos(c.toolMm) && pos(v.spindleW) && pos(v.repeatMm)
-	return ok ? null : CNC_TARGETS_SHAPE
+	if (!obj(v) || !obj(v.travelMm)) return CNC_TARGETS_SHAPE
+	const t = v.travelMm
+	const base = pos(t.x) && pos(t.y) && pos(t.z) && pair(v.footprintMm) && pos(v.rapidMmMin) && pos(v.repeatMm)
+	if (!base) return CNC_TARGETS_SHAPE
+	if (v.process === "print") return pos(v.nozzleMm) && pos(v.hotendC) && pos(v.bedC) && Array.isArray(v.materials) && v.materials.length > 0 && v.materials.every(str) && pos(v.printMmS) ? null : CNC_TARGETS_SHAPE
+	if (v.process !== undefined && v.process !== "mill") return `${CNC_TARGETS_SHAPE}; process must be "mill" or "print"`
+	const c = v.cut
+	return obj(c) && pos(v.feedMmMin) && str(c.material) && pos(c.depthMm) && pos(c.toolMm) && pos(v.spindleW) ? null : CNC_TARGETS_SHAPE
 }
 
-export const CNC_SHAPE = `cnc must be {axes: exactly ${CNC_AXES.length} in this order: ${CNC_AXES.join(", ")}, each {name, motor (catalog/mechanics.json steppers mpn), motors: 1|2 (2: a gantry driven at both ends), screw (driveTrain lead screw mpn), rail (rails mpn), travelMm > 0, homeAt: "min"|"max", driver: {currentA > 0 (RMS), microsteps (1..256, a power of 2), uartAddr (0..3, unique)}}, spindle: {part (spindles mpn), volts > 0, watts > 0}, estop (safety mpn), input: {kind: "dc-brick", volts, amps}, frame: {footprintMm: [width, depth], heightMm}, boards: [{name, at: {xMm, yMm}, rotDeg: 0|90|180|270}], firmware: "fluidnc"|"grblhal"} (mm)`
+export const CNC_SHAPE = `cnc (a stepper machine: a CNC router, engraver or 3D printer) must be {axes: exactly ${CNC_AXES.length} in this order: ${CNC_AXES.join(", ")}, each {name, motor (catalog/mechanics.json steppers mpn), motors: 1|2 (2: a gantry driven at both ends), screw (driveTrain lead screw mpn) or belt: {pitchMm > 0, pulleyTeeth > 0} (a printer's X and Y), rail (rails mpn), travelMm > 0, homeAt: "min"|"max", driver: {currentA > 0 (RMS), microsteps (1..256, a power of 2), uartAddr (0..3, unique)}}, input: {kind: "dc-brick", volts, amps}, frame: {footprintMm: [width, depth], heightMm}, boards: [{name, at: {xMm, yMm}, rotDeg: 0|90|180|270}], and either a mill's {process: "mill" (or left out), spindle: {part (spindles mpn), volts > 0, watts > 0}, estop (safety mpn), firmware: "fluidnc"|"grblhal"} or a 3D printer's {process: "print", hotend: {heater, watts > 0, maxC > 0, thermistor}, bed: {heater, watts > 0, volts > 0 (24 V or less: nothing on mains), maxC > 0, sizeMm: [w, d], thermistor}, extruder: {motor, stepsPerMm > 0, driver: {currentA, microsteps, uartAddr}}, fans: {hotend, part}, estop? (optional), firmware: "marlin"}} (mm)`
 
 export function cncShapeError(v: unknown): string | null {
-	if (!obj(v) || !Array.isArray(v.axes) || !obj(v.spindle) || !obj(v.input) || !obj(v.frame) || !Array.isArray(v.boards)) return CNC_SHAPE
+	if (!obj(v) || !Array.isArray(v.axes) || !obj(v.input) || !obj(v.frame) || !Array.isArray(v.boards)) return CNC_SHAPE
+	const print = v.process === "print"
+	if (v.process !== undefined && v.process !== "mill" && !print) return `${CNC_SHAPE}; process must be "mill" or "print"`
 	const names = v.axes.map((a) => (obj(a) ? a.name : undefined))
 	if (names.length !== CNC_AXES.length || names.some((n, i) => n !== CNC_AXES[i])) return `${CNC_SHAPE}; its axes are ${names.join(", ")}`
 	for (const a of v.axes as Record<string, unknown>[]) {
 		const d = a.driver
 		const micro = obj(d) && Number.isInteger(d.microsteps) && (d.microsteps as number) >= 1 && (d.microsteps as number) <= 256 && ((d.microsteps as number) & ((d.microsteps as number) - 1)) === 0
-		const ok = str(a.motor) && (a.motors === 1 || a.motors === 2) && str(a.screw) && str(a.rail) && pos(a.travelMm) && (a.homeAt === "min" || a.homeAt === "max") && obj(d) && pos(d.currentA) && micro && Number.isInteger(d.uartAddr) && (d.uartAddr as number) >= 0 && (d.uartAddr as number) <= 3
+		const ok = str(a.motor) && (a.motors === 1 || a.motors === 2) && (str(a.screw) || (obj(a.belt) && pos(a.belt.pitchMm) && pos(a.belt.pulleyTeeth))) && str(a.rail) && pos(a.travelMm) && (a.homeAt === "min" || a.homeAt === "max") && obj(d) && pos(d.currentA) && micro && Number.isInteger(d.uartAddr) && (d.uartAddr as number) >= 0 && (d.uartAddr as number) <= 3
 		if (!ok) return `${CNC_SHAPE}; axis ${a.name} is wrong`
 	}
-	const addrs = (v.axes as { driver: { uartAddr: number } }[]).map((a) => a.driver.uartAddr)
+	// The extruder's driver shares the drivers' UART: its address is one of theirs.
+	const ex = print && obj(v.extruder) ? v.extruder : null
+	const addrs = [...(v.axes as { driver: { uartAddr: number } }[]).map((a) => a.driver.uartAddr), ...(ex && obj(ex.driver) ? [ex.driver.uartAddr as number] : [])]
 	if (new Set(addrs).size !== addrs.length) return `${CNC_SHAPE}; two drivers share a UART address (${addrs.join(", ")})`
-	const s = v.spindle
-	if (!(str(s.part) && pos(s.volts) && pos(s.watts))) return `${CNC_SHAPE}; its spindle is wrong`
-	if (!str(v.estop)) return `${CNC_SHAPE}; it needs an estop`
+	if (print) {
+		const h = v.hotend, b = v.bed, f = v.fans
+		if (!(obj(h) && str(h.heater) && pos(h.watts) && pos(h.maxC) && str(h.thermistor))) return `${CNC_SHAPE}; its hotend is wrong`
+		if (!(obj(b) && str(b.heater) && pos(b.watts) && pos(b.volts) && pos(b.maxC) && pair(b.sizeMm) && str(b.thermistor))) return `${CNC_SHAPE}; its bed is wrong`
+		if ((b.volts as number) > 48) return `${CNC_SHAPE}; its bed runs on ${b.volts} V: a printer's bed here is low voltage (24 V), nothing on mains`
+		if (!(ex && str(ex.motor) && pos(ex.stepsPerMm) && obj(ex.driver) && pos(ex.driver.currentA))) return `${CNC_SHAPE}; its extruder is wrong`
+		if (!(obj(f) && str(f.hotend) && str(f.part))) return `${CNC_SHAPE}; its fans are wrong`
+	} else {
+		const s = v.spindle
+		if (!(obj(s) && str(s.part) && pos(s.volts) && pos(s.watts))) return `${CNC_SHAPE}; its spindle is wrong`
+		if (!str(v.estop)) return `${CNC_SHAPE}; it needs an estop`
+	}
 	const i = v.input
 	if (!(i.kind === "dc-brick" && pos(i.volts) && pos(i.amps))) return `${CNC_SHAPE}; its input is wrong`
 	const f = v.frame
 	if (!(pair(f.footprintMm) && pos(f.heightMm))) return `${CNC_SHAPE}; its frame is wrong`
 	const at = (p: unknown) => obj(p) && num(p.xMm) && num(p.yMm)
 	if (!v.boards.every((x) => obj(x) && typeof x.name === "string" && at(x.at) && [0, 90, 180, 270].includes(x.rotDeg as number))) return `${CNC_SHAPE}; its boards are wrong`
-	if (v.firmware !== "fluidnc" && v.firmware !== "grblhal") return `${CNC_SHAPE}; firmware must be "fluidnc" or "grblhal"`
+	if (print ? v.firmware !== "marlin" : v.firmware !== "fluidnc" && v.firmware !== "grblhal") return `${CNC_SHAPE}; firmware must be ${print ? '"marlin" for a printer' : '"fluidnc" or "grblhal" for a mill'}`
 	return null
 }

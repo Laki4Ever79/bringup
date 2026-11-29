@@ -145,11 +145,11 @@ test("without a lookup (mock run), a line with an LCSC number is at LCSC, and on
 
 const cat = (mpn: string) => loadCatalog(root).find((c) => c.mpn === mpn)!
 
-test("what a swap changes comes from the catalog: SHT40 → SHTC3 changes the footprint (the SHT40 on its own land pattern), re-orders pins, changes driver and address", () => {
+test("what a swap changes comes from the catalog: SHT40 → SHTC3 changes the footprint (each on its own land pattern), re-orders pins, changes driver and address", () => {
 	const fx = swapEffects(cat("SHT40-AD1B-R2"), cat("SHTC3-TR-2.5KS"), sensorDriver)
-	assert.deepEqual(fx, ["footprint sht4x_dfn4 → dfn4: the board is re-placed and re-routed", "same pin names in another order: the board wires them by name", "firmware driver SHT40 → SHTC3: pins.h selects it and the firmware rebuilds", "I2C address 0x44 → 0x70"])
+	assert.deepEqual(fx, ["footprint sht4x_dfn4 → shtc3_dfn4ep: the board is re-placed and re-routed", "same pin names in another order: the board wires them by name", "firmware driver SHT40 → SHTC3: pins.h selects it and the firmware rebuilds", "I2C address 0x44 → 0x70"])
 	const ldo = swapEffects(cat("AP2112K-3.3TRG1"), cat("XC6206P332MR-G"), sensorDriver)
-	assert.ok(ldo.some((x) => /sot23_5 → sot23/.test(x)))
+	assert.ok(ldo.some((x) => /sot23_5_dbv → sot23:/.test(x)), ldo.join(" | "))
 	assert.ok(ldo.some((x) => /no EN, NC pins/.test(x)), ldo.join(" | "))
 	assert.ok(ldo.some((x) => /quiescent current 55 → 1 µA/.test(x)))
 })
@@ -189,7 +189,7 @@ test("bom.json and the report name the out-of-stock line's options, and nothing 
 	assert.equal(bom.items.find((i) => i.ref === "U1")!.suggestion, undefined, "in-stock or unchecked lines get no suggestion")
 	const line = sourcingLine(path)
 	assert.match(line, /U2 SHT40-AD1B-R2 is out of stock at LCSC\. Try Digi-Key or Mouser first/)
-	assert.match(line, /Or switch to SHTC3-TR-2\.5KS \(C194656, 1200 in stock\): footprint sht4x_dfn4 → dfn4/)
+	assert.match(line, /Or switch to SHTC3-TR-2\.5KS \(C194656, 1200 in stock\): footprint sht4x_dfn4 → shtc3_dfn4ep/)
 	assert.match(line, /src\/request\.ts .* 'U2 SHT40-AD1B-R2 is out of stock/)
 	assert.equal(existsSync(join(state.outDir, "requests.jsonl")), false, "the suggestion is never sent on its own")
 })

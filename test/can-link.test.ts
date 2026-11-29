@@ -114,7 +114,7 @@ test("the generator wires the bus side: CANH/CANL to the connector, RS to GND, 1
 	const term = jobs.find((sp) => sp.spec.value === "120")!
 	assert.deepEqual([term.a, term.b], [{ net: "L1_CANH" }, { net: "L1_CANL" }])
 	const src = circuitFromContract(s)
-	assert.match(src, /<chip name="U9"[^\n]*footprint="soic8_w4.4mm_p1.27mm"/)
+	assert.match(src, /<chip name="U9"[^\n]*footprint="soic8_w6.95mm_p1.27mm_pl1.55mm_pw0.6mm"/)
 	assert.match(src, /<net name="L1_CANH" \/>/)
 	// Not terminated: no 120 Ω.
 	const mid = structuredClone(s)

@@ -9,7 +9,7 @@ export const LINK_CONNECTOR = { mpn: "SM04B-SRSS-TB(LF)(SN)", lcsc: "C160404", f
 export const I2C_ON = { SDA: "IO1", SCL: "IO2" } as const
 // A CAN link's transceiver (TI SN65HVD230, 3.3 V, up to 1 Mbit/s; SLOS346O Pin Functions p5): D is the controller's
 // TX in, R its RX out, CANH and CANL to the connector's IO1 and IO2, RS to GND for high-speed mode, Vref left open.
-export const CAN_TRANSCEIVER = { mpn: "SN65HVD230DR", lcsc: "C12084", footprint: "soic8_w4.4mm_p1.27mm", pins: ["D", "GND", "VCC", "R", "Vref", "CANL", "CANH", "RS"] }
+export const CAN_TRANSCEIVER = { mpn: "SN65HVD230DR", lcsc: "C12084", footprint: "soic8_w6.95mm_p1.27mm_pl1.55mm_pw0.6mm", pins: ["D", "GND", "VCC", "R", "Vref", "CANL", "CANH", "RS"] }
 export const CAN_ON = { CANH: "IO1", CANL: "IO2" } as const
 // Named after the bus when the link is a segment of one (a middle board's two segments share one transceiver and one
 // controller: the same nets and pins), else after the link.

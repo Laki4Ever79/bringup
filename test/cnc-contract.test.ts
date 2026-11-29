@@ -44,7 +44,7 @@ test("a CNC's requirements name motors, yet the rover's checks stay out of it", 
 	const cnc = { summary: "a desktop CNC router on three stepper motors", peripherals: ["three stepper motors", "spindle"], batteryLifeDays: null }
 	assert.deepEqual(mechanicsChecks(snap({ requirements: cnc, cncTargets: CNC_TARGETS, cnc: CNC })), [], "the fixture machine meets its brief")
 	// Its own checks instead: a short axis, a frame too big for the desk, a spindle off the brick's volts.
-	const short = { ...CNC, axes: CNC.axes.map((a) => (a.name === "x" ? { ...a, travelMm: 250 } : a)), frame: { ...CNC.frame, footprintMm: [500, 350] as [number, number] }, spindle: { ...CNC.spindle, volts: 48 } }
+	const short = { ...CNC, axes: CNC.axes.map((a) => (a.name === "x" ? { ...a, travelMm: 250 } : a)), frame: { ...CNC.frame, footprintMm: [500, 350] as [number, number] }, spindle: { ...(CNC as import("../src/cnc/types.ts").MillSpec).spindle, volts: 48 } }
 	const got = mechanicsChecks(snap({ requirements: cnc, cncTargets: CNC_TARGETS, cnc: short }))
 	assert.deepEqual(got.map((v) => v.kind).sort(), ["cnc-supply", "cnc-supply", "cnc-travel", "cnc-travel"], "the 48 V spindle: off the brick and off its catalog entry")
 	assert.match(got.find((v) => /X axis/.test(v.message))!.message, /250 mm, short of the brief's 300 mm/)

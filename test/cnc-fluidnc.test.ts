@@ -51,7 +51,7 @@ test("the checks send the pin problems and missing signals to the architect, onl
 	assert.equal(v.length, 1)
 	assert.deepEqual(v[0].affects, ["architect"])
 	assert.match(v[0].message, /X_STEP is an output on GPIO34, which is input only: move it/)
-	const grbl = { ...bad.values, cnc: { ...bad.values.cnc!, firmware: "grblhal" as const } }
+	const grbl = { ...bad.values, cnc: { ...(bad.values.cnc as import("../src/cnc/types.ts").MillSpec), firmware: "grblhal" as const } }
 	assert.equal(cncChecks(grbl, cat).filter((x) => /GPIO34/.test(x.message)).length, 0)
 })
 

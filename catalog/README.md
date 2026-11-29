@@ -14,8 +14,8 @@ Generic footprints, not the real land pattern:
 
 | Part | Footprint used | Real package |
 |---|---|---|
-| SHT40 | `dfn4` | 1.5×1.5 mm DFN-4 (pitch differs) |
-| SHTC3 | `dfn4` | 2×2 mm DFN-4 with a centre pad tied to VSS (pitch differs, centre pad not drawn) |
+| SHT40 | `sht4x_dfn4` | 1.5×1.5 mm DFN-4, drawn from Sensirion's land pattern (SHT4x datasheet V7.3, Figure 17) |
+| SHTC3 | `shtc3_dfn4ep` | 2×2 mm DFN-4, drawn from Sensirion's land pattern (SHTC3 datasheet v4, Figure 10), centre pad tied to VSS |
 | TS-1187A-B-A-B | `pushbutton` | 5.1×5.1 mm SMD tactile switch |
 
 **ESP32-C3-MINI-1** uses `esp32_c3_mini_1`. This isn't a footprinter string: `src/codegen/circuit.ts` emits an
@@ -93,7 +93,7 @@ catalog doesn't know is assumed to draw 55 µA, like the AP2112K.
 |---|---|---|---|---|---|---|
 | AP2112K-3.3TRG1 | C51118 | SOT-23-5: VIN, GND, EN, NC, VOUT | 55 µA | 400 mV at 600 mA (datasheet maximum) | 600 mA | EN tied to VIN |
 | XC6206P332MR-G | C5446 (JLC basic, 530,418 in stock) | SOT-23-3 (`sot23`): GND, VOUT, VIN | 1 µA | 250 mV at 100 mA (typical) | 200 mA | 6 V max in |
-| RT9080-33GJ5 | C841192 (JLC extended) | TSOT-23-5 (`sot23_5`): VIN, GND, EN, NC, VOUT | 2 µA (4 µA max) | 530 mV at 600 mA (datasheet maximum; 310 mV typical) | 600 mA | EN tied to VIN; the AP2112K's pins |
+| RT9080-33GJ5 | C841192 (JLC extended) | TSOT-23-5 (`sot23_5_dbv`, TI's DBV0005A land pattern): VIN, GND, EN, NC, VOUT | 2 µA (4 µA max) | 530 mV at 600 mA (datasheet maximum; 310 mV typical) | 600 mA | EN tied to VIN; the AP2112K's pins |
 
 The power simulation (`src/tools/spice.ts`) models dropout as a resistance, `dropoutMv / dropoutAtMa`. For the XC6206
 that's 2.5 Ω, so at a 180 mA peak it drops about 450 mV and has no headroom from a 3.7 V cell. That's a real limit of

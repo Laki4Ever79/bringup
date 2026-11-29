@@ -18,7 +18,7 @@ import { run } from "./exec.ts"
 export interface MachineFwArtifact {
 	revision: number
 	dir: string
-	firmware: "grblhal" | "fluidnc" | null
+	firmware: "grblhal" | "fluidnc" | "marlin" | null
 	result: "built" | "failed" | "not run"
 	reason?: string
 	// PlatformIO's RAM and flash use, percent.
@@ -116,6 +116,7 @@ export async function buildMachineFirmware(root: string, s: ContractSnapshot, di
 		const fsImage = join(src, ".pio/build/wifi/littlefs.bin")
 		return { firmware: fw, result: "built", ...pioSizes(out), ms: Date.now() - t0, image: bin, ...(fs.code === 0 && existsSync(fsImage) ? { fsImage } : {}) }
 	}
+	if (fw === "marlin") return { firmware: fw, result: "not run", reason: "Marlin's build from the contract isn't written yet (docs/printer.md gap 11)" }
 	return { firmware: fw, result: "not run", reason: "the machine names no firmware (cnc.firmware)" }
 }
 

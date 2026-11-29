@@ -37,9 +37,10 @@ for (const [w, h, edge] of [[60, 40, "top"], [33, 40, "top"], [33, 42, "top"], [
 			const cap = parts.find((p) => p.ref === sp.ref)!
 			const d = Math.hypot(cap.x - (u5.x + off.x), cap.y - (u5.y + off.y))
 			assert.ok(d <= 3.5, `${sp.ref} on U5.${end.pin}: ${d.toFixed(1)} mm from the pad`)
-			// And clear of the driver: 0.5 mm overlapped its courtyard, and tscircuit refused the board (14 Nov 2026).
+			// And clear of the driver: 0.5 mm overlapped its courtyard, and tscircuit refused the board (14 Nov 2026). Its box
+			// is its pads + courtyard since 29 Nov 2026, and its pin parts keep the chip gap (0.5 mm) from it, as a QFN's.
 			const gap = Math.max(Math.abs(cap.x - u5.x) - (cap.w + u5.w) / 2, Math.abs(cap.y - u5.y) - (cap.h + u5.h) / 2)
-			assert.ok(gap >= 1.5 - 1e-9, `${sp.ref} is ${gap.toFixed(2)} mm from U5's box`)
+			assert.ok(gap >= 0.5 - 1e-9, `${sp.ref} is ${gap.toFixed(2)} mm from U5's box`)
 		}
 	})
 }

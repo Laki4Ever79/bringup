@@ -59,9 +59,11 @@ function chipProfile(p: Part | undefined): McuProfile | null {
 
 // A bare chip whose pin parts sit CHIP_GAP_MM off its box: an MCU with a chip profile, or any quad package (the
 // TMC2209's QFN28): with the parts' 1.5 mm gap its VCP and 5VOUT capacitors landed 6-8 mm from their pads, past
-// tscircuit's 5 mm (CNC mock 8, 26 Nov 2026).
+// tscircuit's 5 mm (CNC mock 8, 26 Nov 2026). And a dual-row IC (soic, tssop): its box is now its real pads + 0.25 mm,
+// so with the 1.5 mm gap the DRV8833's VM capacitor sat 5.27 mm from its pad, past 5 (rover 6's fixture, 29 Nov 2026;
+// the old box, 7.9 mm across, was smaller than the pads past the toes it stood for).
 function bareChip(p: Part): boolean {
-	return !!chipProfile(p) || /^(?:qfn|lqfp)\d/.test(footprintFor(p))
+	return !!chipProfile(p) || /^(?:qfn|lqfp|tssop|soic)\d/.test(footprintFor(p))
 }
 
 function pinLabels(pins: string[]): string {
@@ -780,9 +782,10 @@ function micFootprint(): string {
 // LSM6DS3TR-C IMU (ST DocID030071 Rev 3: Figure 1 pin connections, bottom view; Figure 17 LGA-14 2.5x3x0.86 mm).
 // Origin at the package centre, x along its 3.0 mm width, y along its 2.5 mm length, top view (the bottom view
 // mirrored in x). Pads 0.25 x 0.475 mm on a 0.5 mm pitch, flush with the body's edges: 1-4 down the left side, 5-7
-// left to right along the bottom, 8-11 up the right side, 12-14 right to left along the top. The lands are the pads
-// 0.05 mm wider and 0.1 mm longer outward (0.3 x 0.575 mm, an estimate: ST gives its land pattern in a separate
-// technical note). 0.2 mm between lands.
+// left to right along the bottom, 8-11 up the right side, 12-14 right to left along the top. The datasheet gives no land
+// pattern, so the lands are IPC-7351 nominal from that package drawing: the terminals 0.05 mm wider and 0.1 mm longer
+// outward (0.3 x 0.575 mm; ST's LGA soldering guidance is technical note TN0018). 0.2 mm between lands. Checked against
+// the drawing 29 Nov 2026.
 // Power inductors drawn from their makers' recommended land patterns: two rectangular pads, centred on the body.
 //   nrs4018: Taiyo Yuden NR/NRS4018 (catalog, Recommended Land Patterns: A 1.2, B 2.8, C 3.7 mm): 1.2 x 3.7 mm pads,
 //            2.8 mm apart, 4 x 4 mm body.
@@ -873,7 +876,7 @@ function so8eFootprint(name = SO8E_FOOTPRINT): string {
 // The footprints the generator draws itself (a module's land pattern, or a part tscircuit's string doesn't draw right):
 // the land pattern as JSX, or null for a tscircuit footprint string. test/footprint-clearance.test.ts skips these.
 export function ownFootprint(footprint: string): string | null {
-	return MODULES[footprint] ? moduleFootprint(MODULES[footprint]) : footprint === MIC_FOOTPRINT ? micFootprint() : footprint === IMU_FOOTPRINT ? imuFootprint() : footprint === SHT4X_FOOTPRINT ? sht4xFootprint() : footprint === SO8E_FOOTPRINT || footprint === DDA_FOOTPRINT ? so8eFootprint(footprint) : footprint === XT60_FOOTPRINT ? xt60Footprint() : footprint === SY8368_FOOTPRINT ? sy8368Footprint() : footprint === DC091_FOOTPRINT ? dc091Footprint() : null
+	return MODULES[footprint] ? moduleFootprint(MODULES[footprint]) : footprint === MIC_FOOTPRINT ? micFootprint() : footprint === IMU_FOOTPRINT ? imuFootprint() : footprint === SHT4X_FOOTPRINT ? sht4xFootprint() : footprint === SHTC3_FOOTPRINT ? shtc3Footprint() : footprint === SO8_AOS_FOOTPRINT ? so8AosFootprint() : footprint === SOT23_5_FOOTPRINT ? sot23_5Footprint() : footprint === SO8E_FOOTPRINT || footprint === DDA_FOOTPRINT ? so8eFootprint(footprint) : footprint === XT60_FOOTPRINT ? xt60Footprint() : footprint === SY8368_FOOTPRINT ? sy8368Footprint() : footprint === DC091_FOOTPRINT ? dc091Footprint() : null
 }
 export const IMU_FOOTPRINT = "lga14_2.5x3"
 export const IMU_BODY = { w: 3.0, h: 2.5 }
@@ -906,6 +909,59 @@ function sht4xFootprint(): string {
 	const dot = `<silkscreenpath route={[{ x: ${-h - 0.3}, y: ${h} }, { x: ${-h - 0.3}, y: ${h - 0.3} }]} />`
 	return clearSilk(`{<footprint>${pads}<silkscreenpath route={[${outline}]} />${dot}</footprint>}`)
 }
+
+// Sensirion SHTC3 DFN-4 with exposed pad (2 x 2 mm): its own recommended metal land pattern (SHTC3 datasheet version 4,
+// Dec 2022, section 9.2, Figure 10): 0.35 x 0.55 mm pads at 1.00 mm pitch, each 0.35 under the body and 0.20 past its
+// edge (centres 1.85 mm apart across), and a 1.60 x 0.70 mm centre pad, NSMD. Pins from Table 7 (top view): 1 VDD top
+// left, 2 SCL bottom left, 3 SDA bottom right, 4 VSS top right; the centre pad (pin 5 here) is internally on VSS and
+// the generator ties it to pin 4. It was on the footprinter's generic dfn4, pads spanning 5.3 mm (29 Nov 2026).
+export const SHTC3_FOOTPRINT = "shtc3_dfn4ep"
+export const SHTC3_LANDS = [
+	{ pin: 1, x: -0.5, y: 0.925, w: 0.35, h: 0.55 },
+	{ pin: 2, x: -0.5, y: -0.925, w: 0.35, h: 0.55 },
+	{ pin: 3, x: 0.5, y: -0.925, w: 0.35, h: 0.55 },
+	{ pin: 4, x: 0.5, y: 0.925, w: 0.35, h: 0.55 },
+	{ pin: 5, x: 0, y: 0, w: 1.6, h: 0.7 },
+]
+function shtc3Footprint(): string {
+	const pads = SHTC3_LANDS.map((p) => `<smtpad portHints={["pin${p.pin}"]} pcbX="${p.x}mm" pcbY="${p.y}mm" width="${p.w}mm" height="${p.h}mm" shape="rect" />`).join("")
+	const h = 1 + 0.25
+	const outline = [[-h, -h], [h, -h], [h, h], [-h, h], [-h, -h]].map(([x, y]) => `{ x: ${x}, y: ${y} }`).join(", ")
+	const dot = `<silkscreenpath route={[{ x: ${-h - 0.3}, y: ${h} }, { x: ${-h - 0.3}, y: ${h - 0.3} }]} />`
+	return clearSilk(`{<footprint>${pads}<silkscreenpath route={[${outline}]} />${dot}</footprint>}`)
+}
+// An own footprint's exposed pad the part's pin list doesn't name, and the pin the datasheet ties it to.
+export const OWN_EXPOSED_PAD: Record<string, { pad: number; to: string }> = { [SHTC3_FOOTPRINT]: { pad: 5, to: "VSS" } }
+// SOIC-8 (JEDEC MS-012, 3.9 mm body): Alpha & Omega's own recommended land pattern (AOS package drawing SO8, PO-00004
+// Ver L, "RECOMMENDED LAND PATTERN", for the AO4407A and AO4468): 2.20 x 0.80 mm pads at 1.27 mm pitch, the rows 5.74 mm
+// apart centre to centre; pin 1 top left, 1-4 down the left, 5-8 back up the right. The footprinter's soic8 put the rows
+// 4.30 mm apart, so the gull-wing toes landed on the pads' outer ends or past them (29 Nov 2026).
+export const SO8_AOS_FOOTPRINT = "so8_aos"
+export const SO8_AOS_LANDS = [1, 2, 3, 4, 5, 6, 7, 8].map((pin) => ({ pin, x: pin <= 4 ? -2.87 : 2.87, y: +(pin <= 4 ? 1.905 - 1.27 * (pin - 1) : -1.905 + 1.27 * (pin - 5)).toFixed(3) }))
+// SOT-23-5 (JEDEC MO-178): TI's DBV0005A example board layout (INA180 SBOS741H p.48; the same in the SN74AHCT1G125's and
+// SN74LVC1G32's datasheets): 1.1 x 0.6 mm pads at 0.95 mm pitch, the rows 2.6 mm apart centre to centre; pins 1-3 down
+// the left, 4 and 5 back up the right (no pad opposite pin 2). The TP4054's own drawing (its datasheet p.12) is 1.22 x
+// 0.62 at 2.62 mm, within 0.12 mm of it; the AP2112K and the RT9080 (TSOT-23-5, no land pattern given) take the same
+// one (IPC-7351 nominal for MO-178 is this pattern to 0.1 mm). The footprinter's sot23_5 put the rows 2.27 mm apart.
+export const SOT23_5_FOOTPRINT = "sot23_5_dbv"
+export const SOT23_5_LANDS = [
+	{ pin: 1, x: -1.3, y: 0.95 },
+	{ pin: 2, x: -1.3, y: 0 },
+	{ pin: 3, x: -1.3, y: -0.95 },
+	{ pin: 4, x: 1.3, y: -0.95 },
+	{ pin: 5, x: 1.3, y: 0.95 },
+]
+// A dual-row land pattern of its own: the pads, the body outline on silkscreen and a pin-1 mark, as so8eFootprint draws.
+function dualRowOwnFootprint(lands: { pin: number; x: number; y: number }[], padW: number, padH: number, body: [number, number]): string {
+	const pads = lands.map((p) => `<smtpad portHints={["pin${p.pin}"]} pcbX="${p.x}mm" pcbY="${p.y}mm" width="${padW}mm" height="${padH}mm" shape="rect" />`).join("")
+	const [hw, hh] = [body[0] / 2, body[1] / 2]
+	const outline = [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh], [-hw, -hh]].map(([x, y]) => `{ x: ${x}, y: ${y} }`).join(", ")
+	const x1 = Math.min(...lands.map((l) => l.x)) - padW / 2 - 0.3, y1 = Math.max(...lands.map((l) => l.y))
+	const dot = `<silkscreenpath route={[{ x: ${+x1.toFixed(3)}, y: ${+(y1 + 0.3).toFixed(3)} }, { x: ${+x1.toFixed(3)}, y: ${+(y1 - 0.1).toFixed(3)} }]} />`
+	return clearSilk(`{<footprint>${pads}<silkscreenpath route={[${outline}]} />${dot}</footprint>}`)
+}
+const so8AosFootprint = () => dualRowOwnFootprint(SO8_AOS_LANDS, 2.2, 0.8, [3.9, 4.9])
+const sot23_5Footprint = () => dualRowOwnFootprint(SOT23_5_LANDS, 1.1, 0.6, [1.6, 2.9])
 
 function imuFootprint(): string {
 	const n = (v: number) => `${+v.toFixed(4)}mm`
@@ -957,6 +1013,10 @@ const FOOTPRINT_SIZE: Record<string, [number, number]> = {
 	soic8: [5.8, 5.4],
 	// SOIC-16 (the CH340C USB-UART bridge): soic8's width, eight pins a side at 1.27 mm (9.9 mm body) + 0.25 mm an end.
 	soic16: [5.8, 10.4],
+	// The CH340C on an IPC-7351 nominal land pattern for JEDEC MS-012 (WCH's datasheet gives none; lead span 5.8-6.2 mm,
+	// feet 0.4-1.27 mm): TI's D-package 1.55 x 0.6 mm pads, centres ±2.7 mm. The footprinter's soic16 ended its pads at
+	// ±2.65, short of the ±2.9-3.1 mm toes (29 Nov 2026). Pads + 0.25 mm a side across.
+	"soic16_w6.95mm_p1.27mm_pl1.55mm_pw0.6mm": [7.5, 10.4],
 	sma: [7, 3.5],
 	"pinrow2_p5.08mm": [11.16, 8],
 	// 2512 (the spindle shunt): tscircuit's courtyard, measured 27 Nov 2026.
@@ -983,12 +1043,15 @@ const FOOTPRINT_SIZE: Record<string, [number, number]> = {
 	smb: [7.3, 2.8],
 	// SOD-123 (a Schottky): pads and body about 4.4 × 1.6 mm (an estimate of the footprinter's sod123).
 	sod123: [4.4, 1.6],
-	// TSSOP-28 (the PCA9685): 9.7 mm long, leads across 6.4 mm, with pads about 10.4 × 7.9 mm (an estimate).
-	"tssop28_w6.4mm_p0.65mm": [10.4, 7.9],
+	// TSSOP-28 (the PCA9685, NXP SOT361-1: HE 6.2-6.6, Lp 0.5-0.75, bp 0.19-0.30, e 0.65; NXP gives no land pattern): the
+	// IPC-7351 nominal pattern for that drawing, the same as TI's for its 4.4 mm TSSOPs: 1.5 x 0.45 mm pads, centres ±2.9
+	// mm. Pads + 0.25 mm a side across (7.8), the 9.7 mm body + 0.25 an end along (29 Nov 2026; it was 10.4 x 7.9, an
+	// estimate, turned and on pads past the toes).
+	"tssop28_w4.3mm_p0.65mm_pl1.5mm_pw0.45mm": [7.8, 10.2],
 	// A 3-pin 2.54 mm header (a servo's plug).
 	pinrow3: [8.6, 3.6],
 	// SC-70-6 (the LM66100 ideal diode): about 2.8 × 2.6 mm with pads (an estimate of the footprinter's sot363).
-	sot363: [2.8, 2.6], [MODULE_FOOTPRINT]: [MODULE_BODY.w, MODULE_BODY.h], esp32_s3_mini_1: [S3_BODY.w, S3_BODY.h], esp32_wroom_32e: [WROOM_BODY.w + 1, WROOM_BODY.h + 0.5], [IMU_FOOTPRINT]: [3.6, 3.1], [SHT4X_FOOTPRINT]: [2.6, 2.0], nrs4018: [5.6, 4.4], spm7054: [8.8, 7.6], [SO8E_FOOTPRINT]: [7.2, 5.4], [DDA_FOOTPRINT]: [7.2, 5.4], [SY8368_FOOTPRINT]: [3.9, 3.6], [XT60_FOOTPRINT]: [9.4, 17], [DC091_FOOTPRINT]: [13.6, 10.6],
+	sot363: [2.8, 2.6], [MODULE_FOOTPRINT]: [MODULE_BODY.w, MODULE_BODY.h], esp32_s3_mini_1: [S3_BODY.w, S3_BODY.h], esp32_wroom_32e: [WROOM_BODY.w + 1, WROOM_BODY.h + 0.5], [IMU_FOOTPRINT]: [3.6, 3.1], [SHT4X_FOOTPRINT]: [2.8, 2.2], [SHTC3_FOOTPRINT]: [3.2, 2.9], [SO8_AOS_FOOTPRINT]: [8.5, 5.4], [SOT23_5_FOOTPRINT]: [4.2, 3.4], nrs4018: [5.6, 4.4], spm7054: [8.8, 7.6], [SO8E_FOOTPRINT]: [7.2, 5.4], [DDA_FOOTPRINT]: [7.2, 5.4], [SY8368_FOOTPRINT]: [3.9, 3.6], [XT60_FOOTPRINT]: [9.4, 17], [DC091_FOOTPRINT]: [13.6, 10.6],
 	// The S2B-PH-K housing's courtyard: 6.9 × 5.5 mm, not centred on the part (FOOTPRINT_OFFSET).
 	jst2_ph: [6.9, 5.5],
 	// JST XH 4-pin vertical (a CNC's stepper plug, B4B-XH-A): tscircuit's own courtyard, 13.4 × 6.75 mm, 0.525 mm behind
@@ -1009,11 +1072,12 @@ const FOOTPRINT_SIZE: Record<string, [number, number]> = {
 	[MIC_FOOTPRINT]: [MIC_BODY.w, MIC_BODY.h],
 	// The crystal's pads (CRYSTAL_PADS): 3.6 × 2.9 mm, no courtyard in the inline footprint.
 	smd3225_4p: [3.6, 2.9],
-	// The DRV8833's TSSOP-16 (6.4 mm lead span, 0.65 mm pitch): pads across x, 8 rows along y.
-	"tssop16_w6.4mm_p0.65mm_thermalpad2.31mmx2.46mm": [7.9, 5.6],
+	// The DRV8833's TSSOP-16 on TI's PWP0016C example land pattern (1.5 x 0.45 mm pads, centres ±2.9 mm, 0.65 mm pitch;
+	// the 2.31 x 2.46 mm thermal pad its mask opening): pads across x (7.3 + 0.25 a side), 8 rows along y.
+	"tssop16_w4.3mm_p0.65mm_pl1.5mm_pw0.45mm_thermalpad2.31mmx2.46mm": [7.8, 5.6],
 	// A SOIC-8 CAN transceiver (SN65HVD230, TI's D package): pad centres 2.7 mm either side (TI's land pattern), 1.27 mm
 	// pitch; the box takes the pads and the 4.9 mm body.
-	"soic8_w4.4mm_p1.27mm": [7, 5.4],
+	"soic8_w6.95mm_p1.27mm_pl1.55mm_pw0.6mm": [7.5, 5.4],
 	// A HAT's 2 × 20 female header (ADAFRUIT-2223): 20 columns and 2 rows at 2.54 mm, the housing's 50.8 × 5.08 mm.
 	"pinrow40_rows2_female_pinnumbering(columnmajor)": [50.8, 5.08],
 	// A 2-pin 5.0 mm screw terminal (KF301-5.0-2P, a 5 A power input): two Ø2.6 mm pads 5 mm apart; the housing is
@@ -1024,15 +1088,24 @@ const DEFAULT_SIZE: [number, number] = [3, 3]
 // Whether the space model knows a footprint's size (its table or a chip profile's package); else it gets DEFAULT_SIZE.
 export const knowsFootprintSize = (footprint: string) => footprint in FOOTPRINT_SIZE || packageSize(footprint) !== null
 
-// A dual-row IC's pin position at rotation 0 (tscircuit's soic/tssop: pin 1 top-left, down the left side, then up
-// the right), from the footprint's pin count, lead span (w) and pitch (p). Null for other footprints.
+// A dual-row IC's pad centre at rotation 0 (tscircuit's soic/tssop: pin 1 top-left, down the left side, then up the
+// right), from the footprint's pin count, w, pitch (p) and pad length (pl). Null for other footprints. Before 29 Nov
+// 2026 this was ±w/2, the pads' inner ends on a tssop, 0.725 mm short of the centre tscircuit measures reach from.
+// tscircuit's footprinter reads w two ways (measured from its output, 29 Nov 2026): for tssop it is the distance
+// between the pads' INNER ends (pad centre w/2 + pl/2), for soic between their OUTER ends (pad centre w/2 - pl/2).
+// Their defaults (a bare "tssop16", "soic16"): tssop w 3.0, p 0.5 mm; soic w 5.3, p 1.27 mm. Read as the lead span,
+// w put the DRV8833's and PCA9685's pads past their toes, and tssop's pitch put a CH340C's soic16 pins at half their
+// spacing here.
+const DUAL_ROW_DEFAULTS = { tssop: { w: 3.0, p: 0.5, pl: 1.45, pw: 0.3 }, soic: { w: 5.3, p: 1.27, pl: 1.0, pw: 0.6 } }
 export function icPinOffset(footprint: string, pin: number): { x: number; y: number } | null {
-	const m = /^(?:tssop|soic)(\d+)(?:_w([\d.]+)mm)?(?:_p([\d.]+)mm)?/.exec(footprint)
+	const m = /^(tssop|soic)(\d+)(?:_w([\d.]+)mm)?(?:_p([\d.]+)mm)?/.exec(footprint)
 	if (!m || pin < 1) return null
-	const n = Number(m[1]), w = Number(m[2] ?? 6.4), p = Number(m[3] ?? 0.65), half = n / 2
+	const d = DUAL_ROW_DEFAULTS[m[1] as "tssop" | "soic"]
+	const n = Number(m[2]), w = Number(m[3] ?? d.w), p = Number(m[4] ?? d.p), half = n / 2
 	if (pin > n) return null
 	const row = pin <= half ? pin - 1 : n - pin
-	return { x: pin <= half ? -w / 2 : w / 2, y: ((half - 1) / 2 - row) * p }
+	const c = w / 2 + padGeometry(footprint).out
+	return { x: pin <= half ? -c : c, y: ((half - 1) / 2 - row) * p }
 }
 
 // A quad package's pad centre at rotation 0 (tscircuit's lqfp/qfn: pin 1 at the top of the left side, counter-clockwise:
@@ -1090,6 +1163,14 @@ function ownPadOffset(footprint: string, pin: number): { x: number; y: number } 
 	}
 	if (footprint === SHT4X_FOOTPRINT) {
 		const l = SHT4X_LANDS.find((x) => x.pin === pin)
+		return l ? { x: l.x, y: l.y } : null
+	}
+	if (footprint === SHTC3_FOOTPRINT) {
+		const l = SHTC3_LANDS.find((x) => x.pin === pin)
+		return l ? { x: l.x, y: l.y } : null
+	}
+	if (footprint === SO8_AOS_FOOTPRINT || footprint === SOT23_5_FOOTPRINT) {
+		const l = (footprint === SO8_AOS_FOOTPRINT ? SO8_AOS_LANDS : SOT23_5_LANDS).find((x) => x.pin === pin)
 		return l ? { x: l.x, y: l.y } : null
 	}
 	if ((footprint === SO8E_FOOTPRINT || footprint === DDA_FOOTPRINT) && pin >= 1 && pin <= 9) return pin === 9 ? { x: 0, y: 0 } : pin <= 4 ? { x: -2.7, y: +(1.905 - 1.27 * (pin - 1)).toFixed(3) } : { x: 2.7, y: +(-1.905 + 1.27 * (pin - 5)).toFixed(3) }
@@ -1258,11 +1339,12 @@ const PAD_EXTENT: Record<string, [number, number]> = { "0805": [3.35, 1.9], sot2
 export const copperExtent = (footprint: string): [number, number] | null => dualRowExtent(footprint) ?? PAD_EXTENT[footprint] ?? null
 
 export function dualRowExtent(footprint: string): [number, number] | null {
-	const m = /^(?:tssop|soic)(\d+)(?:_w([\d.]+)mm)?(?:_p([\d.]+)mm)?/.exec(footprint)
+	const m = /^(tssop|soic)(\d+)(?:_w([\d.]+)mm)?(?:_p([\d.]+)mm)?/.exec(footprint)
 	if (!m) return null
-	const n = Number(m[1]), w = Number(m[2] ?? 6.4), p = Number(m[3] ?? 0.65)
+	const d = DUAL_ROW_DEFAULTS[m[1] as "tssop" | "soic"]
+	const n = Number(m[2]), w = Number(m[3] ?? d.w), p = Number(m[4] ?? d.p)
 	const pad = padGeometry(footprint)
-	const x = w / 2 + pad.out + pad.l / 2, y = ((n / 2 - 1) / 2) * p + pad.w / 2
+	const x = w / 2 + pad.out + pad.l / 2, y = ((n / 2 - 1) / 2) * p + pad.w / 2 // the pads' outer ends, the rows' ends
 	return [+(2 * x + 0.5).toFixed(2), +(2 * y + 0.5).toFixed(2)]
 }
 
@@ -1807,8 +1889,11 @@ function layoutUncached(s: ContractSnapshot, opts: PlacementOptions): Layout {
 		const at = part && box && box.rotation % 90 === 0 ? padOffset(fp, pad, box.rotation, !!opts.pinPads) : null
 		if (!at || !box) return null
 		// Out past the pad, away from the body: along x for a side pad, along y for a top or bottom one.
-		// A quad package's pads end 0.7 mm past their centre; 1.2 mm out leaves the 0402 clear and its trace short.
-		const out = icPinOffset(fp, pad) ? 1.5 : 1.2
+		// A quad package's pads end 0.7 mm past their centre; 1.2 mm out leaves the 0402 clear and its trace short. A dual-row
+		// package's 1 mm past its pad's outer end (padOffset gives its row line, padGeometry where the pad is): 0.75 mm past
+		// its box (pads + 0.25), where the DRV8833's sat when its rover layouts were tuned (4.7 mm out on a 7.9 mm box).
+		const g = padGeometry(fp)
+		const out = icPinOffset(fp, pad) ? g.l / 2 + 1.0 : 1.2
 		return Math.abs(at.x) >= Math.abs(at.y) ? { x: box.x + at.x + Math.sign(at.x) * out, y: box.y + at.y } : { x: box.x + at.x, y: box.y + at.y + Math.sign(at.y) * out }
 	}
 	// The crystal beside the chip's OSC_IN pad, a little further out than a decoupling capacitor (it is bigger); its load
@@ -3127,12 +3212,10 @@ function drawnCapPaths(s: ContractSnapshot, placement: Map<string, Placed>): Cap
 			const at = padOffset(fp, part.pins.indexOf(pin) + 1, box.rotation)
 			return at ? (Math.abs(at.x) >= Math.abs(at.y) ? { x: Math.sign(at.x), y: 0 } : { x: 0, y: Math.sign(at.y) }) : null
 		}
-		// padOffset gives a dual-row package's lead span (where besidePin measures from); the pad's centre is half its
-		// length further out (footprinter's legsoutside): the DRV8833's at 3.93 mm from the middle, not 3.2.
+		// padOffset gives a dual-row package's pad centre (the DRV8833's 2.9 mm from the middle).
 		const padOf = (pin: string): Pt | null => {
 			const at = padOffset(fp, part.pins.indexOf(pin) + 1, box.rotation)
-			const n = normalOf(pin)
-			return at && n ? { x: origin(box).x + at.x + n.x * pad.out, y: origin(box).y + at.y + n.y * pad.out } : null
+			return at && normalOf(pin) ? { x: origin(box).x + at.x, y: origin(box).y + at.y } : null
 		}
 		const group = both.filter((sp) => (sp.a as { ref: string }).ref === owner)
 		const paths: CapPath[] = []
@@ -3195,15 +3278,16 @@ function drawnCapPaths(s: ContractSnapshot, placement: Map<string, Placed>): Cap
 	return out
 }
 
-// A package's pad: its length and width, and how far its centre is out from padOffset's point (footprinter's defaults:
-// TSSOP 1.45 × 0.30 mm, SOIC 1.0 × 0.6 mm, legs outside; a quad package's padOffset is already the pad's centre).
+// A package's pad: its length and width, and how far its centre is out from the footprinter's ±w/2 (its defaults:
+// TSSOP 1.45 × 0.30 mm, its pads outward of ±w/2; SOIC 1.0 × 0.6 mm, inward of ±w/2, so out is negative).
 function padGeometry(footprint: string): { l: number; w: number; out: number } {
 	const num = (k: string) => {
 		const m = new RegExp(`_${k}([\\d.]+)mm`).exec(footprint)
 		return m ? Number(m[1]) : undefined
 	}
-	if (/^tssop/.test(footprint)) return { l: num("pl") ?? 1.45, w: num("pw") ?? 0.3, out: (num("pl") ?? 1.45) / 2 }
-	if (/^soic/.test(footprint)) return { l: num("pl") ?? 1.0, w: num("pw") ?? 0.6, out: (num("pl") ?? 1.0) / 2 }
+	const t = DUAL_ROW_DEFAULTS.tssop, o = DUAL_ROW_DEFAULTS.soic
+	if (/^tssop/.test(footprint)) return { l: num("pl") ?? t.pl, w: num("pw") ?? t.pw, out: (num("pl") ?? t.pl) / 2 }
+	if (/^soic/.test(footprint)) return { l: num("pl") ?? o.pl, w: num("pw") ?? o.pw, out: -(num("pl") ?? o.pl) / 2 }
 	return { l: 0.9, w: 0.3, out: 0 }
 }
 
@@ -3383,6 +3467,8 @@ export function circuitFromContract(s: ContractSnapshot, opts: PlacementOptions 
 			continue
 		}
 		const fp = ownFootprint(footprint) ?? q(footprint)
+		// An own footprint has no tscircuit 3D model (tscircuit 0.0.3042: "String cadModel not yet implemented" for the
+		// footprinter's name, 29 Nov 2026); the close-up draws its datasheet body.
 		lines.push(`<chip name=${q(p.ref)}${labelsFor(p, footprint)}${mpnOf(p)}${at(placement, p.ref)} footprint=${fp} />`)
 		// A thermal pad the pin list doesn't name (the TMC2209's pin 29, the DRV8833's pin 17: both to GND by their
 		// datasheets) was left without a net: on a 4-layer board ground is stitched to In1, so the pad takes GND and a via,
@@ -3391,6 +3477,8 @@ export function circuitFromContract(s: ContractSnapshot, opts: PlacementOptions 
 		// in from outside it (the rover's DRV8833: pin 17 to pin 13); to the GND net when the chip names no GND pin.
 		const ep = thermalPadPin(footprint, p.pins.length)
 		const ownGnd = p.pins.find((x) => x === "GND")
+		const own = OWN_EXPOSED_PAD[footprint]
+		if (own && p.pins.includes(own.to)) lines.push(`<trace name=${q(`${p.ref}_EP_${own.to}`)} from=${q(`.${p.ref} > .pin${own.pad}`)} to=${q(`.${p.ref} > .${own.to}`)} />`)
 		if (ep !== null) lines.push(`<trace name=${q(`${p.ref}_EP_GND`)} from=${q(`.${p.ref} > .pin${ep}`)} to=${boardLayers(s).layers === 4 || !ownGnd ? `"net.GND"` : q(`.${p.ref} > .${ownGnd}`)} />`)
 	}
 

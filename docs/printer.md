@@ -82,3 +82,12 @@ Each failure on the way, with its general fix.
 
 - 29 Nov: step 0. The brief and this list. The mock designs the logger for `briefs/printer.md` (scriptedDesignFor has no
   printer; briefKind says "board").
+- 29 Nov: gap 1 (fields), option b (lead-2): one stepper-machine path. The `cnc` field holds a mill or a printer
+  (`process: "mill" | "print"`; a missing process is a mill, so old contracts load), the tool a typed union (a spindle
+  and an e-stop, or a hotend, a bed, an extruder and fans), firmware `marlin` for a printer; `cncTargets` likewise (a
+  cut, or a nozzle, temperatures, materials and print speed). An axis is driven by a lead screw or a belt (pitch × pulley
+  teeth gives its travel per turn). Every mill-only check tests `process`: the spindle's chips, volts, watts, catalog
+  entry and stall stop, the cutting force, the spindle terminal plug, grblHAL's spindle settings. The brick's budget
+  counts the spindle, or the hotend and bed together. The shape refuses a bed above 48 V ("nothing on mains") and a
+  printer not on Marlin; designKind and briefKind know "printer". The prompt calls the field a stepper machine. Test:
+  a printer gets no spindle findings, a mill none about heaters (test/machine-process.test.ts).

@@ -152,6 +152,12 @@ export async function runDesign(opts: RunOptions): Promise<RunResult> {
 			stopOnLimit({ settled: false, revision: state.contract.revision })
 		}
 	}
+	state.onStop = (reason) => {
+		if (state.stopped) return
+		state.stopped = reason
+		console.error(`[bringup] stopping the run: ${reason}`)
+		stopOnLimit({ settled: false, revision: state.contract.revision })
+	}
 	startRuntime(state, inferenceConfig(opts.mock, opts.scripts ?? mockScripts(), onFailure, (r) => appendUsage(opts.outDir, r)), join(opts.outDir, "trace.jsonl"))
 
 	// First, so the one Cloud session sees every participant join and every event (null without a key).

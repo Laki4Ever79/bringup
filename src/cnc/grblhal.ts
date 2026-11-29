@@ -144,7 +144,7 @@ export function grblhalSettings(s: ContractSnapshot, mech: MechCatalog): { id: n
 		out.push({ id: 120 + i, value: ACCEL_MM_S2, note: `${ax} acceleration, mm/s² (the thrust check's, an estimate)` })
 		out.push({ id: 130 + i, value: a.travelMm, note: `${ax} max travel, mm` })
 	})
-	const sp = mech.spindles?.find((x) => x.mpn === m.spindle.part) as { noLoadRpm?: number } | undefined
+	const sp = m.process === "print" ? undefined : mech.spindles?.find((x) => x.mpn === m.spindle.part) as { noLoadRpm?: number } | undefined
 	if (sp?.noLoadRpm) out.push({ id: 30, value: sp.noLoadRpm, note: "spindle max rpm (its no-load speed)" })
 	out.push({ id: 31, value: 0, note: "spindle min rpm" })
 	out.push({ id: 33, value: SPINDLE_PWM_HZ, note: "spindle PWM frequency, Hz (an ESTIMATE: no maker states one for a 775 motor)" })

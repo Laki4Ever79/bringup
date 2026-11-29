@@ -14,6 +14,27 @@ import { join as joinPath } from "node:path"
 
 const models = new Map<string, string>()
 
+// A tool that throws never halts its agent (real CNC run 4, 29 Nov 2026: a part written with no pins made chip support
+// throw inside the architect's propose_contract_change; the agent halted at 17:02, so the "no 3V3 rail" violation only it
+// could fix stood until the 60-min cap, 40 minutes of nothing). The error goes back to the agent as the call's result:
+// nothing was changed, and what to look at.
+export function guardTool(t: Tool): Tool {
+	const invoke = (t as { invoke?: (a: unknown) => Promise<unknown> }).invoke
+	if (!invoke) return t
+	return {
+		...t,
+		invoke: async (args: unknown) => {
+			try {
+				return await invoke(args)
+			} catch (e) {
+				const message = e instanceof Error ? e.message : String(e)
+				console.error(`bringup: tool ${(t as { name?: string }).name ?? "?"} failed (the agent goes on): ${message}`)
+				return { status: "error", error: `Bringup couldn't process this call: ${message}. Nothing was changed. If it names one of your parts or fields (a part with no pins, a pin it doesn't have), fix that and try again; otherwise carry on.` }
+			}
+		},
+	} as Tool
+}
+
 // Creates and joins an agent for a role, with the contract tools plus any extra tools.
 export function createRoleAgent(opts: { role: AgentRole; instruction: string; handlers: SituationHandler[]; tools?: Tool[]; mock: boolean; name?: string }): Agent {
 	const self = { id: "" }
@@ -21,7 +42,7 @@ export function createRoleAgent(opts: { role: AgentRole; instruction: string; ha
 		name: opts.name ?? opts.role,
 		capabilities: [],
 		instruction: opts.instruction,
-		tools: [...contractTools(opts.role, self), ...(opts.tools ?? [])],
+		tools: [...contractTools(opts.role, self), ...(opts.tools ?? [])].map(guardTool),
 		handlers: opts.handlers,
 	})
 	self.id = agent.getId()
@@ -113,12 +134,23 @@ function track(): void {
 								lastCheck.set(state() as object, { revision: event.payload.revision, violations: event.payload.violations })
 								return
 							}
-							const id = isEvent(event, "agent.halted") ? event.payload.agentId : event.producerId
+							const id = isEvent(event, "agent.halted") ? haltedAgent(event.payload.agentId) : event.producerId
+							if (!id) return
 							const t = turnsOf.get(id)
 							if (!t || !t.live.length) return
 							t.live.shift()
-							if (busy(t)) return
 							const agent = state().getParticipant(id) as Agent | undefined
+							// A halted agent is restarted once with the error it hit; halting again ends the run with the reason,
+							// instead of idling to the time cap (real CNC run 4, 29 Nov 2026: the architect halted at 17:02 and the
+							// run sat 40 minutes with the violation only it could fix).
+							if (isEvent(event, "agent.halted") && agent) {
+								const n = (state().halts.get(id) ?? 0) + 1
+								state().halts.set(id, n)
+								const name = agent.getManifest().name ?? id
+								if (n >= 2) return state().onStop?.(`${name} stopped: ${event.payload.error.slice(0, 300)}`)
+								return launch(agent, `Your last turn stopped on an error inside Bringup: ${event.payload.error.slice(0, 500)}. Nothing after that point was applied. Re-read the contract and carry on with what you were doing; if the error names one of your parts or fields, fix that.`, causes.get(id))
+							}
+							if (busy(t)) return
 							if (agent) next(agent, t)
 						},
 					},
@@ -126,6 +158,14 @@ function track(): void {
 			],
 		}),
 	)
+}
+
+// The agent a halt belongs to: its own id, or, when Mozaik reported it as an unhandled rejection ("unknown"), the one
+// agent with a turn in flight. Null when that can't be told.
+function haltedAgent(id: string): string | null {
+	if (id !== "unknown") return id
+	const live = [...turnsOf.entries()].filter(([, t]) => busy(t)).map(([k]) => k)
+	return live.length === 1 ? live[0] : null
 }
 
 // What runs when an agent's turn ends: the oldest queued request, else every pending follow-up that still holds, as one turn.

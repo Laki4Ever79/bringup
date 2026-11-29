@@ -58,7 +58,7 @@ export function withCncWiring(parts: Part[], s: ContractSnapshot): { parts: Part
 const PLUGS: { mpn: string; prefix: string; has: (p: Part) => boolean; count: (s: ContractSnapshot) => number; why: string }[] = [
 	{ mpn: "DC-091-A250", prefix: "J", has: (p) => p.mpn === "DC-091-A250" || (p.role === "connector" && p.pins.includes("VIN")), count: () => 1, why: "the brick's input jack: the machine's one supply" },
 	{ mpn: "B4B-XH-A(LF)(SN)", prefix: "JX", has: (p) => p.role === "connector" && same(p.pins, ["A1", "A2", "B1", "B2"]), count: (s) => motorLabels(s.values.cnc).length, why: "a stepper motor's plug, on its driver's outputs" },
-	{ mpn: "KF128R-5.08-2P", prefix: "J", has: (p) => p.role === "connector" && same(p.pins, ["POS", "NEG"]), count: (s) => (s.values.cnc?.spindle ? 1 : 0), why: "the spindle's screw terminal, its leads on the switched motor rail and the MOSFET" },
+	{ mpn: "KF128R-5.08-2P", prefix: "J", has: (p) => p.role === "connector" && same(p.pins, ["POS", "NEG"]), count: (s) => (s.values.cnc && s.values.cnc.process !== "print" ? 1 : 0), why: "the spindle's screw terminal, its leads on the switched motor rail and the MOSFET" },
 	{ mpn: "B2B-XH-A-R(LF)(SN)", prefix: "JE", has: (p) => p.role === "estop" && p.pins.includes("LOOP"), count: (s) => (s.values.cnc?.estop ? 1 : 0), why: "the emergency stop's plug: its NC contact holds the motor supply's switch on" },
 	{ mpn: "S2B-XH-A(LF)(SN)", prefix: "JL", has: (p) => p.role === "limit-switch", count: (s) => s.values.cnc?.axes.length ?? 0, why: "an axis' limit switch plug, for homing and a hard stop" },
 ]

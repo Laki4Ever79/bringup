@@ -70,7 +70,9 @@ test("the board rebuilds when mechanics writes cnc: the drivers' context (motor 
 	// (VCC and GND on opposite sides) is the one still out, so this board goes to Freerouting at once instead of through
 	// tscircuit layouts that can't pass. Placing it for both ends is open (handoff).
 	assert.deepEqual(best.filter((m) => !/to net\.GND/.test(m)), [])
-	assert.deepEqual(best.map((m) => /\.(C\d+) > \.pin2 to net\.GND/.exec(m)?.[1]), ["C36"])
+	// Since the SOT-23-5s sit on TI's DBV0005A lands (rows 2.6 mm apart, was 2.27; 29 Nov 2026) the enable gate's (U9) too:
+	// both buffers have VCC (pin 5) and GND (pin 3) on opposite corners.
+	assert.deepEqual(best.map((m) => /\.(C\d+) > \.pin2 to net\.GND/.exec(m)?.[1]), ["C36", "C40"])
 })
 
 test("a CNC's logic runs from its brick: a 5 V step-down on the motor rail, OR'd with USB, feeding the LDO (gap 6)", async () => {

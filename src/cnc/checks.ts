@@ -21,6 +21,8 @@ export function driverRmsA(values: Partial<ContractValues>, cat?: { boardParts?:
 export const CUT_KC_N_MM2 = 50
 // a T8 multi-start screw in a bronze nut, its efficiency;
 export const SCREW_EFF = 0.3
+// A GT2 belt on its pulley: an ESTIMATE (timing belts run at 0.9 or better; no single maker figure).
+const BELT_EFF = 0.9
 // the mass each axis moves (the gantry with the spindle on X/Y, the spindle carriage on Z), kg, and the acceleration;
 export const MOVING_KG: Record<CncAxis["name"], number> = { x: 1.5, y: 3, z: 1 }
 export const ACCEL_MM_S2 = 500
@@ -50,6 +52,9 @@ export function cncChecks(values: Partial<ContractValues>, cat?: { mech: MechCat
 	// The brief's targets with no machine yet: the mechanics engineer's turn (the arm's and rover's checks do the same).
 	if (!m) return t ? [{ kind: "cnc-fit", message: "the CNC has its targets (cncTargets) but no machine: write cnc, three axes (x, y, z) with their stepper, lead screw, rail, travel, homing end and driver settings, the spindle, the emergency stop, the 24 V brick and the frame, from catalog/mechanics.json (steppers, driveTrain lead screws, rails, spindles, safety)", fields: ["cnc"], affects: ["mechanics"] }] : []
 	const out: MechViolation[] = []
+	// Mill-only and print-only checks test the process, never which parts exist (lead-2, 29 Nov 2026).
+	const mill = m.process === "print" ? null : m
+	const tMill = t && t.process !== "print" ? t : null
 	const push = (kind: MechViolation["kind"], message: string, architect = false) => out.push({ kind, message, fields: architect ? ["cnc", "cncTargets"] : ["cnc"], affects: architect ? ["mechanics", "architect"] : ["mechanics"] })
 	// The board drives the machine: one stepper driver per motor (a gantry axis's two motors, two drivers).
 	const motors = m.axes.reduce((n, a) => n + a.motors, 0)
@@ -62,8 +67,8 @@ export function cncChecks(values: Partial<ContractValues>, cat?: { mech: MechCat
 	if (values.parts) {
 		const has = (role: string) => values.parts!.some((p) => p.role === role)
 		const need: [boolean, string, string][] = [
-			[Boolean(m.spindle) && !has("spindle-driver"), "the spindle's gate driver (role spindle-driver, SN74AHCT1G125DBVR, LCSC C7484): it lifts the MCU's 3.3 V PWM to the MOSFET's 5 V gate", "SPINDLE_PWM on its A"],
-			[Boolean(m.spindle) && !has("mosfet"), "the spindle's low-side switch (role mosfet, AO4468, LCSC C87410): between the spindle's minus lead and ground", "the contract tools wire it"],
+			[Boolean(mill) && !has("spindle-driver"), "the spindle's gate driver (role spindle-driver, SN74AHCT1G125DBVR, LCSC C7484): it lifts the MCU's 3.3 V PWM to the MOSFET's 5 V gate", "SPINDLE_PWM on its A"],
+			[Boolean(mill) && !has("mosfet"), "the spindle's low-side switch (role mosfet, AO4468, LCSC C87410): between the spindle's minus lead and ground", "the contract tools wire it"],
 			[drivers > 0 && !has("enable-gate"), "the drivers' enable gate (role enable-gate, SN74LVC1G32DBVR, LCSC C19829663): every driver's ENN from the MCU's STEPPERS_EN OR the e-stop's trip, so a stop disables the motors in hardware", "STEPPERS_EN on its B, ESTOP_TRIP on its A"],
 		]
 		for (const [missing, what, then] of need) if (missing) out.push({ kind: "cnc-wiring", message: `the CNC's board is missing ${what}: add it to parts (${then})`, fields: ["parts"], affects: ["parts"] })
@@ -107,7 +112,7 @@ export function cncChecks(values: Partial<ContractValues>, cat?: { mech: MechCat
 	// The motors' supply: a rail at the brick's volts for the drivers' VS (the TMC2209's 5.5–29 V).
 	if (values.rails && drivers && !values.rails.some((r) => Math.abs(r.voltageV - m.input.volts) < 0.5)) out.push({ kind: "cnc-wiring", message: `the board has no ${m.input.volts} V rail for the stepper drivers' motor supply (VS) from the ${m.input.volts} V brick: add it to rails (rails: ${values.rails.map((r) => `${r.name} ${r.voltageV} V`).join(", ")})`, fields: ["rails"], affects: ["architect"] })
 	// The spindle runs on the supply's volts: one brick feeds motors and spindle.
-	if (m.spindle.volts !== m.input.volts) push("cnc-supply", `the spindle runs on ${m.spindle.volts} V but the brick gives ${m.input.volts} V: one supply feeds the motors and the spindle, so pick a ${m.input.volts} V spindle or a ${m.spindle.volts} V brick`)
+	if (mill && mill.spindle.volts !== m.input.volts) push("cnc-supply", `the spindle runs on ${mill.spindle.volts} V but the brick gives ${m.input.volts} V: one supply feeds the motors and the spindle, so pick a ${m.input.volts} V spindle or a ${mill.spindle.volts} V brick`)
 	if (!t) return out
 	for (const name of CNC_AXES) {
 		const a = m.axes.find((x) => x.name === name)
@@ -116,18 +121,18 @@ export function cncChecks(values: Partial<ContractValues>, cat?: { mech: MechCat
 	}
 	const [fw, fd] = m.frame.footprintMm, [tw, td] = t.footprintMm
 	if (fw > tw || fd > td) push("cnc-travel", `the frame takes ${fw} × ${fd} mm of desk, more than the brief's ${tw} × ${td} mm`, true)
-	if (m.spindle.watts > t.spindleW) push("cnc-supply", `the spindle is ${m.spindle.watts} W, over the brief's ${t.spindleW} W`, true)
+	if (mill && tMill && mill.spindle.watts > tMill.spindleW) push("cnc-supply", `the spindle is ${mill.spindle.watts} W, over the brief's ${tMill.spindleW} W`, true)
 	if (!cat) return out
 	// The emergency stop's power switch and its gate loop (gap 7, src/cnc/estop.ts).
 	out.push(...estopChecks(values, cat))
 	// The spindle's stall stop: its current measured (src/cnc/estop.ts spindleSenseChecks).
-	out.push(...spindleSenseChecks(values, cat))
+	if (mill) out.push(...spindleSenseChecks(values, cat))
 
 	// The catalog's parts.
 	const mech = cat.mech
 	const missing: string[] = []
-	const spindle = mech.spindles?.find((x) => x.mpn === m.spindle.part)
-	if (!spindle) missing.push(`the spindle ${m.spindle.part} (spindles: ${(mech.spindles ?? []).map((x) => x.mpn).join(", ")})`)
+	const spindle = mill ? mech.spindles?.find((x) => x.mpn === mill.spindle.part) : undefined
+	if (mill && !spindle) missing.push(`the spindle ${mill.spindle.part} (spindles: ${(mech.spindles ?? []).map((x) => x.mpn).join(", ")})`)
 	// The brick the parts list will buy (robot-parts.ts: same volts, at least the amps).
 	if (!(mech.powerBricks ?? []).some((b) => b.volts === m.input.volts && b.amps >= m.input.amps)) missing.push(`a ${m.input.volts} V brick of at least ${m.input.amps} A (powerBricks: ${(mech.powerBricks ?? []).map((b) => `${b.volts} V ${b.amps} A`).join(", ")})`)
 	for (const a of m.axes) {
@@ -135,39 +140,47 @@ export function cncChecks(values: Partial<ContractValues>, cat?: { mech: MechCat
 		// Each with the catalog's names, as the motor's and spindle's are: the first real CNC run (27 Nov 2026) rewrote cnc
 		// five times guessing "TR8x8", "TR8x8-leadscrew", "MGN12H-rail" from "(driveTrain lead screws)" alone, and fixed the
 		// spindle and motors, whose names the message listed, at the first try.
-		if (!(mech.driveTrain ?? []).some((x) => x.kind === "leadscrew" && x.mpn === a.screw)) missing.push(`the ${a.name.toUpperCase()} screw ${a.screw} (driveTrain lead screws: ${(mech.driveTrain ?? []).filter((x) => x.kind === "leadscrew").map((x) => `"${x.mpn}"`).join(", ")})`)
+		if (!a.screw && !a.belt) missing.push(`the ${a.name.toUpperCase()} axis's drive: a lead screw (screw) or a belt (belt: {pitchMm, pulleyTeeth})`)
+		if (a.screw && !(mech.driveTrain ?? []).some((x) => x.kind === "leadscrew" && x.mpn === a.screw)) missing.push(`the ${a.name.toUpperCase()} screw ${a.screw} (driveTrain lead screws: ${(mech.driveTrain ?? []).filter((x) => x.kind === "leadscrew").map((x) => `"${x.mpn}"`).join(", ")})`)
 		if (!mech.rails?.some((x) => x.mpn === a.rail)) missing.push(`the ${a.name.toUpperCase()} rail ${a.rail} (rails: ${(mech.rails ?? []).map((x) => `"${x.mpn}"`).join(", ")})`)
 	}
 	if (missing.length) {
 		push("cnc-parts", `not in catalog/mechanics.json: ${missing.join("; ")}. Use a catalog name exactly as listed`)
 		return out
 	}
-	if (spindle!.volts !== m.spindle.volts) push("cnc-supply", `the spindle ${spindle!.mpn} runs on ${spindle!.volts} V, not the ${m.spindle.volts} V the design says`)
+	if (mill && spindle!.volts !== mill.spindle.volts) push("cnc-supply", `the spindle ${spindle!.mpn} runs on ${spindle!.volts} V, not the ${mill.spindle.volts} V the design says`)
 
 	// Per axis: the screw's length, the driver's current, the step, and the torque at the rapid speed.
-	const chip = (t.cut.toolMm > 0 ? t.feedMmMin / 60 / (spindle!.noLoadRpm / 60) / FLUTES : 0) * t.cut.depthMm  // mm² of chip
+	// A printer's nozzle pushes on nothing: the cutting force is a mill's.
+	const chip = mill && tMill && spindle ? (tMill.cut.toolMm > 0 ? tMill.feedMmMin / 60 / (spindle.noLoadRpm / 60) / FLUTES : 0) * tMill.cut.depthMm : 0 // mm² of chip
 	const cutN = CUT_KC_N_MM2 * chip
 	let motorsW = 0
 	const driver = driverRmsA(values, cat)
 	for (const a of m.axes) {
 		const motor = mech.steppers!.find((x) => x.mpn === a.motor)!
-		const screw = (mech.driveTrain ?? []).find((x) => x.mpn === a.screw)! as unknown as { leadMm: number; lengthMm: number }
+		const screw = a.screw ? ((mech.driveTrain ?? []).find((x) => x.mpn === a.screw)! as unknown as { leadMm: number; lengthMm: number }) : null
+		// The axis's travel per motor turn: the screw's lead, or the belt's pitch times the pulley's teeth (a GT2 belt on a
+		// 20-tooth pulley: 40 mm), and its efficiency.
+		const leadMm = screw ? screw.leadMm : a.belt!.pitchMm * a.belt!.pulleyTeeth
+		const eff = screw ? SCREW_EFF : BELT_EFF
 		const A = a.name.toUpperCase()
-		if (screw.lengthMm < a.travelMm + SCREW_SPARE_MM) push("cnc-axis", `the ${A} screw is ${screw.lengthMm} mm, short of the ${a.travelMm} mm travel plus ${SCREW_SPARE_MM} mm for the nut and bearings (estimate): a ${a.travelMm + SCREW_SPARE_MM} mm or longer screw`)
+		if (screw && screw.lengthMm < a.travelMm + SCREW_SPARE_MM) push("cnc-axis", `the ${A} screw is ${screw.lengthMm} mm, short of the ${a.travelMm} mm travel plus ${SCREW_SPARE_MM} mm for the nut and bearings (estimate): a ${a.travelMm + SCREW_SPARE_MM} mm or longer screw`)
 		if (a.driver.currentA > motor.ratedA) push("cnc-axis", `the ${A} driver runs ${a.driver.currentA} A RMS, over the ${motor.mpn}'s rated ${motor.ratedA} A per phase`)
 		if (driver && a.driver.currentA > driver.contA) push("cnc-axis", `the ${A} driver runs ${a.driver.currentA} A RMS, over the ${driver.mpn}'s ${driver.contA} A continuous (catalog/parts.json): lower it, or a bigger driver`)
-		const fullStepMm = screw.leadMm / (360 / motor.stepDeg)
+		const fullStepMm = leadMm / (360 / motor.stepDeg)
 		if (fullStepMm > t.repeatMm) push("cnc-axis", `one full step moves the ${A} axis ${fullStepMm.toFixed(3)} mm, coarser than the ${t.repeatMm} mm repeatability (microsteps aren't positions under load): a finer lead or a 0.9° motor`, true)
-		const rpm = t.rapidMmMin / screw.leadMm
+		const rpm = t.rapidMmMin / leadMm
 		const forceN = MOVING_KG[a.name] * (ACCEL_MM_S2 / 1000) + cutN + (a.name === "z" ? MOVING_KG.z * 9.81 : 0)
-		const needNm = (TORQUE_MARGIN * forceN * (screw.leadMm / 1000)) / (2 * Math.PI * SCREW_EFF) / a.motors
+		const needNm = (TORQUE_MARGIN * forceN * (leadMm / 1000)) / (2 * Math.PI * eff) / a.motors
 		const haveNm = pulloutAt(motor, rpm) * Math.min(1, a.driver.currentA / motor.pulloutAt.peakA * Math.SQRT2)
 		if (haveNm < needNm) push("cnc-axis", `at the ${t.rapidMmMin} mm/min rapid (${rpm.toFixed(0)} rpm) the ${A} motor pulls ${haveNm.toFixed(3)} N·m at ${a.driver.currentA} A, short of the ${needNm.toFixed(3)} N·m its load needs (${forceN.toFixed(1)} N through the screw, ×${TORQUE_MARGIN}; estimates): more current, a slower rapid, or a stronger motor`, true)
 		// Each motor's coils at the set current (two phases), the brick's share.
 		motorsW += a.motors * 2 * a.driver.currentA ** 2 * motor.phaseOhm
 	}
-	const needW = (motorsW + spindle!.watts + CNC_LOGIC_W) * CNC_SUPPLY_HEADROOM
+	// The tool's draw: the spindle, or a printer's hotend and bed heaters together (both on while it prints).
+	const toolW = mill ? spindle!.watts : m.process === "print" ? m.hotend.watts + m.bed.watts : 0
+	const needW = (motorsW + toolW + CNC_LOGIC_W) * CNC_SUPPLY_HEADROOM
 	const haveW = m.input.volts * m.input.amps
-	if (haveW < needW) push("cnc-supply", `the ${m.input.volts} V ${m.input.amps} A brick gives ${haveW.toFixed(0)} W; the motors (${motorsW.toFixed(0)} W), the spindle (${spindle!.watts} W) and the logic (${CNC_LOGIC_W} W) at once need ${needW.toFixed(0)} W with ${CNC_SUPPLY_HEADROOM}× headroom: a ${Math.ceil(needW / m.input.volts * 10) / 10} A or bigger brick`)
+	if (haveW < needW) push("cnc-supply", `the ${m.input.volts} V ${m.input.amps} A brick gives ${haveW.toFixed(0)} W; the motors (${motorsW.toFixed(0)} W), ${mill ? `the spindle (${toolW} W)` : `the heaters (${toolW} W)`} and the logic (${CNC_LOGIC_W} W) at once need ${needW.toFixed(0)} W with ${CNC_SUPPLY_HEADROOM}× headroom: a ${Math.ceil(needW / m.input.volts * 10) / 10} A or bigger brick`)
 	return out
 }

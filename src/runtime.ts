@@ -27,6 +27,10 @@ export class BringupState extends RuntimeState {
 	readonly contract = new DesignContract()
 	// Why the run stopped before its design could settle (the model provider's limit), or null.
 	stopped: string | null = null
+	// Ends the run now with a reason (run.ts sets it): an agent that halted twice (common.ts), like the provider's limit.
+	onStop: ((reason: string) => void) | null = null
+	// How many times each agent halted in this run (common.ts: restarted once, then the run ends).
+	halts = new Map<string, number>()
 	readonly artifacts: Artifacts = {}
 	// Per artifact: the versions of its input fields it was last built from.
 	readonly artifactInputs: Partial<Record<ArtifactKind, Partial<Record<FieldName, number>>>> = {}
