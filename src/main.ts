@@ -132,7 +132,7 @@ export async function main(argv: string[], deps: { detect?: (root: string) => Pr
 	const offline = argv.includes("--offline")
 	argv = argv.filter((a) => a !== "--offline")
 	// `bringup login [--url <studio>]` / `bringup logout`: pair this machine with a Bringup Studio account (docs/studio.md).
-	if (argv[0] === "login" || argv[0] === "logout" || argv[0] === "connect") return connectorCli(argv)
+	if (["login", "logout", "connect", "approve", "studio-runs"].includes(argv[0])) return connectorCli(argv)
 	// `bringup status <runDir>`: the run's drifted files, like git status (runner/drift.ts).
 	// `bringup bench-log <run> <log.txt>`: a real rover's serial log (saved from USB) read as the simulation's is, with what
 	// it shows and the same revision's simulated drive beside it (src/bench/rover-log.ts). Free; no model, no hardware.

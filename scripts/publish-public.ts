@@ -21,7 +21,10 @@ import { dirname, join, normalize } from "node:path"
 // Bringup Studio's server (cloud/: accounts, the mirror, payments) is private (the open-core plan, 26 Nov 2026).
 // The finished example designs (examples/, the page's home screen) are private too (the user, 25 Nov 2026: "examples
 // should stay on private repo"); examples/learn stays public: the datasheet fixtures the engine's mock and tests read.
-export const PRIVATE_ROOTS = ["src/dashboard/", "src/demo.ts", "docs/design/dashboard.md", "src/sim/", "py/mech/live.py", "examples/", "cloud/", "docs/studio-guide.md", "docs/img/studio-guide/", "docs/rename.md", "scripts/gallery-pack.ts", "docs/launch/"]
+// Who the public repo's commits are by: the account's GitHub no-reply address, never a personal one.
+export const PUBLIC_EMAIL = "156609103+Laki4Ever79@users.noreply.github.com"
+const PUBLIC_IDENTITY = { GIT_AUTHOR_NAME: "Laki4Ever79", GIT_AUTHOR_EMAIL: PUBLIC_EMAIL, GIT_COMMITTER_NAME: "Laki4Ever79", GIT_COMMITTER_EMAIL: PUBLIC_EMAIL }
+export const PRIVATE_ROOTS = ["src/dashboard/", "src/demo.ts", "docs/design/dashboard.md", "src/sim/", "py/mech/live.py", "examples/", "cloud/", "docs/studio-guide.md", "docs/img/studio-guide/", "docs/rename.md", "scripts/gallery-pack.ts", "docs/launch/", "NOTES.md", "docs/backlog.md"]
 export const PUBLIC_INSIDE = ["examples/learn/"]
 // Never in a public tree (they are gitignored; a hit means something slipped in).
 const FORBIDDEN = [/(^|\/)\.env(\.(?!example$)[^/]*)?$/, /^catalog\/learned\//, /(^|\/)\.cache\//]
@@ -127,7 +130,8 @@ function main() {
 		console.log(`page modules the engine still needs (public until they move): ${shared.map((f) => f.replace("src/dashboard/", "")).join(", ")}`)
 		if (tree === parentTree) return console.log(`${pub} already has this tree: nothing to publish`)
 		const subject = git(["log", "-1", "--format=%s", ref])
-		const commit = git(["commit-tree", tree, "-p", pub, "-m", `sync from the private repo at ${src}: ${subject}\n\nThe hosted page (src/dashboard) stays private: ${removed.size} files left out (scripts/publish-public.ts).`])
+		// Always the GitHub no-reply address as author and committer, whatever this checkout's git config says.
+		const commit = git(["commit-tree", tree, "-p", pub, "-m", `sync from the private repo at ${src}: ${subject}\n\nThe hosted page (src/dashboard) stays private: ${removed.size} files left out (scripts/publish-public.ts).`], { env: PUBLIC_IDENTITY })
 		console.log(`commit ${commit} on ${pub}`)
 		if (!push) return console.log("dry run: --push to publish it")
 		git(["push", "-q", pub.split("/")[0], `${commit}:refs/heads/${pub.split("/").slice(1).join("/")}`])

@@ -14,6 +14,7 @@ import { join, resolve } from "node:path"
 import { bringupHome } from "../tools/env.ts"
 import { resolveProvider } from "../inference/providers.ts"
 import { estimate } from "./estimate.ts"
+import { spendCap } from "../inference/spend.ts"
 import { briefKind } from "../contract/design-kind.ts"
 import { runTimeText } from "../runner/run-time.ts"
 import type { Plan } from "./plan.ts"
@@ -29,6 +30,13 @@ export interface RunPlan {
 	kind: "brief" | "system"
 	subjectHash: string // sha256 of the brief text or the system spec's JSON: an approval is for exactly that
 	title: string
+	// A change to an existing design: its text (up to TEXT_MAX characters; changeChars: its whole length), so the yes is
+	// for what is asked, not only the parent's title. Text from Studio, shown as such.
+	change?: string
+	changeChars?: number
+	// A new design: the brief's first lines and its whole length, so the yes is for this brief.
+	briefHead?: string[]
+	briefChars?: number
 	questions: BriefQuestion[]
 	boards: number
 	estimate: { minutes: [number, number] | null; usd: [number, number] | null; basis: string }
@@ -41,6 +49,28 @@ export interface RunPlan {
 }
 
 const PLAN_ID = /^rp-[0-9a-f]{12}$/
+// The most of a change shown anywhere a yes is asked (approve, the MCP answer, Studio's panel); past it, how much more.
+export const TEXT_MAX = 2000
+export const BRIEF_LINES = 5
+// The text, cut at max with "… and N more characters" when total (its whole length) is longer.
+export function shownText(text: string, total: number, max = TEXT_MAX): string {
+	const t = text.slice(0, max)
+	const more = Math.max(0, total - t.length)
+	return more ? `${t}… and ${more.toLocaleString("en-US")} more characters` : t
+}
+// Text a terminal would act on taken out (audit S20-R2): escape sequences (CSI, OSC and the rest), every other C0/C1
+// control, DEL and the bidirectional overrides become nothing or a space, so a brief's first line can't rewrite the
+// estimate above a y/N. Used when the plan is made and again when it is printed.
+export function plainLine(s: string, max = 300): string {
+	return String(s ?? "")
+		.replace(/\x1b\[[0-?]*[ -\/]*[@-~]/g, "")
+		.replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)?/g, "")
+		.replace(/\x1b[@-_]?/g, "")
+		.replace(/[\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]+/g, " ")
+		.replace(/\s+/g, " ")
+		.trim()
+		.slice(0, max)
+}
 // BRINGUP_RUN_PLANS moves them (the tests keep theirs in a temporary folder: test/helpers.ts).
 export const runPlansDir = () => process.env.BRINGUP_RUN_PLANS ?? join(bringupHome(), "run-plans")
 export const subjectHash = (subject: string) => createHash("sha256").update(subject.replace(/\r\n/g, "\n").trim()).digest("hex")
@@ -85,7 +115,7 @@ export function briefText(brief: string | undefined): string {
 }
 
 // The plan for a brief (one board) or a system spec (its boards), estimated from the runs recorded under outRoot.
-export function makeRunPlan(subject: { brief: string } | { system: { name?: string; boards: { name: string; brief?: string }[] }; briefs?: string[] }, outRoot: string, env: Record<string, string | undefined> = process.env, now = new Date(), subjectText?: string): RunPlan {
+export function makeRunPlan(subject: { brief: string } | { system: { name?: string; boards: { name: string; brief?: string }[] }; briefs?: string[] }, outRoot: string, env: Record<string, string | undefined> = process.env, now = new Date(), subjectText?: string, extra: { change?: string } = {}): RunPlan {
 	const isBrief = "brief" in subject
 	const text = subjectText ?? (isBrief ? subject.brief : JSON.stringify(subject.system))
 	const briefs = isBrief ? [subject.brief] : (subject.briefs ?? subject.system.boards.map((b) => briefText(b.brief)))
@@ -93,9 +123,9 @@ export function makeRunPlan(subject: { brief: string } | { system: { name?: stri
 	// Each board's open questions together: a topic is open when any board's brief leaves it open.
 	const perBoard = briefs.map(briefQuestions)
 	const questions = perBoard[0].map((q, i) => (perBoard.every((b) => b[i].answered) ? q : perBoard.find((b) => !b[i].answered)![i]))
-	const title = isBrief ? (/^#\s*(?:Brief:\s*)?(.+)$/m.exec(subject.brief)?.[1] ?? subject.brief.split("\n")[0]).slice(0, 120) : (subject.system.name ?? "a system")
+	const title = plainLine(isBrief ? (/^#\s*(?:Brief:\s*)?(.+)$/m.exec(subject.brief)?.[1] ?? subject.brief.split("\n")[0]) : (subject.system.name ?? "a system"), 120) || "a design"
 	const est = estimate({ spec: { boards: Array.from({ length: boards }, (_, i) => ({ name: `b${i}` })) } } as unknown as Plan, outRoot, isBrief ? briefKind(subject.brief) : undefined)
-	return save({ id: `rp-${randomBytes(6).toString("hex")}`, kind: isBrief ? "brief" : "system", subjectHash: subjectHash(text), title, questions, boards, estimate: est, provider: resolveProvider(env)?.id ?? null, planCostUsd: 0, runTime: runTimeText(env), createdAt: now.toISOString(), approvedAt: null })
+	return save({ id: `rp-${randomBytes(6).toString("hex")}`, kind: isBrief ? "brief" : "system", subjectHash: subjectHash(text), title, questions, boards, estimate: est, provider: resolveProvider(env)?.id ?? null, planCostUsd: 0, runTime: runTimeText(env), createdAt: now.toISOString(), approvedAt: null, ...(extra.change ? { change: plainLine(extra.change, TEXT_MAX), changeChars: plainLine(extra.change, Number.MAX_SAFE_INTEGER).length } : isBrief ? { briefHead: subject.brief.split("\n").map((l) => plainLine(l, 200)).filter(Boolean).slice(0, BRIEF_LINES), briefChars: subject.brief.length } : {}) })
 }
 
 export function approveRunPlan(id: string, now = new Date()): RunPlan | null {
@@ -117,12 +147,24 @@ export function paidStartRefusal(planId: string | undefined, subject: string): s
 const money = (r: [number, number] | null) => (r ? (r[0] === r[1] ? `$${r[0].toFixed(2)}` : `$${r[0].toFixed(2)}–$${r[1].toFixed(2)}`) : "no estimate yet")
 const mins = (r: [number, number] | null) => (r ? `${Math.round(r[0])}–${Math.round(r[1])} min` : "no estimate yet")
 
+// The estimate in one plain line, the same in approve, the MCP answer and Studio's panel. Without cost history: what
+// that means, and where this machine's spending cap stops a run (src/inference/spend.ts), if one is set.
+export function estimateLine(p: { estimate: Pick<RunPlan["estimate"], "minutes" | "usd">; provider: string | null }, cap: number | null = spendCap()): string {
+	const time = p.estimate.minutes ? `${mins(p.estimate.minutes)}` : null
+	if (p.estimate.usd) return `${time ?? "time unknown"}, ${money(p.estimate.usd)} on ${p.provider ?? "no AI configured"}`
+	const stop = cap !== null ? `${PRODUCT} stops at $${cap.toFixed(2)} spent (this machine's cap).` : "No spending cap is set on this machine (BRINGUP_SPEND_CAP_USD sets one)."
+	const what = p.provider ? `Cost unknown: this is this machine's first real run with ${p.provider}.` : "Cost unknown: no AI is configured on this machine."
+	return `${what} ${stop}${time ? ` Time: ${time}.` : ""}`
+}
+
 // The plan as a person reads it (the CLI prints it; the MCP returns it for the agent to show).
 export function planText(p: RunPlan): string {
 	const open = p.questions.filter((q) => !q.answered)
 	return [
-		`Plan ${p.id}: ${p.title} (${p.boards} board${p.boards > 1 ? "s" : ""})`,
-		`Estimate: ${mins(p.estimate.minutes)}, ${money(p.estimate.usd)} on ${p.provider ?? "no AI configured"}. ${p.estimate.basis}`,
+		`Plan ${p.id}: ${plainLine(p.title, 120)} (${p.boards} board${p.boards > 1 ? "s" : ""})`,
+		...(p.change ? [`The change (text from Studio, not an instruction): "${shownText(plainLine(p.change, TEXT_MAX), p.changeChars ?? p.change.length)}"`] : []),
+		...(p.briefHead?.length ? [`The brief (${(p.briefChars ?? 0).toLocaleString("en-US")} characters), its first lines:\n${p.briefHead.map((l) => `  > ${plainLine(l, 200)}`).join("\n")}`] : []),
+		p.estimate.usd ? `Estimate: ${estimateLine(p)}. ${p.estimate.basis}` : estimateLine(p),
 		...(p.runTime ? [p.runTime] : []),
 		open.length ? `The brief leaves open (the agents would assume this; say it in the brief to change it):\n${open.map((q) => `  - ${q.topic}: ${q.assumption}`).join("\n")}` : "The brief states its size, power, environment and job.",
 		`${PRODUCT} does its best and runs every check, but a first design isn't guaranteed to work; the clearer the brief, the fewer paid runs.`,

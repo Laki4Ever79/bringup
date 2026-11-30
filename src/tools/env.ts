@@ -19,9 +19,9 @@ export interface Env {
 	kicad: "docker" | "local" | null
 	python: string | null
 	pio: string | null
-	// Espressif's QEMU in tools/qemu, only if it actually starts (it needs tools/qemu/lib, see NOTES.md). Optional.
+	// Espressif's QEMU in tools/qemu, only if it actually starts (it needs tools/qemu/lib, see docs/details.md). Optional.
 	qemu?: string | null
-	// Wokwi's CLI in tools/wokwi-cli (NOTES.md), and whether WOKWI_CLI_TOKEN is set (the token itself is never kept
+	// Wokwi's CLI in tools/wokwi-cli (docs/details.md), and whether WOKWI_CLI_TOKEN is set (the token itself is never kept
 	// here or printed). Optional: with both, firmware can be simulated with the sensor answering.
 	wokwi?: string | null
 	wokwiToken?: boolean
@@ -99,7 +99,7 @@ async function dockerToolchain(root: string, tools: Record<"tsci" | "python" | "
 	return { image, tools: missing, shims: Object.fromEntries(missing.map((t) => [t, all[t]])) }
 }
 
-// Espressif's prebuilt QEMU links libslirp, which NOTES.md (a checkout) or `setup sim` (the tools home) puts into
+// Espressif's prebuilt QEMU links libslirp, which docs/details.md (a checkout) or `setup sim` (the tools home) puts into
 // tools/qemu/lib on Linux. Windows' build carries its DLLs beside the binary; macOS's links Homebrew's libraries.
 export function qemuEnv(root: string): Record<string, string> {
 	return { LD_LIBRARY_PATH: [join(root, "tools/qemu/lib"), join(bringupHome(), "tools/qemu/lib"), process.env.LD_LIBRARY_PATH].filter(Boolean).join(":") }
@@ -178,7 +178,7 @@ export function describeEnv(env: Env): string {
 		...(env.toolchain ? [`toolchain: ${env.toolchain.tools.join(", ")} in Docker (${env.toolchain.image})`] : []),
 		`QEMU:      ${env.qemu ?? "missing (optional)"}`,
 		`Renode:    ${env.renode ?? "missing (optional: STM32/nRF52 simulation, npm run setup)"}`,
-		`Wokwi:     ${env.wokwi && env.wokwiToken ? `${env.wokwi} (token set)` : "not set up (optional: WOKWI_CLI_TOKEN in .env and tools/wokwi-cli, see NOTES.md)"}`,
+		`Wokwi:     ${env.wokwi && env.wokwiToken ? `${env.wokwi} (token set)` : "not set up (optional: WOKWI_CLI_TOKEN in .env and tools/wokwi-cli, see docs/details.md)"}`,
 	].join("\n")
 }
 

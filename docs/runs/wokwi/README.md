@@ -5,7 +5,7 @@ A mock run of `briefs/beacon.md` with the real tools and one engineer change,
 requirements, parts, pins; woke 7 of 9; consistent again 209.7 s after the request; settled at rev 10). Then:
 
 ```bash
-npm run bringup -- simulate out/wokwi-add-sensor     # WOKWI_CLI_TOKEN in .env, tools/wokwi-cli (NOTES.md)
+npm run bringup -- simulate out/wokwi-add-sensor     # WOKWI_CLI_TOKEN in .env, tools/wokwi-cli (docs/details.md)
 ```
 
 simulated the newest firmware (rev 10) in Wokwi, with the circuit generated from the contract (`diagram.json`: the
@@ -23,7 +23,7 @@ BLE Bringup-1001 advertising 300 ms
 ```
 
 One session, 30 s of simulation at most (the free plan: 50 min per 30 days). `simulation-skipped.json` is the same
-command on a machine without a token: `not run (no WOKWI_CLI_TOKEN in .env; optional, see NOTES.md)`.
+command on a machine without a token: `not run (no WOKWI_CLI_TOKEN in .env; optional, see docs/details.md)`.
 Tests: `test/wokwi.test.ts` (generation, chip bytes, skip reasons, report line) and `test/wokwi.int.test.ts` (one
 Wokwi session; skipped without a token).
 

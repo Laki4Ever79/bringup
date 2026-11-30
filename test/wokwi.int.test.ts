@@ -20,8 +20,8 @@ const chip = wokwiProject(contract, "x").chip!
 // machine without Wokwi fails here, naming what is missing, instead of passing quietly.
 const excluded = process.env.BRINGUP_WOKWI === "1" ? false : "Wokwi excluded for now (the user, 15 Nov); BRINGUP_WOKWI=1 runs it"
 const missing =
-	firmwareSimBackend(env) !== "wokwi" ? "Wokwi is not set up: WOKWI_CLI_TOKEN in .env and tools/wokwi-cli (npm run setup -- --wokwi, NOTES.md)" :
-	!existsSync(chipWasm(root, chip)) ? `the ${chip} custom chip is not compiled (NOTES.md)` :
+	firmwareSimBackend(env) !== "wokwi" ? "Wokwi is not set up: WOKWI_CLI_TOKEN in .env and tools/wokwi-cli (npm run setup -- --wokwi, docs/details.md)" :
+	!existsSync(chipWasm(root, chip)) ? `the ${chip} custom chip is not compiled (docs/details.md)` :
 	!env.pio ? "pio not found (npm run setup)" : null
 
 // One short session (≤ 30 s of the free plan's minutes): the firmware reads the simulated sensor and stores it.

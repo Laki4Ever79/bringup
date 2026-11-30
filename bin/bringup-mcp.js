@@ -29,7 +29,7 @@ Docs: https://github.com/Laki4Ever79/bringup/blob/main/docs/mcp.md`)
 } else if (process.argv[2] === "setup") {
 	const { setupCli } = await import("../src/setup/domains.ts")
 	process.exit(await setupCli(process.argv.slice(3)))
-} else if (process.argv[2] === "login" || process.argv[2] === "logout" || process.argv[2] === "connect") {
+} else if (["login", "logout", "connect", "approve", "studio-runs"].includes(process.argv[2])) {
 	// Connect this machine to Oposum Studio (docs/studio.md): every run, the MCP's included, then streams there.
 	const { connectorCli } = await import("../src/connector/cli.ts")
 	process.exit(await connectorCli(process.argv.slice(2)))

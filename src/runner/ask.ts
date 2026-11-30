@@ -1,4 +1,7 @@
 import "dotenv/config"
+import { existsSync, readdirSync, readFileSync } from "node:fs"
+import { readFile } from "node:fs/promises"
+import { join } from "node:path"
 import { modelFor } from "../inference/models.ts"
 import { baseURL, providerProblem, resolveProvider } from "../inference/providers.ts"
 import type { AgentRole } from "../contract/types.ts"
@@ -21,7 +24,7 @@ export interface AskPrompt {
 type Ev = { type: string; payload?: any }
 type Snapshot = { revision: number; values: Record<string, unknown> } | null
 
-const SYSTEM = `You answer an engineer's questions about one run of Bringup, where agents design a small hardware product against a shared, versioned design contract. Answer only from the record below: the contract writes (who changed which field, the change, the writer's own reason, and what caused it), the engineer's requests, and the contract at two revisions. Cite revisions for every claim, like "rev 20: the architect set the outline to 40 × 30 mm because …". When a reason or cause says "not recorded (older run)", say that the run did not record it; never guess a motive. Be brief: a few sentences or a short list, in plain text (no Markdown headings or tables).`
+export const SYSTEM = `You answer an engineer's questions about one run of Bringup, where agents design a small hardware product against a shared, versioned design contract. Answer only from the record below: the contract writes (who changed which field, the change, the writer's own reason, and what caused it), the engineer's requests, and the contract at two revisions. Cite revisions for every claim, like "rev 20: the architect set the outline to 40 × 30 mm because …". When a reason or cause says "not recorded (older run)", say that the run did not record it; never guess a motive. Be brief: a few sentences or a short list, in plain text (no Markdown headings or tables).`
 
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n)}… (cut)` : s)
 
@@ -109,3 +112,47 @@ export async function callModel(
 	onUsage?.(usageRecord(model, source, body.usage?.prompt_tokens, body.usage?.prompt_tokens_details?.cached_tokens, body.usage?.completion_tokens))
 	return (body.choices?.[0]?.message?.content ?? "").trim()
 }
+
+// The full prompt for a question about a run folder, as the hub and an owner's own machine build it: the trace, the
+// brief, the requests and the two revisions asked about (`from`/`to`; the newest and the one before by default).
+export async function askPromptFor(dir: string, question: string, range: { from?: number; to?: number } = {}): Promise<{ prompt: AskPrompt; events: Ev[]; from: number; to: number }> {
+	const events: Ev[] = (await readFile(join(dir, "trace.jsonl"), "utf8").catch(() => "")).split("\n").flatMap((l) => { try { return l.trim() ? [JSON.parse(l)] : [] } catch { return [] } })
+	const revs = events.filter((e) => e.type === "contract.changed").map((e) => e.payload.revision as number)
+	const to = typeof range.to === "number" ? range.to : Math.max(0, ...revs)
+	const from = typeof range.from === "number" ? range.from : to - 1
+	const snap = async (rev: number) => (rev > 0 ? readFile(join(dir, "contracts", `rev-${rev}.json`), "utf8").then((t) => JSON.parse(t), () => null) : null)
+	const brief = ((await readFile(join(dir, "brief.md"), "utf8").catch(() => "")).split("\n").find((l) => l.trim()) ?? "").replace(/^#+\s*/, "").replace(/^Brief:\s*/i, "")
+	// An older trace has no values in its writes: the revision snapshots give each one its change.
+	const snapshots = new Map((await Promise.all(revisionsToLoad(events).map(async (rev) => [rev, await snap(rev)] as const))).filter(([, v]) => v))
+	return { prompt: askPrompt({ question, events, from: await snap(from), to: await snap(to), brief, snapshots }), events, from, to }
+}
+
+export const PUBLIC_SYSTEM = `You answer a reader's questions about one published Bringup hardware design. Answer only from the public facts below: the design contract, the report's design sections, the parts list and the list of revisions. If the facts do not say, say that they do not; never guess. Be brief, in plain text (no Markdown headings or tables).`
+
+// The prompt for a reader's question: public facts only (the files a reader may open). Never brief.md, requests.jsonl,
+// trace.jsonl or anything else private. `readerReport` is cloud/reader.ts's filter, so the report's private sections
+// (brief review, change requests, spend, the owner's machine) never enter the prompt.
+// `readerContract`: the contract as a reader gets it (cloud/reader.ts: the parts' reasons without their brief quotes).
+export function publicAskPrompt(dir: string, question: string, readerReport: (md: string) => string, readerContract: (text: string) => string = (t) => t): AskPrompt {
+	const read = (f: string) => { try { return existsSync(join(dir, f)) ? readFileSync(join(dir, f), "utf8") : "" } catch { return "" } }
+	const revs = (() => { try { return readdirSync(join(dir, "contracts")).flatMap((f) => { const m = /^rev-(\d+)\.json$/.exec(f); return m ? [Number(m[1])] : [] }).sort((a, b) => a - b) } catch { return [] } })()
+	const contract = (() => { const raw = read("contract.json").trim(); try { return raw ? readerContract(raw).trim() : "" } catch { return "" } })()
+	const lines = [
+		"Contract (the design's current values):",
+		contract ? clip(contract, 20_000) : "(none)",
+		"",
+		"Report (design sections):",
+		clip(readerReport(read("report.md")).trim() || "(none)", 20_000),
+		"",
+		"Parts:",
+		clip(read("parts.md").trim() || "(none)", 10_000),
+		"",
+		`Revisions: ${revs.length ? revs.join(", ") : "none recorded"}`,
+		"",
+		`Question: ${question}`,
+	]
+	return { system: PUBLIC_SYSTEM, user: lines.join("\n") }
+}
+
+// The only system prompts a machine uses for Studio's Ask (src/connector/machine.ts): the owner's, then a reader's.
+export const ASK_SYSTEMS = [SYSTEM, PUBLIC_SYSTEM] as const

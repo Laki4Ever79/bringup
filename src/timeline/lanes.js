@@ -28,6 +28,8 @@ export const LANES = [
 ]
 
 const HISTORY = 40
+// The agents' lanes (the rest are builds and checks): the roles that write contract fields (contract.changed's `by`).
+const AGENT_LANES = new Set(["architect", "parts", "ml", "test", "enclosure", "mechanics", "connectivity", "firmware", "reviewer"])
 
 // A robot's tiles (docs/mechanics.md), shown once the design has a mechanics field; the case's tiles, hidden while the
 // design has no case of ours (the enclosure build said "not needed").
@@ -138,6 +140,10 @@ export function applyLaneEvent(lanes, e) {
 				else changed.push(...set(lanes, `build:${kind}`, "idle", needsText(missing), e.at, false, `waiting for ${missing.join(", ")}`))
 			}
 			if (p.field === "parts" || p.field === "pins") changed.push(...set(lanes, "grounding", "checking", `checking rev ${p.revision}…`, e.at))
+			// A stream without the agents' activity (a reader's, the free view's: studio-plan.js PAID_EVENTS) still shows
+			// that the field's writer answered, so its chapter isn't left waiting. With the activity, its own lines stand.
+			const writer = typeof p.by === "string" ? p.by : ""
+			if (AGENT_LANES.has(writer) && !Object.values(lanes.agents).includes(writer)) changed.push(...set(lanes, writer, "idle", `wrote rev ${p.revision}`, e.at, true))
 			return changed
 		}
 		case "artifact.ready": {

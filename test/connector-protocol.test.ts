@@ -63,3 +63,14 @@ test("the connector never imports the private page or the server", () => {
 		assert.ok(!/from ["'][^"']*(\/dashboard\/|\/cloud\/|\.\.\/\.\.\/cloud)/.test(src), f)
 	}
 })
+
+test("a CNC's vendored grblHAL source never syncs", () => {
+	assert.ok(!syncable("cncsim/rev-1/grblhal-src/grbl/driver_opts.h", 4_000))
+	assert.ok(!syncable("boards/main/cncsim/rev-2/grblhal-src/a.c", 10))
+	assert.ok(syncable("cncsim/rev-1/job.json", 10))
+})
+
+test("syncable: secret-looking files are never synced, including the firmware template's include/secrets.h", () => {
+	for (const p of ["firmware/rev-2/fw/include/secrets.h", "secrets.json", "credentials.yaml", "a/server.pem", "a/b.key", "a/c.ppk", "id_rsa", "id_rsa.pub"]) assert.ok(!syncable(p, 10), p)
+	assert.ok(syncable("firmware/rev-2/fw/include/config.h", 10))
+})

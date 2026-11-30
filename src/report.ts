@@ -88,7 +88,7 @@ export function simulationLine(outDir: string, env: Env): string {
 		if (!r.ran) return `${label} not run (${r.reason})`
 		return r.passed ? `${label} rev ${r.revision} passed: ${EXPECTED_LINE} from the simulated sensor, and a history slot stored` : `${label} rev ${r.revision} FAILED: the firmware did not print ${EXPECTED_LINE} and store it`
 	}
-	if (firmwareSimBackend(env) !== "wokwi") return `${label} not run (${env.wokwiToken ? "wokwi-cli is not installed in tools/wokwi-cli" : "no WOKWI_CLI_TOKEN in .env"}; optional, see NOTES.md)`
+	if (firmwareSimBackend(env) !== "wokwi") return `${label} not run (${env.wokwiToken ? "wokwi-cli is not installed in tools/wokwi-cli" : "no WOKWI_CLI_TOKEN in .env"}; optional, see docs/details.md)`
 	return `${label} not run yet (npm run bringup -- simulate <run>)`
 }
 
@@ -109,7 +109,7 @@ function bootLine(tracePath: string, env: Env, noHardware: boolean, robot = fals
 		if (drive.result === "not run") return `${label} not proven: the simulated drive didn't run (${drive.reason})`
 		return `${label} proven by the simulated drive (the simulation build boots in QEMU and runs the control loop; see Mechanics)`
 	}
-	if (!last && !env.qemu && !env.renode) return `${label} not run (QEMU not installed; see NOTES.md)`
+	if (!last && !env.qemu && !env.renode) return `${label} not run (QEMU not installed; see docs/details.md)`
 	// A chip no simulator models, or whose simulator isn't installed here: the emulator check skips it and says why.
 	if (!last && want && !want.backend) return `${label} not run (${want.reason})`
 	if (!last) return `${label} not run (no firmware compiled)`

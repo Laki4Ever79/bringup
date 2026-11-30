@@ -1,6 +1,6 @@
 import { PRODUCT } from "../brand/names.js"
 import { existsSync, mkdirSync, readdirSync, readFileSync, watch, writeFileSync, type FSWatcher } from "node:fs"
-import { dirname, join } from "node:path"
+import { dirname, isAbsolute, join, relative, resolve } from "node:path"
 import { createHuman, type Human } from "@mozaik-ai/core"
 import { BUILD_INPUTS } from "../agents/builders.ts"
 import type { ContractSnapshot, FieldName } from "../contract/types.ts"
@@ -445,11 +445,19 @@ export interface LinkedInfo {
 	commits: LinkedCommit[]
 }
 
+const outside = (dir: string, root: string) => {
+	const r = relative(root, resolve(dir))
+	return r.startsWith("..") || isAbsolute(r)
+}
+
 // For the hub's Files panel: the linked folder and Bringup's commits there, newest first (null if not linked).
 export function linkedInfo(outDir: string): LinkedInfo | null {
 	const p = join(outDir, LINKED_FILE)
 	if (!existsSync(p)) return null
-	const dir = JSON.parse(readFileSync(p, "utf8")).dir as string
+	const dir = JSON.parse(readFileSync(p, "utf8")).dir
+	// The user's project folder: absolute, and never inside the run's own folder (a linked.json that
+	// arrived with the run's files must not point git at a .git/ that arrived the same way).
+	if (typeof dir !== "string" || !isAbsolute(dir) || !outside(dir, resolve(outDir))) return null
 	const isGit = existsSync(join(dir, ".git"))
 	if (!isGit) return { dir, git: false, dirty: false, commits: [] }
 	let dirty = false

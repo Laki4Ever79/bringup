@@ -41,6 +41,14 @@ export const PROVIDERS: Record<string, Provider> = {
 }
 
 type Env = Record<string, string | undefined>
+
+// Every variable that picks a provider or reaches one: the choice, each provider's key and its server. Derived from
+// PROVIDERS, so a provider added later is covered. Studio's hubs get an environment without them (withoutModelKeys):
+// Studio never pays for a model; real-model work runs on the user's own machine.
+export const MODEL_ENV_VARS: string[] = [...new Set(["BRINGUP_AI", "BRINGUP_PROVIDER", ...Object.values(PROVIDERS).flatMap((p) => [p.keyVar, p.baseVar].filter((v): v is string => Boolean(v)))])]
+export function withoutModelKeys(env: Env): Env {
+	return Object.fromEntries(Object.entries(env).filter(([k]) => !MODEL_ENV_VARS.includes(k)))
+}
 const set = (v: string | undefined) => Boolean(v?.trim())
 
 // The provider this environment picks, or null when nothing is configured.

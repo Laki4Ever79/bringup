@@ -2,7 +2,7 @@
 // Commands are 16-bit: wakeup 0x3517, measure T first / normal mode / no clock stretching 0x7866, sleep 0xB098. After
 // a measure it answers six bytes: T (2) + CRC, RH (2) + CRC, CRC-8 poly 0x31 init 0xFF, for a fixed 21.50 °C and
 // 48.0 %RH (src/codegen/wokwi.ts SIM_READING; test/wokwi.test.ts checks the bytes decode to that). It answers only
-// when awake, like the part. Compiled to chips/shtc3.chip.wasm (NOTES.md).
+// when awake, like the part. Compiled to chips/shtc3.chip.wasm (docs/details.md).
 #include "wokwi-api.h"
 #include <stdlib.h>
 

@@ -1395,6 +1395,9 @@ export interface PlacementOptions {
 	// moved a rover's LDO and charger parts 1-2 mm and its tscircuit layouts stopped routing (rover mock 26 Nov 2026:
 	// board 43 → 106 s through Freerouting); the arm's AP63205 BST capacitor needs it (14.56 mm from its pin without).
 	pinPads?: boolean
+	// How far a series power switch sits from its feed toward the centre, mm. Unset: on the feed, then SWITCH_STEP_MM
+	// when that leaves its output rail in pieces on the power layer (layoutUncached).
+	switchStepMm?: number
 	// Distance from the USB-C connector centre to the LDO target.
 	ldoFromUsbMm?: number
 	// Routing keepouts at the USB-C locating holes. Off by default: on some layouts J1's own pad traces run too close
@@ -1565,7 +1568,10 @@ function antennaLayout(s: ContractSnapshot, opts: PlacementOptions): Layout {
 	return { ...floor, antennaClearMm: ANTENNA_CLEAR_MM.at(-1) }
 }
 export function layoutBoard(s: ContractSnapshot, opts: PlacementOptions = {}): Layout {
-	const key = JSON.stringify(s.values) + "\u0000" + JSON.stringify(opts)
+	// The layout depends on the layer count where a series switch's rail is checked on the power layer (layoutUncached),
+	// and a build measured to need 4 layers says so outside the contract (layerShortfalls): the key carries it, or the
+	// 4-layer build reused the layout cached on 2 (the printer mock's VMOT_SW island survived its fix that way).
+	const key = JSON.stringify(s.values) + "\u0000" + JSON.stringify(opts) + "\u0000" + measuredLayersKey(s)
 	const hit = layoutCache.get(key)
 	if (hit) {
 		layoutCache.delete(key)
@@ -1582,7 +1588,44 @@ export function layoutBoard(s: ContractSnapshot, opts: PlacementOptions = {}): L
 // more. The parts go in a fixed order (owners, then their pin parts, then the rest), and a big part last in it found the
 // board taken by small ones: the Eurobot 19b's 5 V buck module (U7, 11.2×3.6 mm) at 52×25 once the motor driver U5,
 // its capacitors 0.5 mm off its pads (29 Nov 2026), took the left side U7 had held; its minimum board went to 49×32.
+// The series power switches (lead-2, 28 Nov 2026): a part with pins on two wide rails, the input (the rail a connector
+// brings in, on it alone; else the one with fewer pads) and the output (which goes on to the rest). By pads alone the
+// printer's VMOT (12) and VMOT_SW (13) were one pad apart: a jack with one more VIN pin would have flipped it.
+export function seriesSwitches(s: ContractSnapshot): { railsOf: Map<string, Set<string>>; switches: { ref: string; input: string; output: string }[] } {
+	const wide = new Set([...supplyWidths(s)].filter(([n, w]) => n !== "GND" && w > DEFAULT_TRACE_MM).map(([n]) => n))
+	const ends = generatedNets(s)
+	const railsOf = new Map<string, Set<string>>()
+	for (const [net, list] of ends) if (wide.has(net)) for (const e of list) { const r = e.split(".")[0]; railsOf.set(r, (railsOf.get(r) ?? new Set()).add(net)) }
+	const jacks = [...(s.values.connectors ?? []).map((c) => c.ref), ...(s.values.parts ?? []).filter((q) => q.role === "connector").map((q) => q.ref)]
+	const brought = (net: string) => jacks.some((r) => railsOf.get(r)?.has(net) && railsOf.get(r)?.size === 1)
+	const switches = boardParts(s).filter((p) => railsOf.get(p.ref)?.size === 2).map((p) => {
+		const [input, output] = [...railsOf.get(p.ref)!].sort((a, b) => Number(brought(b)) - Number(brought(a)) || (ends.get(a)?.length ?? 0) - (ends.get(b)?.length ?? 0))
+		return { ref: p.ref, input, output }
+	})
+	return { railsOf, switches }
+}
+// Does a series switch's output rail fall in pieces on the power layer in this layout? The regions need the layer count,
+// whose estimate lays the board out again (boardLayers, railCorridors): that layout, inside the check, skips it.
+let checkingSwitch = false
+function switchOutputSplit(s: ContractSnapshot, l: Layout): boolean {
+	const outs = new Set(seriesSwitches(s).switches.map((x) => x.output))
+	if (!outs.size) return false
+	checkingSwitch = true
+	try {
+		const regions = powerPlaneRegions(s, new Map(l.parts.map((b) => [b.ref, b])), l.antennaZone ?? null)
+		return [...outs].some((n) => regions.filter((r) => r.net === n).length > 1)
+	} finally {
+		checkingSwitch = false
+	}
+}
+
 function layoutUncached(s: ContractSnapshot, opts: PlacementOptions): Layout {
+	const l = layoutFilled(s, opts)
+	if (checkingSwitch || opts.switchStepMm !== undefined || opts.early || !switchOutputSplit(s, l)) return l
+	const stepped = layoutFilled(s, { ...opts, switchStepMm: SWITCH_STEP_MM })
+	return stepped.parts.length >= l.parts.length && !switchOutputSplit(s, stepped) ? stepped : l
+}
+function layoutFilled(s: ContractSnapshot, opts: PlacementOptions): Layout {
 	const first = layoutOnce(s, opts)
 	if (opts.early) return first
 	const got = new Set(first.parts.map((p) => p.ref))
@@ -2093,16 +2136,12 @@ function layoutOnce(s: ContractSnapshot, opts: PlacementOptions): Layout {
 	// CNC run 3's e-stop MOSFET Q2 and buck U10 pulled VMOT from the corner jack J2 across VMOT_SW's drivers: In2 split
 	// VMOT into three islands (necks 12, 1 and 6 mm) and VMOT_SW to a 2 mm neck, and two bigger boards didn't help.
 	{
-		const wide = new Set([...supplyWidths(s)].filter(([n, w]) => n !== "GND" && w > DEFAULT_TRACE_MM).map(([n]) => n))
-		const ends = generatedNets(s)
-		const railsOf = new Map<string, Set<string>>()
-		for (const [net, list] of ends) if (wide.has(net)) for (const e of list) { const r = e.split(".")[0]; railsOf.set(r, (railsOf.get(r) ?? new Set()).add(net)) }
+		const { railsOf, switches } = seriesSwitches(s)
 		// The board's connectors sit at fixed spots on their edges (connectorPosition), not among the placed parts.
 		const feeds = (s.values.connectors ?? []).map((c) => ({ ref: c.ref, ...connectorPosition(c, W, H) }))
-		for (const p of free) {
-			const rails = railsOf.get(p.ref)
-			if (done.has(p.ref) || !rails || rails.size !== 2) continue
-			const [input, output] = [...rails].sort((a, b) => (ends.get(a)?.length ?? 0) - (ends.get(b)?.length ?? 0))
+		for (const { ref, input, output } of switches) {
+			const p = free.find((q) => q.ref === ref)
+			if (!p || done.has(p.ref)) continue
 			const feeds_ = (r: string) => railsOf.get(r)?.has(input) && !railsOf.get(r)?.has(output)
 			let feed: { x: number; y: number } | undefined = feeds.find((c) => feeds_(c.ref))
 			// Or a connector among the parts (the mock CNC's barrel jack J2: a part, not an edge connector, so the rule
@@ -2114,7 +2153,12 @@ function layoutOnce(s: ContractSnapshot, opts: PlacementOptions): Layout {
 			}
 			if (!feed) continue
 			const at = { x: feed.x, y: feed.y }
-			put(p, at)
+			// On the feed itself; or, when that left its output rail in pieces on the power layer (layoutUncached), a step
+			// toward the board's centre: the printer mock's e-stop Q2 on the jack's spot had the jack's own parts (its TVS
+			// D2, its bulk C2) land between it and the drivers, and Q2's drain was a VMOT_SW island inside VMOT at every
+			// board size (lead-3, 30 Nov 2026). Not always: the CNC at 81×66 then had its Miller capacitor crowded out.
+			const step = opts.switchStepMm ?? 0, dx = centre.x - at.x, dy = centre.y - at.y, dl = Math.hypot(dx, dy) || 1
+			put(p, { x: at.x + (dx / dl) * step, y: at.y + (dy / dl) * step })
 			for (const q of free) if (!done.has(q.ref) && railsOf.get(q.ref)?.size === 1 && railsOf.get(q.ref)!.has(input)) put(q, at)
 		}
 	}
@@ -2357,7 +2401,7 @@ const bottomPadsCache = new Map<string, BottomPads>()
 // debug footprint can sit elsewhere; the default layout's otherwise.
 function bottomPads(s: ContractSnapshot, opts: PadOpts = {}): BottomPads {
 	const o = padOptsOf(opts)
-	const key = `${JSON.stringify(Object.entries(o).sort())}${JSON.stringify(s.values)}`
+	const key = `${JSON.stringify(Object.entries(o).sort())}${JSON.stringify(s.values)}\u0000${measuredLayersKey(s)}`
 	const hit = bottomPadsCache.get(key)
 	if (hit) return structuredClone(hit)
 	const result = bottomPadsUncached(s, o)
@@ -2716,6 +2760,8 @@ export const LANES_4L_SHARE = 0.15
 // The designs whose 2-layer build left a rail short (board.ts): they build at 4 from then on, as a measured reason.
 const layerShortfalls = new Map<string, string>()
 const layersKey = (s: ContractSnapshot) => JSON.stringify([(s.values.parts ?? []).map((p) => `${p.ref} ${p.mpn}`), s.values.rails, s.values.arm?.railV])
+// What a layout cache keys on besides the contract: whether a build measured this design to need 4 layers.
+export const measuredLayersKey = (s: ContractSnapshot): string => (layerShortfalls.has(layersKey(s)) ? "4" : "")
 export function recordLayerShortfall(s: ContractSnapshot, detail: string): void {
 	layerShortfalls.set(layersKey(s), detail)
 }
@@ -2745,6 +2791,9 @@ export function boardLayers(s: ContractSnapshot): { layers: 2 | 4; reason: { by:
 export const planeRails = (s: ContractSnapshot) => (boardLayers(s).layers === 4 ? [...routedWidths(s, true)].filter(([n, w]) => w > DEFAULT_TRACE_MM && n !== "GND").map(([n]) => n) : [])
 // antenna: the module antenna's keep-out band (Layout.antennaZone); its cut (antennaNotch) is left out of every region, as
 // of the ground pour on In1. Without a placement given, the board's own layout and band are taken.
+// How far a series power switch sits from its feed toward the board's centre when on the feed its output rail fell in
+// pieces (layoutUncached).
+export const SWITCH_STEP_MM = 8
 export function powerPlaneRegions(s: ContractSnapshot, placement?: Map<string, Placed>, antenna?: (Box & { module: Box }) | null): PlaneRegion[] {
 	if (!placement) {
 		const l = layoutBoard(s)

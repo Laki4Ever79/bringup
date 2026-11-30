@@ -312,11 +312,11 @@ about 5 s. The ESP32-S3's toolchain comes with it, since a robot that moves up t
 
 </details>
 
-Optional: Espressif QEMU, to boot the built firmware headless. Install steps are in `NOTES.md` ("Firmware emulation").
+Optional: Espressif QEMU, to boot the built firmware headless. Install steps are below ("Firmware emulation").
 
 Optional: **Wokwi firmware simulation**, to run the firmware with a simulated sensor. Create a free token at
 [wokwi.com/dashboard/ci](https://wokwi.com/dashboard/ci), add `WOKWI_CLI_TOKEN=…` to `.env`, and run
-`npm run setup -- --wokwi` (or install by hand as `NOTES.md` describes, "Optional: Wokwi firmware simulation"). The free plan has 50 simulation minutes a month, so
+`npm run setup -- --wokwi` (or install by hand as described below, "Optional: Wokwi firmware simulation"). The free plan has 50 simulation minutes a month, so
 simulation runs on demand, not on every build.
 
 **Environment detection** (`src/tools/env.ts`). At start, Oposum picks a backend for each tool from what the machine
@@ -591,3 +591,58 @@ doesn't fit there:
 A paid VM with one Docker image bundling KiCad, Python and PlatformIO could run the real tools online; we kept the
 public demo free and read-only instead (no API keys on the server, and no way for visitors to start heavy builds). To
 run everything for real, install locally (`npm run setup`) and, for real models, put your own key in `.env`.
+
+## Firmware emulation: Espressif QEMU (`tools/qemu`)
+
+`src/tools/emulator.ts` boots `buildFirmware` output headless on `qemu-system-riscv32 -machine esp32c3`.
+Install the prebuilt fork user-level (no sudo) into the main checkout's gitignored `tools/`:
+
+```bash
+mkdir -p tools && cd tools
+curl -LO https://github.com/espressif/qemu/releases/download/esp-develop-9.2.2-20260417/qemu-riscv32-softmmu-esp_develop_9.2.2_20260417-x86_64-linux-gnu.tar.xz
+tar xf qemu-riscv32-softmmu-*.tar.xz   # unpacks to tools/qemu/bin/qemu-system-riscv32
+rm qemu-riscv32-softmmu-*.tar.xz
+# The binary links libslirp, which Ubuntu doesn't install by default. Fetch it user-level, without sudo:
+d=$(mktemp -d) && (cd $d && apt download libslirp0 && dpkg -x libslirp0_*.deb x) \
+  && mkdir -p qemu/lib && cp -a $d/x/usr/lib/x86_64-linux-gnu/libslirp.so.0* qemu/lib/ && rm -rf $d
+LD_LIBRARY_PATH=$PWD/qemu/lib qemu/bin/qemu-system-riscv32 -machine help | grep esp32c3
+```
+
+`bootFirmware` puts `tools/qemu/lib` on `LD_LIBRARY_PATH` itself. Verified on 30 Oct 2026: QEMU 9.2.2
+(esp_develop_9.2.2_20260417) boots the fixture firmware to `bringup rev 6`, then `SENSOR FAIL`, then deep-sleeps for `DUTY_PERIOD_S` (QEMU doesn't emulate the timer wake).
+It took two fixes:
+- `templates/fw/platformio.ini` sets `board_build.flash_mode = dio`. With the board's default QIO, the image asserts in
+  `init_flash` ("Failed to set QIE bit"), because QEMU's flash model can't enable QIO.
+- QEMU runs with `-nographic`. With `-display none -serial stdio`, UART0 never reaches stdout.
+
+- The flash image is merged with PlatformIO's bundled esptool (`~/.platformio/packages/tool-esptool/esptool merge-bin`,
+  padded to 4 MB): bootloader `0x0`, partitions `0x8000`, `boot_app0` `0xe000`, app `0x10000`.
+- No SHT40 in emulation, so `SENSOR FAIL` is expected; a boot counts when `bringup rev N` appears on serial.
+- Wokwi CLI is the alternative backend (it can simulate the SHT40) but needs `WOKWI_CLI_TOKEN`.
+- `test/emulator.int.test.ts` skips while `tools/qemu` is missing.
+
+## Optional: Wokwi firmware simulation (the sensor answers)
+
+QEMU boots the firmware but has no I2C sensor, so every QEMU boot prints `SENSOR FAIL`. Wokwi can run the same
+firmware with the design's sensor answering: `npm run bringup -- simulate <runDir>` builds a Wokwi project from the
+contract (`src/codegen/wokwi.ts`: the ESP32-C3 and the sensor on the contract's I2C pins), runs one session of at most
+30 s, and passes when the firmware prints `SENSOR OK 21.50 C 48.0 %RH` and stores it (`HISTORY slot`). The result goes
+to `<runDir>/simulation.json` and the report. Without the pieces below a run skips it and says why; the test suite excludes it for now (`BRINGUP_WOKWI=1 npx tsx --test test/wokwi.int.test.ts` runs it, and then it fails, naming what is missing, rather than skipping) (it reads WOKWI_CLI_TOKEN alone from `.env`, or from the main checkout's `.env` in a git worktree).
+
+1. A token: create one at wokwi.com (CI dashboard) and add `WOKWI_CLI_TOKEN=...` to `.env`. The free plan has 50 minutes
+   per 30 days and 5 minutes per session, so Bringup only simulates on demand, never on every build.
+2. The CLI, repo-local, pinned and checksum-checked (no `curl | sh`, nothing system-wide):
+   ```bash
+   mkdir -p tools/wokwi-cli && cd tools/wokwi-cli
+   curl -sSL -o wokwi-cli https://github.com/wokwi/wokwi-cli/releases/download/v0.29.1/wokwi-cli-linuxstatic-x64
+   echo "3c9d6da007d008a3822ab468318037285440055132c59fd659d7306e40f14258  wokwi-cli" | sha256sum -c - && chmod +x wokwi-cli
+   ```
+3. The sensor stand-ins: Wokwi has no SHT40 or SHTC3, so `templates/wokwi/chips/*.chip.c` are custom chips that answer
+   each sensor's I2C commands with a fixed reading. Compile them to WebAssembly into `tools/wokwi-cli/chips/` with
+   the CLI itself (verified here, 31 Oct). On first use it downloads a WASI-SDK into `~/.wokwi` (about 360 MB) and
+   `wokwi-api.h` beside the sources (gitignored):
+   ```bash
+   mkdir -p tools/wokwi-cli/chips
+   for c in sht40 shtc3; do tools/wokwi-cli/wokwi-cli chip compile -o tools/wokwi-cli/chips/$c.chip.wasm templates/wokwi/chips/$c.chip.c; done
+   ```
+   The version, URL, checksum and chip list live in `src/tools/wokwi.ts` (`WOKWI_CLI`, `WOKWI_CHIPS`).

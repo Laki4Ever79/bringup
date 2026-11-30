@@ -21,10 +21,21 @@ export interface StudioToken {
 	account: string
 }
 
+// Where a token may go: Studio over https, or plain http only on this machine (a local Studio). Anything else would
+// send the token unencrypted, readable on the way (BRI-82).
+export function secureStudioUrl(url: string): boolean {
+	let u: URL
+	try { u = new URL(url) } catch { return false }
+	const local = u.hostname === "localhost" || u.hostname === "127.0.0.1" || u.hostname === "[::1]"
+	return (u.protocol === "https:" || (u.protocol === "http:" && local)) && !u.username && !u.password
+}
+
+// The stored token, or null. One saved for a plain-http Studio elsewhere (before logins required https) is never used:
+// every sender reads the token through here.
 export function readToken(path = tokenPath()): StudioToken | null {
 	try {
 		const t = JSON.parse(readFileSync(path, "utf8")) as StudioToken
-		return typeof t.url === "string" && typeof t.token === "string" && t.token ? t : null
+		return typeof t.url === "string" && typeof t.token === "string" && t.token && secureStudioUrl(t.url) ? t : null
 	} catch {
 		return null
 	}
@@ -34,6 +45,18 @@ export function saveToken(t: StudioToken, path = tokenPath()): void {
 	mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
 	writeFileSync(path, JSON.stringify(t), { mode: 0o600 })
 	chmodSync(path, 0o600) // a file that existed keeps its old mode through writeFileSync
+}
+
+// Asks Studio to cancel this machine's token (BRI-77). True when Studio confirms it (or no longer knows the token);
+// false when Studio can't be reached, so the person is told to remove the machine on the account page instead.
+export async function revokeToken(t: StudioToken, f: typeof fetch = fetch): Promise<boolean> {
+	if (!secureStudioUrl(t.url)) return false
+	try {
+		const r = await f(`${t.url.replace(/\/+$/, "")}/api/connector/logout`, { method: "POST", headers: { authorization: `Bearer ${t.token}` }, signal: AbortSignal.timeout(10_000) })
+		return r.ok || r.status === 401
+	} catch {
+		return false
+	}
 }
 
 export function logout(path = tokenPath()): boolean {
@@ -56,6 +79,7 @@ export async function login(url: string, open: (u: string) => void, opts: { fetc
 	const say = opts.say ?? ((m: string) => console.log(m))
 	const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)))
 	const base = url.replace(/\/+$/, "")
+	if (!secureStudioUrl(base)) throw new Error(`${STUDIO} must be reached over https (plain http only on this machine), so the token can't be read on the way: ${base}`)
 	const post = async (path: string, body: object) => {
 		const res = await f(`${base}${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(20_000) }).catch((e: unknown) => {
 			throw new Error(`couldn't reach ${STUDIO} at ${base} (${e instanceof Error ? e.message : String(e)}): check the address and your connection`)
@@ -66,8 +90,14 @@ export async function login(url: string, open: (u: string) => void, opts: { fetc
 	const start = await post("/api/connector/pair", { machine: { name: hostname(), platform: process.platform, arch: process.arch } })
 	if (start.status !== 200) throw new Error(`${STUDIO} at ${base} didn't start a pairing (HTTP ${start.status})`)
 	const p = start.body as unknown as Pairing
-	say(`Open ${p.verifyUrl} and enter the code ${p.userCode} to connect this machine to ${STUDIO}.`)
-	open(p.verifyUrl)
+	// Where to approve: built here from --url and a code of the expected shape, never the server's own link (audit S21:
+	// a hostile or spoofed server could hand any URL, even a file or a command line, to the browser opener).
+	const code = typeof p.userCode === "string" && /^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(p.userCode) ? p.userCode : null
+	if (!code || typeof p.deviceCode !== "string") throw new Error(`${STUDIO} at ${base} answered a pairing this version doesn't understand`)
+	const verify = approvalUrl(base, code)
+	say(`Open ${verify ?? `${base}/pair`} and enter the code ${code} to connect this machine to ${STUDIO}.`)
+	if (verify) open(verify)
+	else say(`(Not opened by itself: ${base} isn't https. Open it yourself only if you trust it.)`)
 	const deadline = Date.now() + (p.expiresInS ?? 600) * 1000
 	while (Date.now() < deadline) {
 		await sleep(Math.max(1, p.intervalS) * 1000)
@@ -77,16 +107,32 @@ export async function login(url: string, open: (u: string) => void, opts: { fetc
 			return { account: String(r.body.account ?? "") }
 		}
 		if (r.status === 202 || r.body.pending) continue
+		// Studio's rate limit (many machines behind one address): wait a little longer and ask again.
+		if (r.status === 429) { await sleep(5000); continue }
 		throw new Error(`${STUDIO} refused the pairing: ${String(r.body.error ?? `HTTP ${r.status}`)}`)
 	}
 	throw new Error("the pairing code expired before it was approved: run `bringup login` again")
 }
 
+// The approval page on Studio itself, for the browser: https (or http on this machine, for a local Studio). Null when
+// --url is something else.
+export function approvalUrl(base: string, code: string): string | null {
+	if (!secureStudioUrl(base)) return null
+	const u = new URL(base)
+	// The code is typed on the page, never carried in the link (audit S15); it is checked here only for its shape.
+	void code
+	return new URL("/pair", u.origin).href
+}
+
 // Opens the approval page in the person's browser when one can be found (xdg-open, open, start); otherwise the printed
 // URL is enough. Best effort: never throws.
+// Only an http(s) URL; on Windows through rundll32's URL handler, not cmd (cmd re-parses &, ^ and | in the URL).
 export function openInBrowser(url: string): void {
-	const cmd = process.platform === "darwin" ? "open" : process.platform === "win32" ? "cmd" : "xdg-open"
-	const args = process.platform === "win32" ? ["/c", "start", "", url] : [url]
+	let ok = false
+	try { ok = ["https:", "http:"].includes(new URL(url).protocol) } catch {}
+	if (!ok) return
+	const cmd = process.platform === "darwin" ? "open" : process.platform === "win32" ? "rundll32" : "xdg-open"
+	const args = process.platform === "win32" ? ["url.dll,FileProtocolHandler", url] : [url]
 	try {
 		spawn(cmd, args, { stdio: "ignore", detached: true }).on("error", () => {}).unref()
 	} catch {

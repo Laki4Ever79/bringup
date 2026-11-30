@@ -5,7 +5,7 @@ import { createServer, type IncomingMessage, type Server } from "node:http"
 import { appendFileSync, existsSync, readFileSync, statSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { startConnector } from "../src/connector/client.ts"
-import { login, readToken } from "../src/connector/login.ts"
+import { approvalUrl, login, readToken, saveToken, secureStudioUrl } from "../src/connector/login.ts"
 import type { Command, FileChange } from "../src/connector/protocol.ts"
 import { tempDir, waitFor } from "./helpers.ts"
 
@@ -18,6 +18,7 @@ function fakeStudio() {
 	const commands: Command[] = []
 	let down = false
 	let authBad = 0
+	let plan: string | undefined
 	const body = (req: IncomingMessage) => new Promise<string>((r) => {
 		let s = ""
 		req.on("data", (c) => (s += c))
@@ -43,7 +44,7 @@ function fakeStudio() {
 					files.set(c.path, Buffer.concat([prev, Buffer.from(c.data, "base64")]))
 				}
 			}
-			res.writeHead(200, { "content-type": "application/json" }).end("{}")
+			res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(plan ? { plan } : {}))
 			return
 		}
 		if (req.method === "GET" && u.pathname === "/api/connector/runs/run-1/commands") {
@@ -62,6 +63,7 @@ function fakeStudio() {
 			return authBad
 		},
 		setDown: (v: boolean) => (down = v),
+		setPlan: (p: string) => (plan = p),
 		start: () => new Promise<string>((r) => server.listen(0, "127.0.0.1", () => r(`http://127.0.0.1:${(server.address() as { port: number }).port}`))),
 		close: () => new Promise<void>((r) => (server.closeAllConnections(), server.close(() => r()))),
 	}
@@ -206,7 +208,7 @@ test("bringup login: the device code is shown, the token is written 0600 and nev
 	let opened = ""
 	const r = await login("https://studio.example/", (u) => (opened = u), { fetch: fake, path, say: (m) => said.push(m), sleep: async () => {} })
 	assert.deepEqual(r, { account: "aleksa" })
-	assert.equal(opened, "https://studio.example/pair")
+	assert.equal(opened, "https://studio.example/pair", "built from --url, never the server's own link")
 	assert.match(said.join("\n"), /ABCD-1234/)
 	assert.ok(!said.join("\n").includes(TOKEN))
 	assert.equal(statSync(path).mode & 0o777, 0o600)
@@ -233,4 +235,76 @@ test("bringup login without Studio's address says how to give it; logout without
 	}
 	if (!process.env.BRINGUP_STUDIO_URL) assert.match(errs.join("\n"), /--url <https:\/\/\.\.\.> or BRINGUP_STUDIO_URL/)
 	assert.match(errs.join("\n"), /wasn't connected to Oposum Studio/)
+})
+
+test("a Free account's first sync says its designs are public, once per machine; Private and Team accounts hear nothing", async () => {
+	const home = tempDir()
+	const old = process.env.BRINGUP_HOME
+	process.env.BRINGUP_HOME = home
+	try {
+		const run = async (plan: string) => {
+			const s = fakeStudio()
+			s.setPlan(plan)
+			const url = await s.start()
+			const dir = tempDir()
+			writeFileSync(join(dir, "contract.json"), '{"revision":1}')
+			const said: string[] = []
+			const c = startConnector(dir, "run-1", { url, token: TOKEN, intervalMs: 20, log: (m) => said.push(m) })
+			await waitFor(() => s.files.has("contract.json"))
+			await c.synced()
+			await c.stop()
+			await s.close()
+			return { said, dir }
+		}
+		const paid = await run("maker")
+		assert.deepEqual(paid.said, [], "a paid plan hears nothing")
+		assert.equal(existsSync(join(home, "public-notice-seen")), false, "and no marker is written")
+		const first = await run("free")
+		const NOTICE = "Your designs on Oposum Studio Free are public: anyone can see their files, 3D and simulation. Your brief, change requests and agent logs stay private; the design's title (which you can edit) is public. Someone you send a share link sees the design as a teammate would. Go Private to keep a design private."
+		assert.deepEqual(first.said, [NOTICE])
+		assert.equal(readFileSync(join(first.dir, ".studio", "notice.txt"), "utf8"), NOTICE, "the MCP reads it from the run folder")
+		assert.ok(existsSync(join(home, "public-notice-seen")))
+		const second = await run("free")
+		assert.deepEqual(second.said, [], "once per machine")
+	} finally {
+		if (old === undefined) delete process.env.BRINGUP_HOME
+		else process.env.BRINGUP_HOME = old
+	}
+})
+
+test("S21: bringup login opens only Studio's own https approval page, whatever link the server sends", async () => {
+	const pairWith = (verifyUrl: string, userCode = "ABCD-1234") => (async (u: string) => {
+		if (u.endsWith("/api/connector/pair")) return Response.json({ deviceCode: "dev-1", userCode, verifyUrl, intervalS: 1, expiresInS: 60 })
+		if (u.endsWith("/api/connector/pair/poll")) return Response.json({ token: TOKEN, account: "aleksa" })
+		return new Response("", { status: 404 })
+	}) as unknown as typeof fetch
+	for (const hostile of ["file:///etc/passwd", "https://evil.example/pair", "javascript:alert(1)", "https://studio.example/pair\" & calc.exe & \"", "ms-settings:"]) {
+		let opened: string | null = null
+		await login("https://studio.example", (u) => (opened = u), { fetch: pairWith(hostile), path: join(tempDir(), "t.json"), say: () => {}, sleep: async () => {} })
+		assert.equal(opened, "https://studio.example/pair", hostile)
+	}
+	// A code of another shape is refused before anything opens.
+	let opened: string | null = null
+	await assert.rejects(login("https://studio.example", (u) => (opened = u), { fetch: pairWith("https://studio.example/pair", "x&y"), path: join(tempDir(), "t.json"), say: () => {}, sleep: async () => {} }))
+	assert.equal(opened, null)
+	// A plain-http Studio elsewhere is refused before anything is sent, so no token travels unencrypted (BRI-82); a local
+	// one (development) still logs in and opens.
+	let asked = 0
+	const counting = (async (u: string) => { asked++; return pairWith("x")(u) }) as unknown as typeof fetch
+	const insecure = join(tempDir(), "t.json")
+	await assert.rejects(login("http://studio.example", (u) => (opened = u), { fetch: counting, path: insecure, say: () => {}, sleep: async () => {} }), /https/)
+	assert.equal(asked, 0, "nothing sent to a plain-http Studio")
+	assert.equal(opened, null)
+	assert.equal(readToken(insecure), null)
+	// A token saved for a plain-http Studio before this rule is never used again.
+	saveToken({ url: "http://studio.example", token: TOKEN, account: "aleksa" }, insecure)
+	assert.equal(readToken(insecure), null)
+	assert.equal(secureStudioUrl("https://studio.example"), true)
+	assert.equal(secureStudioUrl("http://localhost:4800"), true)
+	assert.equal(secureStudioUrl("http://studio.example"), false)
+	assert.equal(secureStudioUrl("https://user:pw@studio.example"), false)
+	await login("http://127.0.0.1:4800", (u) => (opened = u), { fetch: pairWith("x"), path: join(tempDir(), "t.json"), say: () => {}, sleep: async () => {} })
+	assert.equal(opened, "http://127.0.0.1:4800/pair")
+	assert.equal(approvalUrl("https://user:pw@studio.example", "ABCD-1234"), null)
+	assert.equal(approvalUrl("https://studio.example/sub/path?x=1", "ABCD-1234"), "https://studio.example/pair")
 })

@@ -20,7 +20,7 @@ test("describeEnv says whether Wokwi can run, and never prints the token", () =>
 		const text = describeEnv(env({ wokwi: "/r/tools/wokwi-cli/wokwi-cli", wokwiToken: true }))
 		assert.match(text, /^Wokwi: +\/r\/tools\/wokwi-cli\/wokwi-cli \(token set\)$/m)
 		assert.doesNotMatch(text, /wok_secret/)
-		assert.match(describeEnv(env({ wokwi: null, wokwiToken: false })), /^Wokwi: +not set up \(optional: WOKWI_CLI_TOKEN in \.env and tools\/wokwi-cli, see NOTES\.md\)$/m)
+		assert.match(describeEnv(env({ wokwi: null, wokwiToken: false })), /^Wokwi: +not set up \(optional: WOKWI_CLI_TOKEN in \.env and tools\/wokwi-cli, see docs\/details\.md\)$/m)
 	} finally {
 		if (old === undefined) delete process.env.WOKWI_CLI_TOKEN
 		else process.env.WOKWI_CLI_TOKEN = old
@@ -78,8 +78,8 @@ test("the custom chips' C sources carry exactly the bytes sensorReading computes
 test("without a token, or without the CLI, simulation is skipped with the reason in words", async () => {
 	const { simulateFirmware } = await import("../src/tools/wokwi.ts")
 	const c = fixtureContract()
-	assert.deepEqual(await simulateFirmware(env({ wokwi: "/r/tools/wokwi-cli/wokwi-cli", wokwiToken: false }), "/nope", c), { ran: false, reason: "no WOKWI_CLI_TOKEN in .env; optional, see NOTES.md" })
-	assert.deepEqual(await simulateFirmware(env({ wokwi: null, wokwiToken: true }), "/nope", c), { ran: false, reason: "wokwi-cli is not installed in tools/wokwi-cli; optional, see NOTES.md" })
+	assert.deepEqual(await simulateFirmware(env({ wokwi: "/r/tools/wokwi-cli/wokwi-cli", wokwiToken: false }), "/nope", c), { ran: false, reason: "no WOKWI_CLI_TOKEN in .env; optional, see docs/details.md" })
+	assert.deepEqual(await simulateFirmware(env({ wokwi: null, wokwiToken: true }), "/nope", c), { ran: false, reason: "wokwi-cli is not installed in tools/wokwi-cli; optional, see docs/details.md" })
 })
 
 test("the report says which firmware simulator ran, or why none did", async () => {
@@ -88,7 +88,7 @@ test("the report says which firmware simulator ran, or why none did", async () =
 	const { tmpdir } = await import("node:os")
 	const { join } = await import("node:path")
 	const dir = mkdtempSync(join(tmpdir(), "sim-"))
-	assert.equal(simulationLine(dir, env({ wokwi: null, wokwiToken: false })), "- Firmware simulation (Wokwi): not run (no WOKWI_CLI_TOKEN in .env; optional, see NOTES.md)")
+	assert.equal(simulationLine(dir, env({ wokwi: null, wokwiToken: false })), "- Firmware simulation (Wokwi): not run (no WOKWI_CLI_TOKEN in .env; optional, see docs/details.md)")
 	writeFileSync(join(dir, "simulation.json"), JSON.stringify({ backend: "wokwi", ran: true, passed: true, revision: 7 }))
 	assert.equal(simulationLine(dir, env({})), "- Firmware simulation (Wokwi): rev 7 passed: SENSOR OK 21.50 C 48.0 %RH from the simulated sensor, and a history slot stored")
 	writeFileSync(join(dir, "simulation.json"), JSON.stringify({ backend: "wokwi", ran: true, passed: false, revision: 7 }))

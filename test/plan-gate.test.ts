@@ -2,7 +2,7 @@
 // solution, so we are made sure they are happy with it").
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { approveRunPlan, briefQuestions, cliPaidGate, makeRunPlan, paidStartRefusal, planText, readRunPlan } from "../src/system/plan-gate.ts"
+import { estimateLine, approveRunPlan, briefQuestions, cliPaidGate, makeRunPlan, paidStartRefusal, planText, readRunPlan } from "../src/system/plan-gate.ts"
 import { tempDir } from "./helpers.ts"
 
 function withHome(t: { after(fn: () => void): void }) {
@@ -24,7 +24,11 @@ test("a plan is free, kept, approved once, and only for the brief it was made fo
 	const p = makeRunPlan({ brief: "# Brief: a logger\nmeasures temperature" }, tempDir(), { OPENAI_API_KEY: "set" })
 	assert.equal(p.planCostUsd, 0)
 	assert.equal(p.provider, "openai")
-	assert.match(planText(p), /Estimate: no estimate yet/)
+	// No cost history: one plain line, never "no estimate yet, no estimate yet".
+	assert.match(planText(p), /^Cost unknown: (this is this machine's first real run with \S+\.|no AI is configured on this machine\.) (Oposum stops at \$\d+\.\d\d spent \(this machine's cap\)\.|No spending cap is set on this machine \(BRINGUP_SPEND_CAP_USD sets one\)\.)/m)
+	assert.doesNotMatch(planText(p), /no estimate yet/)
+	assert.equal(estimateLine({ estimate: { minutes: null, usd: null }, provider: "anthropic" }, 30), "Cost unknown: this is this machine's first real run with anthropic. Oposum stops at $30.00 spent (this machine's cap).")
+	assert.equal(estimateLine({ estimate: { minutes: [8, 14], usd: [0.4, 0.9] }, provider: "openai" }, null), "8–14 min, $0.40–$0.90 on openai")
 	assert.match(planText(p), /isn't guaranteed to work/)
 	assert.match(paidStartRefusal(undefined, "x") ?? "", /call plan_design first/)
 	assert.match(paidStartRefusal(p.id, "# Brief: a logger\nmeasures temperature") ?? "", /isn't approved yet/)

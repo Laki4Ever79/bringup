@@ -78,7 +78,7 @@ export const ROBOTICS: Step = {
 	commands: [["uv", ["pip", "install", "--python", ".venv/bin/python", "mujoco==3.17.0"]]],
 }
 
-// NOTES.md "Firmware emulation": Espressif's prebuilt QEMU into tools/qemu, and libslirp fetched user-level with
+// docs/details.md "Firmware emulation": Espressif's prebuilt QEMU into tools/qemu, and libslirp fetched user-level with
 // `apt download` (no install, no sudo).
 // Both machines from one release: riscv32 for the ESP32-C3, xtensa for the ESP32 and ESP32-S3 (src/tools/qemu.ts); each
 // tarball unpacks into tools/qemu (bin/ and share/ side by side).

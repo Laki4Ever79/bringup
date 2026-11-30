@@ -10,6 +10,7 @@
 // Public, in the engine: never imports src/dashboard or cloud/. Never logs the token.
 import { STUDIO } from "../brand/names.js"
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs"
+import { homedir } from "node:os"
 import { join, relative, sep } from "node:path"
 import { applyCommands } from "./apply.ts"
 import { diffFile, fileState, syncable, type Command, type FileChange, type FileState } from "./protocol.ts"
@@ -29,6 +30,11 @@ export interface ConnectorOpts {
 	fetch?: typeof fetch
 	log?: (m: string) => void
 }
+
+// Said once per machine, on the first sync of an account on Free (the sync's answer names the plan): its designs are
+// public. Written to the terminal and to <run>/.studio/notice.txt, where the MCP's design_status reads it.
+export const PUBLIC_NOTICE = `Your designs on ${STUDIO} Free are public: anyone can see their files, 3D and simulation. Your brief, change requests and agent logs stay private; the design's title (which you can edit) is public. Someone you send a share link sees the design as a teammate would. Go Private to keep a design private.`
+const noticeMarker = () => join(process.env.BRINGUP_HOME ?? join(homedir(), ".bringup"), "public-notice-seen")
 
 type Sent = FileState & { mtimeMs: number }
 
@@ -96,6 +102,22 @@ export function startConnector(runDir: string, runId: string, opts: ConnectorOpt
 	})
 	const wake: (() => void)[] = []
 
+	let shown = false
+	const noticeOnce = () => {
+		const marker = noticeMarker()
+		if (shown || existsSync(marker)) return
+		shown = true
+		try {
+			mkdirSync(join(marker, ".."), { recursive: true })
+			writeFileSync(marker, new Date().toISOString())
+			mkdirSync(join(runDir, ".studio"), { recursive: true })
+			writeFileSync(join(runDir, ".studio", "notice.txt"), PUBLIC_NOTICE)
+		} catch {
+			// no home to write to: say it this time, and again next time
+		}
+		log(PUBLIC_NOTICE)
+	}
+
 	// One scan and send. Resolves true when the folder's changes all went up (or there were none).
 	const syncOnce = async (): Promise<boolean> => {
 		const files = walk(runDir)
@@ -128,7 +150,8 @@ export function startConnector(runDir: string, runId: string, opts: ConnectorOpt
 		if (!changes.length) return true
 		const res = await f(`${base}/api/connector/runs/${encodeURIComponent(runId)}/sync`, { method: "POST", headers, body: JSON.stringify({ changes }), signal: AbortSignal.timeout(60_000) })
 		if (!res.ok) throw new Error(`sync answered HTTP ${res.status}`)
-		await res.arrayBuffer().catch(() => undefined)
+		const answer = (await res.json().catch(() => null)) as { plan?: unknown } | null
+		if (answer?.plan === "free") noticeOnce()
 		for (const [p, s] of after) (s ? sent.set(p, s) : sent.delete(p))
 		return after.size === changes.length && files.every((x) => sent.get(x.path)?.mtimeMs === x.mtimeMs)
 	}

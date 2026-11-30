@@ -28,7 +28,7 @@ test("report: a boot that failed shows its last serial line", () => {
 })
 
 test("report: QEMU missing, --no-hardware, or nothing built", () => {
-	assert.match(report({ env: { ...env, qemu: null } }), /^- Firmware boot \(QEMU\): not run \(QEMU not installed; see NOTES\.md\)$/m)
+	assert.match(report({ env: { ...env, qemu: null } }), /^- Firmware boot \(QEMU\): not run \(QEMU not installed; see docs\/details\.md\)$/m)
 	assert.match(report({ noHardware: true }), /^- Firmware boot \(QEMU\): not run \(--no-hardware\)$/m)
 	assert.match(report(), /^- Firmware boot \(QEMU\): not run \(no firmware compiled\)$/m)
 })

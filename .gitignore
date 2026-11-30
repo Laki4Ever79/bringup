@@ -10,7 +10,7 @@ skidl_*
 
 # PlatformIO libraries installed into the template by npm run setup (pio pkg install)
 templates/*/.pio/
-# Downloaded by `wokwi-cli chip compile` (NOTES.md); not ours to commit.
+# Downloaded by `wokwi-cli chip compile` (docs/details.md); not ours to commit.
 templates/wokwi/chips/wokwi-api.h
 
 # Internal notes kept locally, not published

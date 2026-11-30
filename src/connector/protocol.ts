@@ -28,15 +28,21 @@ export function diffFile(prev: FileState | undefined, next: Buffer, path: string
 
 // Build products and caches stay on the machine: a firmware build's .pio folder, node_modules, the package's .work,
 // linker outputs, the connector's own bookkeeping (.studio/), a firmware image over 4 MB and anything over 32 MB (a
-// recorded simulation video).
-const SKIP_DIRS = new Set([".pio", "node_modules", ".work", ".package-work", ".studio", ".git"])
+// recorded simulation video). grblhal-src: a CNC's vendored grblHAL source tree (thousands of upstream files, its own
+// placeholder passwords), rebuilt on the machine, never part of the design's files.
+const SKIP_DIRS = new Set([".pio", "node_modules", ".work", ".package-work", ".studio", ".git", "grblhal-src"])
 export const MAX_FILE_BYTES = 32 * 1024 * 1024
 export const MAX_BIN_BYTES = 4 * 1024 * 1024
+// Files that hold credentials (the firmware template tells people to put WIFI_PASS in include/secrets.h): never synced,
+// and the secret scan (cloud/scrub.ts) holds a design that has one. Keep the two in step through this one function.
+export function isSecretFileName(name: string): boolean {
+	return /^(?:secrets|credentials)(?:\..*)?$/i.test(name) || /\.(?:pem|key|ppk)$/i.test(name) || /^id_rsa/i.test(name)
+}
 export function syncable(path: string, size: number): boolean {
 	const parts = path.split(/[\\/]/)
 	if (parts.some((p) => SKIP_DIRS.has(p))) return false
 	const name = parts[parts.length - 1]
-	if (name.endsWith(".elf")) return false
+	if (name.endsWith(".elf") || isSecretFileName(name)) return false
 	if (name.endsWith(".bin") && size > MAX_BIN_BYTES) return false
 	return size <= MAX_FILE_BYTES
 }

@@ -82,7 +82,7 @@ export function roverHeader(s: ContractSnapshot): string {
 	// derived effective track B·(1+(L/B)²) (1.5 B here). The simulation slips more: 719 counts turned 92° of a planned
 	// 135° (2.2 B, rover-4wd, 16 Nov 2026), and on the plain track B the turn fell to 67° and hit the front wall. Across
 	// 1.5–2.2 B the turn lands between 135° and about 90°, and the drive passed at 92° with 145 mm from every wall; real
-	// tyres measure 1.2–2 B in the literature. A bench calibration of the ratio is open (docs/backlog.md).
+	// tyres measure 1.2–2 B in the literature. A bench calibration of the ratio is open (on the backlog).
 	const countTrackMm = turnTrackMm
 	const turnMs = Math.round(((3 * Math.PI) / 4 / ((2 * turnSpeed * (isSkid(mech.drive) ? SKID_TURN_SIM_SHARE : 1)) / (turnTrackMm / 1000))) * 1000)
 	const lines = [

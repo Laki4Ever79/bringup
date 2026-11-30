@@ -1,7 +1,7 @@
 // Bringup's stand-in for a Sensirion SHT40 (SHT4x datasheet v1) in Wokwi, which has no SHT40 part. I2C address 0x44.
 // On the "measure T & RH, high precision" command 0xFD it answers six bytes: T (2) + CRC, RH (2) + CRC, CRC-8 poly
 // 0x31 init 0xFF, for a fixed 21.50 °C and 48.0 %RH (src/codegen/wokwi.ts SIM_READING; test/wokwi.test.ts checks the
-// bytes decode to that). Compiled to chips/sht40.chip.wasm (NOTES.md).
+// bytes decode to that). Compiled to chips/sht40.chip.wasm (docs/details.md).
 #include "wokwi-api.h"
 #include <stdlib.h>
 

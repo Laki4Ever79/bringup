@@ -2,10 +2,11 @@
 // and an npm install's `npx bringup-mcp login` (bin/bringup-mcp.js). Public, in the engine: never imports
 // src/dashboard or cloud/.
 import { STUDIO } from "../brand/names.js"
-import { login, logout, openInBrowser, readToken, STUDIO_URL, tokenPath } from "./login.ts"
+import { login, logout, openInBrowser, readToken, revokeToken, STUDIO_URL, tokenPath } from "./login.ts"
 
 // argv starts at the subcommand: ["login", "--url", "https://..."] or ["logout"]. Returns the exit code.
-export async function connectorCli(argv: string[], say: { out: (m: string) => void; err: (m: string) => void } = { out: (m) => console.log(m), err: (m) => console.error(m) }): Promise<number> {
+// confirm: asks the person a yes/no question on this terminal (tests answer it); none, or no terminal: only --yes says yes.
+export async function connectorCli(argv: string[], say: { out: (m: string) => void; err: (m: string) => void; confirm?: (q: string) => Promise<boolean> } = { out: (m) => console.log(m), err: (m) => console.error(m), confirm: terminalConfirm }): Promise<number> {
 	// connect: listen for Studio's commands for this machine until Ctrl-C (people without an MCP client open).
 	if (argv[0] === "connect") {
 		const token = readToken()
@@ -23,18 +24,70 @@ export async function connectorCli(argv: string[], say: { out: (m: string) => vo
 			void run.done.then(() => live.delete(run))
 			return run
 		}
-		const l = startMachineListener({ url: token.url, token: token.token, account: token.account, home: bringupHome(), outRoot: runsRoot(), launch, log: say.err })
-		if (!l) return 1
+		// The simulation for Studio's page, on this machine (sim-cache.ts): its port goes to Studio with every poll.
+		const { startLocalSim } = await import("./sim-cache.ts")
+		const sim = process.env.BRINGUP_STUDIO_SIM === "off" ? null : await startLocalSim({ url: token.url, token: token.token, account: token.account, outRoot: runsRoot(), log: say.err })
+		const l = startMachineListener({ url: token.url, token: token.token, account: token.account, home: bringupHome(), outRoot: runsRoot(), launch, log: say.err, simPort: sim?.port })
+		if (!l) {
+			await sim?.close()
+			return 1
+		}
 		say.out(`bringup: listening for ${STUDIO}'s commands for this machine (${token.account}); runs go to ${runsRoot()}. Ctrl-C stops.`)
 		await new Promise<void>((done) => {
 			for (const sig of ["SIGINT", "SIGTERM"] as const) process.once(sig, () => done())
 		})
 		for (const run of live) run.kill()
 		await l.stop()
+		await sim?.close()
 		return 0
 	}
+	// What Studio may spend on this machine (spend.ts): `approve <plan id>` says yes to one real run Studio wants to
+	// start here; `studio-runs [ask|allow|never] [--per-day <n>] [--asks-per-day <n>]` shows or sets the setting.
+	if (argv[0] === "approve" || argv[0] === "studio-runs") {
+		const { bringupHome } = await import("../tools/env.ts")
+		const { approveHere, setSpend, spendSettings } = await import("./spend.ts")
+		const { join } = await import("node:path")
+		const file = join(bringupHome(), "studio-spend.json")
+		if (argv[0] === "approve") {
+			// The plan from this machine's own store (Studio only names it): its subject and cost, then the person's y/N.
+			const id = argv[1] ?? ""
+			const { planText, readRunPlan } = await import("../system/plan-gate.ts")
+			const plan = /^[A-Za-z0-9_-]{1,64}$/.test(id) ? readRunPlan(id) : null
+			if (!plan) {
+				say.err(`bringup: no plan ${id || "(none given)"} on this machine: approve the id ${STUDIO} shows beside its Start button`)
+				return 1
+			}
+			say.out(planText(plan))
+			const { plainLine } = await import("../system/plan-gate.ts")
+			const yes = argv.includes("--yes") || (say.confirm ? await say.confirm(`Start "${plainLine(plan.title, 120)}"${plan.change ? " with the change above" : ""} from ${STUDIO} with a real model? [y/N] `) : false)
+			if (!yes) {
+				say.err(`bringup: not approved (no terminal to ask on? add --yes after reading the plan above)`)
+				return 1
+			}
+			approveHere(file, id)
+			say.out(`bringup: yes to plan ${id} on this machine for the next hour: press Start again in ${STUDIO} (one start; real-model runs cost your model provider)`)
+			return 0
+		}
+		const mode = argv[1]
+		const num = (flag: string) => { const i = argv.indexOf(flag); const n = i > 0 ? Number(argv[i + 1]) : NaN; return Number.isInteger(n) && n >= 0 ? n : undefined }
+		if (mode !== undefined && !mode.startsWith("--") && !["ask", "allow", "never"].includes(mode)) {
+			say.err("bringup: studio-runs takes ask, allow or never")
+			return 1
+		}
+		const change: Partial<import("./spend.ts").SpendSettings> = { ...(mode === "ask" || mode === "allow" || mode === "never" ? { realRuns: mode } : {}), ...(num("--per-day") !== undefined ? { realPerDay: num("--per-day") } : {}), ...(num("--asks-per-day") !== undefined ? { asksPerDay: num("--asks-per-day") } : {}) }
+		const s = Object.keys(change).length ? setSpend(file, change) : spendSettings(file)
+		say.out(`bringup: real-model runs started from ${STUDIO}: ${s.realRuns === "ask" ? "only after your yes here (bringup approve <plan>)" : s.realRuns === "allow" ? "allowed" : "never"}, at most ${s.realPerDay} a day; questions (Ask) at most ${s.asksPerDay} a day, answered by this machine's model (${file}; without the file these are the defaults)`)
+		return 0
+	}
+	// logout: Studio cancels this machine's token first, then the copy here is deleted, whether or not Studio answered.
 	if (argv[0] === "logout") {
-		say.out(logout() ? `bringup: disconnected from ${STUDIO} (removed ${tokenPath()})` : `bringup: this machine wasn't connected to ${STUDIO}`)
+		const token = readToken()
+		const cancelled = token ? await revokeToken(token) : false
+		if (!logout()) {
+			say.out(`bringup: this machine wasn't connected to ${STUDIO}`)
+			return 0
+		}
+		say.out(cancelled ? `bringup: disconnected from ${STUDIO}: it no longer accepts this machine's token (removed ${tokenPath()})` : `bringup: removed ${tokenPath()}, but ${STUDIO} couldn't be reached to cancel the token: remove this machine on your ${STUDIO} account page to cancel it there`)
 		return 0
 	}
 	const at = argv.indexOf("--url")
@@ -50,5 +103,17 @@ export async function connectorCli(argv: string[], say: { out: (m: string) => vo
 	} catch (e) {
 		say.err(`bringup: login failed: ${(e as Error).message}`)
 		return 1
+	}
+}
+
+// A y/N on this terminal; false without one (a background listener never blocks on a prompt).
+async function terminalConfirm(q: string): Promise<boolean> {
+	if (!process.stdin.isTTY) return false
+	const { createInterface } = await import("node:readline/promises")
+	const rl = createInterface({ input: process.stdin, output: process.stdout })
+	try {
+		return /^y(es)?$/i.test((await rl.question(q)).trim())
+	} finally {
+		rl.close()
 	}
 }

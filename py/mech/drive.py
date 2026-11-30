@@ -33,7 +33,7 @@ import mujoco
 import numpy as np
 
 from mech.course import BACK_WALL_X, FRONT_WALL_X, SIDE_WALL_Y, STEP_X  # noqa: F401 - re-exported for older imports
-from mech.model import battery_volts, build_model, motor_torque
+from mech.model import battery_volts, build_model, motor_torque, num
 
 PAYLOAD = (22.5, 45.0)  # what the simulated payload sensor reads (fixed, stated in the report)
 
@@ -89,7 +89,7 @@ def _connect(port, wait_s):
 # clock (ROS). Unpaced, the lock-step ran ~2.8x faster than real time: a 1.35 s ROS turn became 3.8 simulated seconds and
 # ROS's odometry and gyro read 3x the motion it commanded (23 Nov 2026). A machine too slow for real time just lags.
 def run(spec, port, out_dir, course_s=25.0, firmware_wait_s=60.0, tick_wait_s=10.0, realtime=False):
-    step_h = spec["edgeMm"] / 1000
+    step_h = num(spec["edgeMm"], "edgeMm") / 1000
     model = build_model(spec, course_xml(step_h))
     data = mujoco.MjData(model)
     mujoco.mj_forward(model, data)

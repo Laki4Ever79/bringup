@@ -289,7 +289,12 @@ test("a real-model run needs realModels: true and a configured provider; mock st
 		assert.match((await keyed.call("start_design", { brief: "x", mock: false, realModels: true })).text, /approved plan: call plan_design/)
 		const { planId } = (await keyed.call("plan_design", { brief: "x" })).json()
 		assert.match((await keyed.call("start_design", { brief: "x", mock: false, realModels: true, planId })).text, /isn't approved yet/)
-		await keyed.call("approve_plan", { planId })
+		// Without yes: true it only shows the plan to put in front of the user; nothing is approved.
+		assert.match((await keyed.call("approve_plan", { planId })).json().plan, /^Plan rp-/)
+		assert.match((await keyed.call("start_design", { brief: "x", mock: false, realModels: true, planId })).text, /isn't approved yet/)
+		await keyed.call("approve_plan", { planId, yes: true })
+		// The same yes lets Studio start that plan on this machine (src/connector/spend.ts).
+		assert.equal(JSON.parse(readFileSync(join(process.env.BRINGUP_HOME!, "studio-spend.json"), "utf8")).approved[0].id, planId)
 		assert.match((await keyed.call("start_design", { brief: "y", mock: false, realModels: true, planId })).text, /different brief/)
 		const r = await keyed.call("start_design", { brief: "x", mock: false, realModels: true, planId })
 		assert.equal(r.isError, false, r.text)

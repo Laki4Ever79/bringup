@@ -3,7 +3,7 @@
 // the generated map (grblhal-build.ts, env bringup_cnc). FluidNC: its wifi build for the classic ESP32 in a copy of
 // tools/FluidNC, and the LittleFS image holding the board's config.yaml (FluidNC reads it from flash at boot). "not
 // run" when the clone or the platform isn't installed: FluidNC's pinned pioarduino platform is +2.86 GB (measured 27
-// Nov), pulled only for FluidNC designs (docs/backlog.md, the user's lean-dependencies item).
+// Nov), pulled only for FluidNC designs (the lean-dependencies rule).
 import { cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import type { ContractSnapshot } from "../contract/types.ts"

@@ -33,7 +33,7 @@ Verdict: pass after 2 reviews (at most 1 fix round).
 - Print check: ok (case open side up, lid plate down; 4 M2 standoffs for self-tapping screws)
 - Firmware: compiles
 - Firmware boot (QEMU): booted, printed revision 10; SENSOR FAIL is expected: QEMU emulates no I2C sensor
-- Firmware simulation (Wokwi): not run (no WOKWI_CLI_TOKEN in .env; optional, see NOTES.md)
+- Firmware simulation (Wokwi): not run (no WOKWI_CLI_TOKEN in .env; optional, see docs/details.md)
 - Sourcing: 19/19 at LCSC/JLCPCB · stock not checked (mock run)
 
 ## Fabrication
@@ -59,5 +59,5 @@ KiCad 10:  docker
 python:    .venv/bin/python
 pio:       .venv/bin/pio
 QEMU:      tools/qemu/bin/qemu-system-riscv32
-Wokwi:     not set up (optional: WOKWI_CLI_TOKEN in .env and tools/wokwi-cli, see NOTES.md)
+Wokwi:     not set up (optional: WOKWI_CLI_TOKEN in .env and tools/wokwi-cli, see docs/details.md)
 ```

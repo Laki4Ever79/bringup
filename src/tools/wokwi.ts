@@ -11,7 +11,7 @@ import { run, tail } from "./exec.ts"
 // circuit is generated from the contract (codegen/wokwi.ts), the sensor is a custom chip that answers a known reading,
 // and the run passes when the firmware prints that reading and stores it.
 
-// The pinned Wokwi CLI (NOTES.md; `npm run setup -- --wokwi` installs it from here): GitHub's release binary, checked
+// The pinned Wokwi CLI (docs/details.md; `npm run setup -- --wokwi` installs it from here): GitHub's release binary, checked
 // against GitHub's published sha256 before it is used, repo-local.
 export const WOKWI_CLI = {
 	version: "0.29.1",
@@ -57,20 +57,20 @@ export function loadWokwiToken(root: string): boolean {
 	return false
 }
 
-// The custom chips, compiled to WASM once per machine (NOTES.md), live beside the CLI.
+// The custom chips, compiled to WASM once per machine (docs/details.md), live beside the CLI.
 export const chipWasm = (root: string, chip: string) => join(root, "tools/wokwi-cli/chips", `${chip}.chip.wasm`)
 
 export async function simulateFirmware(env: Env, fwDir: string, s: ContractSnapshot, opts: { timeoutMs?: number } = {}): Promise<SimResult> {
 	if (firmwareSimBackend(env) !== "wokwi") {
 		const reason = !env.wokwiToken ? "no WOKWI_CLI_TOKEN in .env" : "wokwi-cli is not installed in tools/wokwi-cli"
-		return { ran: false, reason: `${reason}; optional, see NOTES.md` }
+		return { ran: false, reason: `${reason}; optional, see docs/details.md` }
 	}
 	if (!existsSync(join(fwDir, ".pio/build/esp32c3/firmware.bin"))) return { ran: false, reason: "the firmware has not been built" }
 	const { image, log } = await mergeFlash(fwDir)
 	if (!image) return { ran: false, reason: `could not merge the flash image: ${tail(log, 3)}` }
 	const project = join(fwDir, "wokwi")
 	const p = wokwiProject(s, "../.pio/build/esp32c3")
-	if (p.chip && !existsSync(chipWasm(env.root, p.chip))) return { ran: false, reason: `the ${p.chip} custom chip is not compiled (tools/wokwi-cli/chips, see NOTES.md)` }
+	if (p.chip && !existsSync(chipWasm(env.root, p.chip))) return { ran: false, reason: `the ${p.chip} custom chip is not compiled (tools/wokwi-cli/chips, see docs/details.md)` }
 	mkdirSync(join(project, "chips"), { recursive: true })
 	writeFileSync(join(project, "wokwi.toml"), p.toml)
 	writeFileSync(join(project, "diagram.json"), p.diagram)

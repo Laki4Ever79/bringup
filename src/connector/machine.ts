@@ -15,9 +15,11 @@ import { homedir, hostname } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { continueSeed } from "../runner/continue.ts"
+import { ASK_SYSTEMS, callModel, type AskPrompt } from "../runner/ask.ts"
+import { approveCommand, takeAsk, takeRealRun } from "./spend.ts"
 import { recordRunPlan } from "../runner/plan-actual.ts"
 import type { RunProcessArgs } from "../runner/spawn-run.ts"
-import { approveRunPlan, makeRunPlan, planText, readRunPlan, subjectHash } from "../system/plan-gate.ts"
+import { approveRunPlan, estimateLine, makeRunPlan, plainLine, planText, readRunPlan, shownText, subjectHash } from "../system/plan-gate.ts"
 import { providerProblem } from "../inference/providers.ts"
 import { specErrors, type SystemSpec } from "../system/spec.ts"
 
@@ -40,12 +42,25 @@ export type MachineCommand =
 	| { id: string; kind: "plan"; account: string; for: "new"; brief: string }
 	| { id: string; kind: "system"; account: string; spec: unknown; briefs?: Record<string, unknown>; hardware?: boolean; review?: boolean; mock?: boolean; planId?: string }
 	| { id: string; kind: "plan"; account: string; for: "system"; spec: unknown; briefs?: Record<string, unknown> }
+	| { id: string; kind: "ask"; account: string; prompt: string; system?: string }
 
 export type MachineReply =
 	| { commandId: string; status: "planned"; planId: string; plan: string; estimate: unknown; questions: unknown }
 	| { commandId: string; status: "started"; runId: string; parentRunId?: string; parentRevision?: number }
 	| { commandId: string; status: "ended"; runId: string; settled: boolean; code: number }
-	| { commandId: string; status: "refused"; reason: string }
+	| { commandId: string; status: "refused"; reason: string; needsYes?: NeedsYes }
+	| { commandId: string; status: "answered"; text: string }
+
+// A real start waiting for the person's yes on this machine (spend.ts): what Studio shows beside its Start button.
+export interface NeedsYes { planId: string; title: string; change?: string; brief?: { head: string[]; chars: number }; estimate: string; command: string }
+const needsYesOf = (plan: { id: string; title: string; change?: string; changeChars?: number; briefHead?: string[]; briefChars?: number; estimate: { minutes: [number, number] | null; usd: [number, number] | null }; provider: string | null }): NeedsYes => ({
+	planId: plan.id,
+	title: plainLine(plan.title, 120),
+	...(plan.change ? { change: shownText(plainLine(plan.change, TEXT_MAX), plan.changeChars ?? plan.change.length) } : {}),
+	...(plan.briefHead?.length ? { brief: { head: plan.briefHead.map((l) => plainLine(l, 200)), chars: plan.briefChars ?? 0 } } : {}),
+	estimate: estimateLine(plan),
+	command: approveCommand(plan.id),
+})
 
 export interface MachineContext {
 	account: string
@@ -53,6 +68,11 @@ export interface MachineContext {
 	launch: (args: RunProcessArgs) => { done: Promise<{ code: number }> }
 	env?: Record<string, string | undefined>
 	reply: (r: MachineReply) => void
+	// The model behind an "ask" (tests inject one); by default this machine's own provider (runner/ask.ts callModel).
+	ask?: (p: AskPrompt) => Promise<string>
+	// This machine's own spending limits for Studio (spend.ts; the listener's is <home>/studio-spend.json). Without it,
+	// nothing that spends (a real run, an Ask) goes ahead.
+	spendFile: string
 }
 
 // The run this listener started that is still running, if any (one at a time per machine).
@@ -79,6 +99,26 @@ function parentOf(ctx: MachineContext, runId: string, rev?: number): { dir: stri
 	if ("error" in seed) return { refused: seed.error }
 	const brief = existsSync(join(dir, "brief.md")) ? readFileSync(join(dir, "brief.md"), "utf8") : ""
 	return { dir, revision: seed.contract.revision, brief }
+}
+
+// A question from Studio for this machine's own AI (a reader's, or a Free owner's): answered with this machine's key or
+// subscription, never Studio's.
+async function handleAsk(c: Extract<MachineCommand, { kind: "ask" }>, ctx: MachineContext, env: Record<string, string | undefined>, refuse: (reason: string) => void): Promise<void> {
+	try {
+		const bad = empty(c.prompt, 60_000, "question")
+		if (bad) return refuse(bad)
+		// The system prompt is one of this machine's own (the owner's or a reader's Ask), never Studio's text, and Asks a
+		// day are capped here (spend.ts; no file yet: the default 40): Studio's session can't make this machine's model a
+		// free endpoint.
+		if (!ctx.spendFile) return refuse("this machine has no spending limits set up for Studio")
+		const may = takeAsk(ctx.spendFile)
+		if (!may.ok) return refuse(may.reason)
+		const p: AskPrompt = { system: ASK_SYSTEMS.find((s) => s === c.system) ?? ASK_SYSTEMS[0], user: c.prompt }
+		const text = await (ctx.ask ?? ((q: AskPrompt) => callModel(q, env)))(p)
+		ctx.reply({ commandId: c.id, status: "answered", text })
+	} catch (error) {
+		refuse((error as Error).message || "the model call failed")
+	}
 }
 
 // A system from Studio's plan page (lead-5, 29 Nov 2026): the spec as the hub's buildSpec(plan) writes it, its designed
@@ -128,6 +168,7 @@ export function handleCommand(c: MachineCommand, ctx: MachineContext): void {
 	try {
 		if (c.account !== ctx.account) return refuse(`this machine is logged in as ${ctx.account || "another account"}, not the account that sent this`)
 		const env = ctx.env ?? process.env
+		if (c.kind === "ask") return void handleAsk(c, ctx, env, refuse)
 		if (c.kind === "system" || (c.kind === "plan" && c.for === "system")) return handleSystem(c as SystemCommand, ctx, env, refuse)
 		// The subject (and, for a continue, its parent) for either a plan or a start.
 		let parent: { dir: string; revision: number; brief: string } | null = null
@@ -148,7 +189,7 @@ export function handleCommand(c: MachineCommand, ctx: MachineContext): void {
 		}
 		if (c.kind === "plan") {
 			// Free: plain code, no model call. The plan stays in this machine's plan store, for the start to name.
-			const plan = makeRunPlan({ brief: parent ? parent.brief : (c as { brief: string }).brief }, ctx.outRoot, env, new Date(), subject)
+			const plan = makeRunPlan({ brief: parent ? parent.brief : (c as { brief: string }).brief }, ctx.outRoot, env, new Date(), subject, parent ? { change: (c as { text: string }).text } : {})
 			return ctx.reply({ commandId: c.id, status: "planned", planId: plan.id, plan: planText(plan), estimate: plan.estimate, questions: plan.questions })
 		}
 		if (running) return refuse(`busy: run ${running.runId} is still running on this machine`)
@@ -159,6 +200,9 @@ export function handleCommand(c: MachineCommand, ctx: MachineContext): void {
 			if (problem) return refuse(`no real-model provider on this machine: ${problem}`)
 			const plan = c.planId ? readRunPlan(c.planId) : null
 			if (!plan || plan.subjectHash !== subjectHash(subject)) return refuse("a real run needs a plan this machine made for exactly this change, approved in Studio")
+			// Studio's approval isn't enough: this machine's own setting and daily cap decide (spend.ts).
+			const may = ctx.spendFile ? takeRealRun(ctx.spendFile, plan.id) : { ok: false as const, reason: "this machine has no spending limits set up for Studio" }
+			if (!may.ok) return void ctx.reply({ commandId: c.id, status: "refused", reason: may.reason, ...("needsYes" in may && may.needsYes ? { needsYes: needsYesOf(plan) } : {}) })
 			approveRunPlan(plan.id)
 			planEnv = { BRINGUP_PLAN_APPROVED: plan.id }
 		}
@@ -211,6 +255,8 @@ function handleSystem(c: SystemCommand, ctx: MachineContext, env: Record<string,
 		if (problem) return refuse(`no real-model provider on this machine: ${problem}`)
 		const plan = c.planId ? readRunPlan(c.planId) : null
 		if (!plan || plan.subjectHash !== subjectHash(ready.subject)) return refuse("a real run needs a plan this machine made for exactly this system, approved in Studio")
+		const may = ctx.spendFile ? takeRealRun(ctx.spendFile, plan.id) : { ok: false as const, reason: "this machine has no spending limits set up for Studio" }
+		if (!may.ok) return void ctx.reply({ commandId: c.id, status: "refused", reason: may.reason, ...("needsYes" in may && may.needsYes ? { needsYes: needsYesOf(plan) } : {}) })
 		planId = approveRunPlan(plan.id)!.id
 	}
 	const runId = `system-${newRunId()}`
@@ -288,6 +334,9 @@ export interface ListenerOpts {
 	fetch?: typeof fetch
 	log?: (m: string) => void
 	intervalMs?: number
+	// The port of this machine's local hub (sim-cache.ts startLocalSim), told to Studio on every poll: Studio's page then
+	// opens the simulation here, with a ticket, before its own server's daily allowance.
+	simPort?: number
 }
 
 // Studio's wire format (lead-5's server, 29 Nov 2026): a command's fields under body, the revision as revision, and a
@@ -298,6 +347,7 @@ export function fromWire(w: unknown): MachineCommand {
 	const common = { id: String(x.id ?? ""), account: String(x.account ?? ""), ...(b.mock === false ? { mock: false } : {}), ...(typeof b.planId === "string" ? { planId: b.planId } : {}) }
 	const rev = typeof b.revision === "number" ? b.revision : typeof b.rev === "number" ? b.rev : undefined
 	const cont = { runId: String(b.runId ?? ""), ...(rev !== undefined ? { rev } : {}), text: String(b.text ?? "") }
+	if (x.kind === "ask") return { id: common.id, account: common.account, kind: "ask", prompt: String(b.prompt ?? ""), ...(typeof b.system === "string" ? { system: b.system } : {}) }
 	if (x.kind === "continue") return { ...common, kind: "continue", ...cont }
 	const briefs = b.briefs && typeof b.briefs === "object" ? { briefs: b.briefs as Record<string, unknown> } : {}
 	if (x.kind === "system") return { ...common, kind: "system", spec: b.spec, ...briefs, ...(b.hardware === true ? { hardware: true } : {}), ...(b.review === true ? { review: true } : {}) }
@@ -340,13 +390,13 @@ export function startMachineListener(o: ListenerOpts): { stop(): Promise<void> }
 		}
 	}
 	let sending: Promise<void> = Promise.resolve()
-	const ctx: MachineContext = { account: o.account, outRoot: o.outRoot, launch: o.launch, reply: (r) => (pending.push(r), (sending = sending.then(send))) }
+	const ctx: MachineContext = { account: o.account, outRoot: o.outRoot, launch: o.launch, spendFile: join(o.home, "studio-spend.json"), reply: (r) => (pending.push(r), (sending = sending.then(send))) }
 	const loop = (async () => {
 		let fails = 0
 		while (!stopped) {
 			try {
 				const q = applied.last ? `?after=${encodeURIComponent(applied.last)}` : ""
-				const res = await f(`${base}/api/connector/machine/commands${q}`, { headers, signal: AbortSignal.any([cancel.signal, AbortSignal.timeout(35_000)]) })
+				const res = await f(`${base}/api/connector/machine/commands${q}`, { headers: o.simPort ? { ...headers, "x-bringup-sim-port": String(o.simPort) } : headers, signal: AbortSignal.any([cancel.signal, AbortSignal.timeout(35_000)]) })
 				if (!res.ok) throw new Error(`HTTP ${res.status}`)
 				const { commands } = (await res.json()) as { commands?: unknown[] }
 				for (const c of (commands ?? []).map(fromWire)) {
