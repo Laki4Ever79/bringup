@@ -232,5 +232,5 @@ test("bringup login without Studio's address says how to give it; logout without
 		else process.env.BRINGUP_STUDIO_TOKEN_FILE = before
 	}
 	if (!process.env.BRINGUP_STUDIO_URL) assert.match(errs.join("\n"), /--url <https:\/\/\.\.\.> or BRINGUP_STUDIO_URL/)
-	assert.match(errs.join("\n"), /wasn't connected to Bringup Studio/)
+	assert.match(errs.join("\n"), /wasn't connected to Oposum Studio/)
 })

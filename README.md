@@ -1,9 +1,12 @@
-# Bringup
+# Oposum
 
 [![OS smoke test](https://github.com/Laki4Ever79/bringup/actions/workflows/os-smoke.yml/badge.svg)](https://github.com/Laki4Ever79/bringup/actions/workflows/os-smoke.yml)
 
-**Describe a circuit board or a whole robot in a few sentences. Bringup designs it: a custom PCB, the printed parts,
+**Describe a circuit board or a whole robot in a few sentences. Oposum designs it: a custom PCB, the printed parts,
 the firmware and the parts list.**
+
+Coming soon at oposum.dev, with Oposum Studio at studio.oposum.dev. Oposum was called Bringup until 30 Nov 2026: the
+npm package and the commands are still `bringup-mcp` and `bringup` until a later release.
 
 - **Custom PCBs**: the schematic and a routed board, with Gerbers, BOM and pick-and-place files in JLCPCB's format, a
   case whose cutouts match the connectors, and firmware that compiles against the real pin map.
@@ -17,7 +20,7 @@ Runs on **Linux, macOS and Windows**: each release is installed fresh and tested
 
 ![The engineer types "add a temperature/humidity sensor": the affected agents wake, the checks find the mismatches, and board, case and firmware agree again](docs/img/hero.gif)
 
-<sub>A recorded run with the real tools, shown in Bringup's hosted page; the waiting is cut. ▶ [3-minute demo video](https://youtu.be/b0B6R5KyZ64)</sub>
+<sub>A recorded run with the real tools, shown in Oposum's hosted page; the waiting is cut. ▶ [3-minute demo video](https://youtu.be/b0B6R5KyZ64)</sub>
 
 ### What your AI client shows you
 
@@ -36,13 +39,13 @@ Runs on **Linux, macOS and Windows**: each release is installed fresh and tested
 - **Free**: scripted (mock) runs make all of it without a model or an API key, once `npx bringup-mcp setup` has
   installed the tools.
 
-## Free and open, plus Bringup Studio
+## Free and open, plus Oposum Studio
 
-The engine is open source and free: it runs on your machine and every file it makes is yours. Bringup Studio, the
+The engine is open source and free: it runs on your machine and every file it makes is yours. Oposum Studio, the
 hosted page where you watch and steer a design live, is the paid part, the way Mozaik pairs its open framework with
 Mozaik Cloud.
 
-| Free and open source (this repo, Apache-2.0) | Bringup Studio (paid, coming soon) |
+| Free and open source (this repo, Apache-2.0) | Oposum Studio (paid, coming soon) |
 |---|---|
 | The engine, the agents, every check, the CLI and the MCP server | The live 3D robot and its simulation in 3D |
 | Every file a design produces: KiCad project, Gerbers, BOM, pick-and-place, STL/STEP, firmware, URDF and ROS 2, the report | Editing on the design itself: click a part, change it, watch the change ripple |
@@ -53,7 +56,7 @@ Mozaik Cloud.
 
 Needs Node 22 or later. Nothing else to install first.
 
-1. **Add Bringup to your AI client and ask for a design.** In Claude Code:
+1. **Add Oposum to your AI client and ask for a design.** In Claude Code:
 
    ```bash
    claude mcp add bringup -- npx -y bringup-mcp
@@ -82,10 +85,10 @@ Needs Node 22 or later. Nothing else to install first.
    `npx -y bringup-mcp setup` lists them and installs nothing. On Windows, Defender scans every file the board tools
    unpack, so `setup board` takes 2–3 min there (24 s on GitHub's Windows runner with the scan excluded); to speed it up,
    exclude `%USERPROFILE%\.bringup` in Windows Security, Virus & threat protection, Exclusions. That folder also holds
-   your designs' runs (`.bringup\runs`), whose builds Defender slows the same way (about 1.4× per build on GitHub's runner). With Docker, Bringup builds everything in its own
+   your designs' runs (`.bringup\runs`), whose builds Defender slows the same way (about 1.4× per build on GitHub's runner). With Docker, Oposum builds everything in its own
    toolchain image instead (a few GB, once).
 
-4. **Bringup Studio** (from 0.2.3): `npx -y bringup-mcp login --url <studio address>` connects this machine, and every
+4. **Oposum Studio** (from 0.2.3): `npx -y bringup-mcp login --url <studio address>` connects this machine, and every
    run streams there ([docs/studio.md](docs/studio.md)). Designing, every file and every change's ripple stay free;
    Studio adds editing, the 3D simulation, debugging and run history.
 
@@ -125,13 +128,13 @@ model of it in simulation, and a ROS 2 Jazzy workspace: the URDF, ros2_control a
 hardware plugin that talks to the firmware ([docs/ros.md](docs/ros.md#from-npm-no-clone)). From the Quick start it needs
 `setup board case`; on a clean machine the rover settled in 5–8 min.
 
-![The rover Bringup designed: its printed chassis, wheels, board, battery and sensor](docs/img/rover-assembled.png)
+![The rover Oposum designed: its printed chassis, wheels, board, battery and sensor](docs/img/rover-assembled.png)
 
 **A desktop arm** ([briefs/arm.md](briefs/arm.md)): six hobby servos on its own board, the base, brackets, wrist and
 gripper as printable parts checked for collisions across the joints' range and for printability, its firmware picking a
 cube and dropping it into a cup in simulation (5 of 5 in the acceptance test), and its URDF and controllers.
 
-![The desktop arm Bringup designed: its printed base, links and gripper on their servos, its board, the cube and the cup, with its reach and link lengths](docs/img/arm-still.png)
+![The desktop arm Oposum designed: its printed base, links and gripper on their servos, its board, the cube and the cup, with its reach and link lengths](docs/img/arm-still.png)
 
 ## How it works
 
@@ -146,7 +149,7 @@ so a prototype order is next.
 
 - [docs/overview.md](docs/overview.md): robots in detail, every feature, the architecture, the honest status
 - [docs/details.md](docs/details.md): every command, the run folder, the tests, the manual install
-- MCP server (use Bringup from Claude Code, Cursor or any MCP client): `claude mcp add bringup -- npx -y bringup-mcp`, see [docs/mcp.md](docs/mcp.md)
+- MCP server (use Oposum from Claude Code, Cursor or any MCP client): `claude mcp add bringup -- npx -y bringup-mcp`, see [docs/mcp.md](docs/mcp.md)
 - [CONTRIBUTING.md](CONTRIBUTING.md)
 
 ## License
@@ -158,5 +161,5 @@ Apache-2.0 (see [LICENSE](LICENSE) and [NOTICE](NOTICE)).
 Built on [Mozaik](https://www.npmjs.com/package/@mozaik-ai/core) (`@mozaik-ai/core` 4.1.0, by [JigJoy](https://jigjoy.ai)): every agent is a Mozaik participant, and the live design contract is Mozaik's shared `RuntimeState`.
 
 Prior art we credit: Odem, MeshCue Forge, Copperhead, DRCY, Engineering Studio AI, text-to-cad (exact interference, prompt references, URDF checks: the ideas) and cadsmith (py/parts/: ISO fits and holes, servos, motors, bearings, fasteners and gears with named frames, ported under its MIT License, py/parts/LICENSE); tscircuit and KiCad do the real EDA
-work. What Bringup adds is change propagation across board, case, firmware and parts (details and links in
+work. What Oposum adds is change propagation across board, case, firmware and parts (details and links in
 [docs/details.md](docs/details.md#prior-art-and-whats-new)).

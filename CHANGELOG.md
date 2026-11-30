@@ -2,6 +2,9 @@
 
 ## 0.2.4 (unreleased)
 
+**A new name: Oposum** (was Bringup), coming soon at oposum.dev, with Oposum Studio at studio.oposum.dev. Every page and the docs use it; the npm package, the commands, the MCP
+server name and the `BRINGUP_*` settings keep their names for now and will gain compatible new ones in a later release.
+
 **See the design move, and see what a change did.** A robot's simulation, an arm's pick-and-place and a CNC's toolpath
 now come back as pictures and a GIF; one call shows the whole design in one image, another the design before and after
 a change. Tested on Linux, macOS and Windows: the npm package through a newcomer's path, and the rover's simulated drive

@@ -5,7 +5,7 @@ harder to read or work with.
 
 ## The rule: a board stays a board
 
-A system is a layer on top. Each board is an ordinary Bringup design with its own contract, agents, builds and report,
+A system is a layer on top. Each board is an ordinary Oposum design with its own contract, agents, builds and report,
 run exactly as today. A board imported with `adopt` can be a member too, marked **fixed**: the others adapt to it.
 Nothing in the system layer runs for a single-board design, and a board's contract only grows one optional field.
 
@@ -91,7 +91,7 @@ writes `system.json`, sends the change to every board it concerns, and settles a
 
 ## On the dashboard
 
-`npm run dashboard` opens **Home**. Every page has the same bar: **Bringup Studio · Home · Designs · Docs**, the section
+`npm run dashboard` opens **Home**. Every page has the same bar: **Oposum Studio · Home · Designs · Docs**, the section
 you're in underlined, and on the right a trail of where you are (*Designs › logger and beacon over UART › logger*), each
 step a link back up. The pages follow the levels of what is designed: a **design** (the device) has one board or
 several, and each **board** has its layers (PCB, case, firmware).
@@ -127,7 +127,7 @@ several, and each **board** has its layers (PCB, case, firmware).
 
 ## Part learner
 
-A plan can need a part the catalog doesn't have, of a kind Bringup knows how to learn (`catalog/kinds/`, one data
+A plan can need a part the catalog doesn't have, of a kind Oposum knows how to learn (`catalog/kinds/`, one data
 file per kind: its fields, which are critical, its defaults and calculated values). The architect lists those under
 `needs`; the hub learns them at plan time (`src/learn/`), each need by its own participant in a planning Mozaik runtime,
 all at once. The plan page shows each need as learning, learned (with how many values are defaults) or unavailable

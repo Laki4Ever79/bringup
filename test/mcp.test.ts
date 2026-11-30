@@ -446,7 +446,7 @@ test("hardware auto builds in Docker where the tools are missing and Docker work
 	const ready = await connectWith({ launch: stub.launch, detect: async () => ({ tsci: "/s/tsci", python: "/s/python", pio: "/s/pio", kicad: "docker", toolchain: { image: "bringup-toolchain:abc", tools: ["tsci", "python", "pio"] } }), docker: async () => true })
 	try {
 		const r = (await bare.call("start_design", { brief: "x" })).json()
-		assert.match(r.hardware, /^built in Docker: this machine lacks tscircuit, Python with build123d, PlatformIO, KiCad, so they run in Bringup's toolchain image/)
+		assert.match(r.hardware, /^built in Docker: this machine lacks tscircuit, Python with build123d, PlatformIO, KiCad, so they run in Oposum's toolchain image/)
 		assert.deepEqual(stub.calls[0].extraArgs, ["--docker-toolchain"])
 		const again = (await ready.call("start_design", { brief: "x" })).json()
 		assert.equal(again.hardware, "built (tsci, python, pio in Docker, bringup-toolchain:abc)")

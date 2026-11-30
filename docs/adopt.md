@@ -1,7 +1,7 @@
-# adopt: Bringup on a hardware repo it didn't make
+# adopt: Oposum on a hardware repo it didn't make
 
 `adopt` reads an existing hardware repo (KiCad boards, firmware, case files) and checks that the domains agree,
-without a model and without writing anything into the repo. It can then agree on the design as a Bringup contract
+without a model and without writing anything into the repo. It can then agree on the design as a Oposum contract
 and check every later change against it, locally or on each pull request.
 
 ```bash
@@ -62,12 +62,12 @@ When the firmware deploys an ML model, adopt reads the model and checks it again
 ## The contract and the check
 
 `--contract` writes, per board with an MCU, `contract.json` (outline, edge connectors, the MCU and the parts its GPIOs
-reach, the pin map), written through `DesignContract` so it is exactly what Bringup accepts. Next to it is
+reach, the pin map), written through `DesignContract` so it is exactly what Oposum accepts. Next to it is
 `links.json`: the firmware build, the firmware name for each signal, and notes on what a board file can't say.
 Rails, requirements and behavior are left out, because a board file has no current ratings or product intent.
 Connector cutout heights are estimates.
 
-`--check` reads the repo now into Bringup artifacts and runs Bringup's own `checkConsistency` against the agreed
+`--check` reads the repo now into Oposum artifacts and runs Oposum's own `checkConsistency` against the agreed
 contract (outline, nets, firmware pins). It adds a field-by-field diff of what moved, and names firmware left behind
 when the board moves a pin.
 
@@ -83,7 +83,7 @@ Change impact:
     Case, BOM: unaffected (they don't read pins)
 ```
 
-A domain is affected when it reads the changed field. These are the fields Bringup's own builders rebuild on
+A domain is affected when it reads the changed field. These are the fields Oposum's own builders rebuild on
 (`BUILD_INPUTS` in `src/agents/builders.ts`), and parts for the BOM:
 
 | Change | Board | Case | Firmware | BOM |

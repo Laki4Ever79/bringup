@@ -32,7 +32,7 @@ Storyboard approved by the user on 31 Oct. Built in Motion Canvas (`video/`), on
 | # | Time | Source | Burned-in caption | Voice-over |
 |---|---|---|---|---|
 | 1 | 0:00–0:15 | Animation, labelled "illustration": a USB-C port slides 5 mm and misses its hole in the case | "Move a connector 5 mm. Three teams have work to do." | "Move a connector five millimetres, and the board, the case and the firmware all have to change. Hardware bugs live in that gap." |
-| 2 | 0:15–0:22 | Title card | "Bringup" + the one line | Reads the one line. |
+| 2 | 0:15–0:22 | Title card | "Oposum" + the one line | Reads the one line. |
 | 3 | 0:22–0:50 | `act-2.webm` 0:00–0:20 (tiles light up together), 1:49 (settled); a card listing the real outputs: `case.stl`, `lid.stl`, `fab/gerbers.zip`, `bom.csv`, "firmware booted in QEMU", "SPICE power check" | "One brief in. 9 agents at once, one shared design contract." Small: "scripted agents · real tools" | "Each agent is its own Mozaik loop, all running at once against one design contract. Out come a routed board, a printable case and firmware for the real pin map." |
 | 4 | 0:50–1:05 | `act-3.webm` 0:17–0:21: typing "make it 40 mm wide"; callout on `outline v1 → v2` | "Change one thing." | "One change. It touches one field of the contract: the outline." |
 | 5 | 1:05–1:30 | `act-3.webm` 0:21 on: 4 tiles working, the rest dimmed; checks red, then green (waiting cut) | "Only the affected agents wake, and they work at the same time." | "Mozaik situations are the dependency graph: only the agents the outline affects wake up, and they rework in parallel. Plain code checks what was actually built until it agrees." |
@@ -40,7 +40,7 @@ Storyboard approved by the user on 31 Oct. Built in Motion Canvas (`video/`), on
 | 7 | 1:45–2:10 | Card from real-20's `ripples.json` over its report | "With real models, too." Card: "Our sensor is out of stock" · ✗ firmware built for the old sensor · ✗ board still places the old part · ✓ consistent again in 75 s · case stayed idle | "With real models: the sensor goes out of stock, the system catches two mismatches it caused, and clears them in 75 seconds. The case never woke, because nothing physical changed." |
 | 8 | 2:10–2:35 | Card: 0 vs 16 counting up; then `act-4.webm` 0:04 closing in on "cutout for J1 is left@15 mm, connector is bottom@25 mm" | "6 changes, applied twice: 0 violations vs 16 mismatches shipped." | "Does the shared contract matter? We applied six changes twice. With it: zero violations. With every team on its own copy: sixteen mismatches would ship. Like a USB port that no longer meets its hole." |
 | 9 | 2:35–2:55 | Phone video of the board: slow blink; picture-in-picture of typing the change and the flash bar; tilt; fast blink; the measured number | "And it reaches the real board." Small: "ESP32-S3 dev board, standing in for the design's C3" | "One more change, in plain words. The firmware rebuilds, the board is reflashed, and it's measured on the board itself." |
-| 10 | 2:55–3:00 | End card | "Change one thing. The whole design follows." + `github.com/Laki4Ever79/bringup` · built on Mozaik | "That's Bringup." |
+| 10 | 2:55–3:00 | End card | "Change one thing. The whole design follows." + `github.com/Laki4Ever79/bringup` · built on Mozaik | "That's Oposum." |
 
 **About the footage run.** Its automatic change is "blink faster when tilted" (firmware only); we skip it in the video.
 "Make it 40 mm wide" is then typed from 50 mm, so the run view's proof line matches the experiment's "10 mm narrower"

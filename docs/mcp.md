@@ -1,6 +1,6 @@
-# Bringup as an MCP server
+# Oposum as an MCP server
 
-Use Bringup from a coding agent (Claude Code, Claude Desktop, Cursor, or any MCP client). Describe a device or a robot,
+Use Oposum from a coding agent (Claude Code, Claude Desktop, Cursor, or any MCP client). Describe a device or a robot,
 let the agents design it, change one thing, and read what every check said. The server speaks MCP over stdio.
 
 ## Install
@@ -60,7 +60,7 @@ package and its dependencies, about 183 MB in npm's cache, most of it the model 
 container that took 15-17 s (26 Nov 2026).
 
 What a run builds depends on the machine (`hardware`, `auto` by default):
-- **Docker, nothing else installed:** the builds run in Bringup's toolchain image (`docker/toolchain/Dockerfile`:
+- **Docker, nothing else installed:** the builds run in Oposum's toolchain image (`docker/toolchain/Dockerfile`:
   tscircuit + bun, Python with build123d and MuJoCo, PlatformIO with the ESP32-C3 and ESP32-S3 toolchains) and KiCad's
   `kicad/kicad:10.0`. The first run builds the one and pulls the other: about 2.7 GB to download, an estimate from the
   compressed images (1.86 GB + 0.81 GB), and 5.2 GB on disk for the toolchain image. Every run after that finds both.
@@ -100,7 +100,7 @@ What a run builds depends on the machine (`hardware`, `auto` by default):
 
 Runs go to `~/.bringup/runs`, or to `out/` in a git clone. Set `BRINGUP_OUT` to choose another folder.
 
-Connect the machine to Bringup Studio, and every run the MCP starts streams there ([docs/studio.md](studio.md)):
+Connect the machine to Oposum Studio, and every run the MCP starts streams there ([docs/studio.md](studio.md)):
 `npx -y bringup-mcp login --url https://<studio address>`; `npx -y bringup-mcp logout` disconnects it.
 
 ## Safe by default

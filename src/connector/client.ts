@@ -1,4 +1,4 @@
-// The connector (Task 3 of the Studio plan): streams a run folder to Bringup Studio and applies Studio's commands back
+// The connector (Task 3 of the Studio plan): streams a run folder to Oposum Studio and applies Studio's commands back
 // into it. Plain HTTPS: POST /api/connector/runs/:runId/sync with the folder's changes, and a long-polled
 // GET /api/connector/runs/:runId/commands?after=<id> for what Studio wants appended.
 //

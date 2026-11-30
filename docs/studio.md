@@ -1,6 +1,6 @@
-# Bringup Studio
+# Oposum Studio
 
-Bringup Studio is the hosted web page for your runs: watch a design build live, open it in 3D, follow the build guide,
+Oposum Studio is the hosted web page for your runs: watch a design build live, open it in 3D, follow the build guide,
 and (on a paid plan) edit, simulate and debug it. The engine, the MCP server, the CLI and every file a run writes stay
 free and on your machine; Studio only shows what your machine sends it.
 

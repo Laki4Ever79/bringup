@@ -1,4 +1,4 @@
-// `bringup login` (Task 3 of the Studio plan): pairs this machine with a Bringup Studio account by a device code, like
+// `bringup login` (Task 3 of the Studio plan): pairs this machine with a Oposum Studio account by a device code, like
 // GitHub's CLI: the CLI asks the server for a code, the person opens the URL it prints and approves, and the CLI stores
 // the token it gets in ~/.bringup/studio.json (mode 0600). The token is never printed or logged.
 //

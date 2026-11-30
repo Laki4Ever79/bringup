@@ -23,7 +23,7 @@ architect's prompt sends a machine tool to `cncTargets` only for a "CNC router, 
   cable. It drives TMC2209s over UART, and has thermal-runaway protection built in (THERMAL_PROTECTION_HOTENDS/BED, on
   by default), so the configuration generated from the contract can require it and a check can prove it. Klipper plans
   motion on a Linux host (a Raspberry Pi and Python), with the MCU as a step server: that's a second computer and a host
-  config, a different product. RepRapFirmware targets Duet-class MCUs (SAME5x/SAME70, LPC17xx), which Bringup has no
+  config, a different product. RepRapFirmware targets Duet-class MCUs (SAME5x/SAME70, LPC17xx), which Oposum has no
   profile for. Marlin is GPLv3, so it's cloned into the gitignored tools/ only, never vendored, and the clone is asked for
   first. It also reuses the CNC's firmware path: a configuration generated from the pin map (Configuration.h and pins
   like grblHAL's map.h), the machinefw build kind, and a Renode run.

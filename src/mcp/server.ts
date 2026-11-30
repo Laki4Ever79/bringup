@@ -36,10 +36,10 @@ export interface BringupMcpDeps {
 }
 
 // hardware "auto": the real builds where the toolchain is (tscircuit, Python with build123d, PlatformIO, KiCad); where it
-// isn't but Docker is, the builds run in Bringup's toolchain image (--docker-toolchain; src/tools/toolchain.ts); with
+// isn't but Docker is, the builds run in Oposum's toolchain image (--docker-toolchain; src/tools/toolchain.ts); with
 // neither, the builds stubbed (--no-hardware) so the design still settles: an `npx bringup-mcp` with nothing else installed ran a
 // mock to "UNSETTLED: missing tools" in 10 s (22 Nov 2026). The result says which it was.
-const HARDWARE = z.enum(["auto", "build", "stub"]).optional().describe('"build": board, case, chassis and firmware built for real (needs the toolchain: npm run setup); "stub": the contract and its checks only, builds stubbed; "auto" (default): build when the toolchain is there, else build in Docker (Bringup\'s toolchain image, built on the first run), else stub')
+const HARDWARE = z.enum(["auto", "build", "stub"]).optional().describe('"build": board, case, chassis and firmware built for real (needs the toolchain: npm run setup); "stub": the contract and its checks only, builds stubbed; "auto" (default): build when the toolchain is there, else build in Docker (Oposum\'s toolchain image, built on the first run), else stub')
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url))
 
@@ -154,11 +154,11 @@ function exitState(code: number, stderr: string): RunState {
 	return { status: "failed", error: tail || `run exited with code ${code}` }
 }
 
-// MCP face of Bringup: a coding agent starts runs and reads their contract, report and trace. Runs go on
+// MCP face of Oposum: a coding agent starts runs and reads their contract, report and trace. Runs go on
 // in the background; every read comes from out/<runId>/ and never leaves outRoot.
 // What the agent reads first (a newcomer's first run through Claude Code, 27 Nov 2026, got no overview: 15 tools and
 // nothing saying which comes first, that runs are free by default, or that installs need the user's yes).
-export const SERVER_INSTRUCTIONS = `Bringup turns a short product brief into a hardware design whose parts agree: parts list, schematic and routed PCB, printed case or robot parts, firmware, simulation, and a report of every check.
+export const SERVER_INSTRUCTIONS = `Oposum turns a short product brief into a hardware design whose parts agree: parts list, schematic and routed PCB, printed case or robot parts, firmware, simulation, and a report of every check.
 
 Usual flow: start_design with the user's brief (it returns a runId at once), poll design_status every few seconds until it is no longer running, then run_summary for what was built and the files to open. To change a design, start it with stay: true and use request_change ("make it 50 mm wide"); a design whose run has ended is changed through continue_design. list_starters has example briefs.
 
@@ -180,7 +180,7 @@ export function createBringupMcpServer(deps: BringupMcpDeps): McpServer {
 		if (missing.length === 0) return { flags: [], said: `built${hardware === "build" ? " (asked)" : ""}${inDocker}` }
 		// The toolchain image (docker/toolchain/Dockerfile) stands in for what is missing: the run builds it first.
 		if (await (deps.docker ?? dockerUsable)())
-			return { flags: ["--docker-toolchain"], said: `built in Docker${hardware === "build" ? " (asked)" : ""}: this machine lacks ${missing.join(", ")}, so they run in Bringup's toolchain image; the first run builds it and pulls KiCad's (several minutes and a few GB, once)` }
+			return { flags: ["--docker-toolchain"], said: `built in Docker${hardware === "build" ? " (asked)" : ""}: this machine lacks ${missing.join(", ")}, so they run in Oposum's toolchain image; the first run builds it and pulls KiCad's (several minutes and a few GB, once)` }
 		// Without Docker: build what is installed, stub the rest, and say per domain what one command would add and what it
 		// downloads, so the calling agent can ask its user (an agent never says yes to ~1 GB on a person's behalf).
 		const lacking = domainsLacking(env)
@@ -249,7 +249,7 @@ export function createBringupMcpServer(deps: BringupMcpDeps): McpServer {
 	server.registerTool(
 		"start_design",
 		{
-			description: "Start a Bringup run: concurrent agents turn the brief into parts, a routed PCB, an enclosure and firmware. Returns at once with the runId; poll design_status.",
+			description: "Start a Oposum run: concurrent agents turn the brief into parts, a routed PCB, an enclosure and firmware. Returns at once with the runId; poll design_status.",
 			inputSchema: {
 				brief: z.string().min(1).describe("Short product brief, e.g. 'BLE temperature logger, USB-C, 50x30 mm'"),
 				mock: z.boolean().optional().describe("Scripted agents: free, no API key, a complete design in minutes. Default true."),
@@ -462,7 +462,7 @@ export function createBringupMcpServer(deps: BringupMcpDeps): McpServer {
 	server.registerTool(
 		"list_starters",
 		{
-			description: "What Bringup ships to start from: example devices and robots (examples/), multi-board systems (briefs/systems/, for start_system) and plain briefs (briefs/, text to pass to start_design).",
+			description: "What Oposum ships to start from: example devices and robots (examples/), multi-board systems (briefs/systems/, for start_system) and plain briefs (briefs/, text to pass to start_design).",
 			inputSchema: {},
 		},
 		async () => {

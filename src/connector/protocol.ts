@@ -1,4 +1,4 @@
-// The mirror protocol between a run on the user's machine and Bringup Studio (docs/superpowers/plans/2026-11-26-
+// The mirror protocol between a run on the user's machine and Oposum Studio (docs/superpowers/plans/2026-11-26-
 // bringup-studio-hosted.md, Task 1). The connector sends a run folder's changes up as FileChanges and takes Studio's
 // commands back down as lines for the files the hub appends. Plain data over HTTPS: no WebSocket, no new dependency.
 //

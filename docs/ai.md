@@ -1,6 +1,6 @@
 # Choosing the AI
 
-Bringup's agents run on whichever AI you choose. Without one, `--mock` runs scripted agents for free.
+Oposum's agents run on whichever AI you choose. Without one, `--mock` runs scripted agents for free.
 
 Set `BRINGUP_AI` and that provider's key in `.env` (or the MCP server's environment), then check with `npm run doctor`.
 
@@ -15,7 +15,7 @@ Set `BRINGUP_AI` and that provider's key in `.env` (or the MCP server's environm
 | `ollama` | Local models, free and offline | `BRINGUP_AI_MODEL` (and `OLLAMA_URL` if not on localhost:11434) |
 | `lmstudio` | Local models | `BRINGUP_AI_MODEL` (and `LMSTUDIO_URL` if not on localhost:1234) |
 | `compatible` | Any OpenAI-compatible server | `BRINGUP_AI_URL`, `BRINGUP_AI_KEY`, `BRINGUP_AI_MODEL` |
-| `bringup` | Bringup AI, included with a paid plan | `BRINGUP_AI_KEY` from your account |
+| `bringup` | Oposum AI, included with a paid plan | `BRINGUP_AI_KEY` from your account |
 
 `BRINGUP_AI_MODEL` is the model for the agents that plan and judge the design; `BRINGUP_AI_FAST_MODEL`, if set, is the
 model for the others (by default the same one). Without `BRINGUP_AI`, the first key found is used (OpenAI, Anthropic,

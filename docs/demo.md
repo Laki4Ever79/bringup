@@ -28,7 +28,7 @@ you start talking.
 ## 0:00 – 0:20 · The problem
 
 > "Small boards fail at bring-up because domains drift apart: the schematic says GPIO8, the firmware says GPIO4, and
-> the USB port is 2 mm off the hole in the case. Bringup keeps them in agreement while they're being designed."
+> the USB port is 2 mm off the hole in the case. Oposum keeps them in agreement while they're being designed."
 
 Show `briefs/logger.md`: one page, written like a product person would, with no pin numbers.
 

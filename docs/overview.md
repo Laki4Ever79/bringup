@@ -1,11 +1,11 @@
-# Bringup in depth
+# Oposum in depth
 
 Everything the [README](../README.md) leaves out: robots in detail, what is real and what is scripted, the quick look,
 the features one by one, the architecture and the honest status. Commands and the run folder: [details.md](details.md).
 
 ## Robots
 
-Describe a robot and Bringup's concurrent [Mozaik](https://www.npmjs.com/package/@mozaik-ai/core) agents (electronics,
+Describe a robot and Oposum's concurrent [Mozaik](https://www.npmjs.com/package/@mozaik-ai/core) agents (electronics,
 mechanics, firmware, parts, each a Mozaik participant) design all of it, in parallel, against one shared contract: the boards (motor drivers, the
 power tree from the pack, an IMU, servo outputs), the printed chassis and mounts, the firmware (odometry, go-to-point,
 stop for an opponent, a match timer), the parts list with live LCSC stock, a ROS 2 package, and a build package with
@@ -125,7 +125,7 @@ the files JLCPCB asks for and opens the quote page (nothing is uploaded or order
 - power moves to USB, because always-on listening breaks the battery target
 
 The model is tied to the sensor path its data was recorded on. A later change such as "make it 40 mm wide" moves the
-microphone, and the ml agent marks the data as needing re-recording. Bringup also generates the data-collection
+microphone, and the ml agent marks the data as needing re-recording. Oposum also generates the data-collection
 firmware, and checks a TFLite int8 model against the board (`bringup verify-model`). Details:
 [docs/edge-ai.md](edge-ai.md).
 
@@ -167,7 +167,7 @@ hourly uploads break the 180-day battery target until they're stretched, and fie
 slot that a bigger model may not fit. Details: [docs/connectivity.md](connectivity.md).
 
 No case, or your own: "bare board, no case" builds and checks no case, and "it goes into our own housing" writes
-`interface.md` (outline, mounting holes, openings, lights, vents, antenna keep-out, label) instead. What Bringup adds
+`interface.md` (outline, mounting holes, openings, lights, vents, antenna keep-out, label) instead. What Oposum adds
 without being asked (a case nobody mentioned, USB wake, recovery pads, a battery assumption) is listed in the report
 under "Added for you", with how it shows and how to turn it off.
 
@@ -192,7 +192,7 @@ RP2040 and nRF52840 are profiled; what each can do today is in [docs/mcu.md](mcu
 
 ### 11. A part it doesn't know, it learns
 
-When a plan needs a part the catalog lacks (a speaker, an amplifier), Bringup finds candidates at LCSC, DigiKey, Mouser
+When a plan needs a part the catalog lacks (a speaker, an amplifier), Oposum finds candidates at LCSC, DigiKey, Mouser
 or the manufacturer, reads each datasheet with a model, and keeps a number only if it checks out: its value is in the
 page's own words near where the model said, or two reads of an image-only drawing agree. Every number keeps its page and region;
 a missing critical one (size, pin-out, supply limits, footprint, mount holes where the part has them) is never guessed, so the next candidate

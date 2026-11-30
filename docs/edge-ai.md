@@ -1,6 +1,6 @@
 # Edge AI: the device around the model
 
-Bringup treats an on-device model as one more domain of the design contract. The model has an owner (the `ml` agent),
+Oposum treats an on-device model as one more domain of the design contract. The model has an owner (the `ml` agent),
 and plain-code checks tie it to the rest of the design:
 
 - **Fit:** weights and tensor arena against the flash and RAM the firmware leaves. The budget was measured with `pio run`.
@@ -9,7 +9,7 @@ and plain-code checks tie it to the rest of the design:
 - **Power:** listening is counted in the battery estimate.
 - **Hardware:** the sensor path the training data was recorded on must still be the path the hardware has.
 
-Bringup doesn't train models or host datasets. It generates what the device needs around the model: the
+Oposum doesn't train models or host datasets. It generates what the device needs around the model: the
 microphone footprint, the case opening, `model.h`, the data-collection firmware, and the fit check of the converted
 model.
 
@@ -72,7 +72,7 @@ the measured sizes in place of the planning figures.
 - Each window is one clip, labelled with the session's `--label`. A spoken word can straddle two windows, and a
   window can be silence, so a labelled set still needs trimming or prompted capture. Writing a window over USB takes
   longer than the I2S buffers hold, so windows are separate clips, not one continuous recording.
-- The product firmware's own serial lines go to UART0, which a Bringup board doesn't wire out (the QEMU boot check
+- The product firmware's own serial lines go to UART0, which a Oposum board doesn't wire out (the QEMU boot check
   reads UART0). The data-collection firmware uses the native USB.
 - The product firmware doesn't run inference yet: it reserves the model's memory and links the model.
   `verify-model --device` runs it once on the target, in QEMU, with zeros as input. That checks that it loads, its

@@ -1,6 +1,6 @@
 # MCUs: one layer for every vendor
 
-Bringup designs boards around any MCU it has a **profile** for. A profile is data, not code: every chip-specific fact
+Oposum designs boards around any MCU it has a **profile** for. A profile is data, not code: every chip-specific fact
 the pipeline uses (pins, pads, which signals each pin can carry, peripherals, what is reserved, programming,
 currents, firmware target, simulator) lives in `catalog/mcu/<id>.json`. Agents, the board generator, the firmware
 generator, the simulator and the checks read the profile, so an STM32 design runs the same pipeline as an ESP32 one,
@@ -40,7 +40,7 @@ A CNC or plotter controller needs a chip that runs motion firmware: grblHAL (con
 RP2350, ESP32 and more) or FluidNC (runtime YAML, made for the classic ESP32). `profile.motion` says which runs on the
 chip upstream, whether it has a hardware FPU, and the source. `compare_mcus` with `motion` (any, grblhal, fluidnc)
 fits only those chips; the others (ESP32-C3, STM32G031, L031, F103, RP2040, nRF52840, WB55) can be helper boards
-(pendant, I/O expander) beside the controller. Bringup doesn't build motion firmware itself.
+(pendant, I/O expander) beside the controller. Oposum doesn't build motion firmware itself.
 
 ## Pin index
 
@@ -72,7 +72,7 @@ The link budget (`src/contract/links.ts`) counts free peripherals and GPIOs from
 ## Choosing a chip
 
 `src/mcu/select.ts` `rankMcus` puts every profile through the same tests (does the solver fit the design's needs, does
-it have the radio, can Bringup build its board) and one score from the same figures for each (sleep current on a
+it have the radio, can Oposum build its board) and one score from the same figures for each (sleep current on a
 battery, price at 100, stock, a simulator); every term is listed with its number. The parts agent calls it as
 `compare_mcus`; no prompt names a default chip. Weights are in `WEIGHTS`, documented there.
 

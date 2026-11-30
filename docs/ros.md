@@ -1,11 +1,11 @@
 # ROS 2
 
-Every robot Bringup designs comes with a ROS 2 Jazzy package generated from the same design contract as its board,
+Every robot Oposum designs comes with a ROS 2 Jazzy package generated from the same design contract as its board,
 firmware and chassis. Change the design, and the package changes with it.
 
 ## From npm (no clone)
 
-With Bringup installed as an MCP server (`npx bringup-mcp`, the README's Quick start), a robot's ROS 2 workspace needs
+With Oposum installed as an MCP server (`npx bringup-mcp`, the README's Quick start), a robot's ROS 2 workspace needs
 only the board and case tools (`npx -y bringup-mcp setup board case`; on a minimal Linux also `sudo apt install libgl1`).
 Measured on a clean Node 24 container (26 Nov 2026): the rover brief settled in 8 min and wrote the workspace with the
 chassis. The build package (`export_package`) has it in `ros/src/`; the run folder in
@@ -15,7 +15,7 @@ chassis. The build package (`export_package`) has it in `ros/src/`; the run fold
   controllers (`config/controllers.yaml`), Nav2's settings, launch files and an acceptance test;
 - `bringup_hardware`: the ros2_control plugin that talks to the robot's firmware over its serial frames (C++).
 
-Building and running it needs what ROS itself needs, none of which Bringup installs: Ubuntu 24.04 with ROS 2 Jazzy and
+Building and running it needs what ROS itself needs, none of which Oposum installs: Ubuntu 24.04 with ROS 2 Jazzy and
 colcon (ROS's own install guide), then on that machine:
 
 ```bash
@@ -26,7 +26,7 @@ ros2 launch rover_bringup bringup.launch.py                       # mock hardwar
 ros2 launch rover_bringup bringup.launch.py hardware:=bringup port:=/dev/ttyACM0   # the real robot by USB
 ```
 
-The automatic mock and QEMU tests below (`npm run ros`) run from a clone, in Bringup's ROS Docker image.
+The automatic mock and QEMU tests below (`npm run ros`) run from a clone, in Oposum's ROS Docker image.
 
 ## One command
 
@@ -116,7 +116,7 @@ ros2 launch rover_bringup bringup.launch.py hardware:=bringup port:=/dev/ttyACM0
 ros2 run teleop_twist_keyboard teleop_twist_keyboard --ros-args -p stamped:=true
 ```
 
-The serial device needs the user in the `dialout` group. `stream:=true` serves the topics to Bringup's dashboard over
+The serial device needs the user in the `dialout` group. `stream:=true` serves the topics to Oposum's dashboard over
 rosbridge (ws://127.0.0.1:9090).
 
 ## Navigation (Nav2) and the robot's computer (step 2)

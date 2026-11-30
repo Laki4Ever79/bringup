@@ -294,19 +294,19 @@ Each failure on the way, with its general fix.
     on exit.
 - 28 Nov, FluidNC built (gap 11's second half, after the user's yes to the download): its pinned pioarduino platform
   55.03.39 installed for the wifi env in 3 min, +2.86 GB in ~/.platformio (the estimate was 1-2 GB: the precompiled
-  ESP-IDF libraries alone are 1.94 GB unpacked; Bringup's own espressif32@8.0.0 core is untouched). `pio run -e wifi`
+  ESP-IDF libraries alone are 1.94 GB unpacked; Oposum's own espressif32@8.0.0 core is untouched). `pio run -e wifi`
   in a copy of tools/FluidNC: SUCCESS in 87 s, RAM 20.9 %, flash 97.1 % of FluidNC's app partition. Two traps on the
   way: its build flags call `python git-version.py` (no `python` outside the venv: put .venv/bin on PATH) and the
   script needs the clone's .git. The board's config.yaml is not compiled in: FluidNC reads it from LittleFS
-  (FluidNC/data). Still open: the firmware builder building FluidNC for a fluidnc machine (today it builds Bringup's
+  (FluidNC/data). Still open: the firmware builder building FluidNC for a fluidnc machine (today it builds Oposum's
   Arduino product firmware and writes config.yaml beside it), and flashing a real ESP32.
 - 28 Nov, real run 3 (out/real-runs/cc-cnc-3, the user's yes: briefs/cnc.md, now pinned to grblHAL on an STM32F411,
   b86ed425; every build): UNSETTLED at revision 28 with 0 violations, held by the board and one pending change, at the
   60-min cap; 13.87 M input and 0.60 M output tokens, $0 (API-equivalent $10.35). grblHAL in Renode passed (30 s),
   the first real run to prove the simulated machine. The board never built (revisions 14-28): the Freerouting
   fallback wrote the catalog jack's footprint as its name ("dc091a250"), and tscircuit refused it. That's
-  bringup-board's fix (a connector's footprint skipped Bringup's own land patterns). Lessons → fixes (mine):
-  - the agents read that refusal as theirs and proposed a stand-in footprint 5 times: a build error Bringup caused (a
+  bringup-board's fix (a connector's footprint skipped Oposum's own land patterns). Lessons → fixes (mine):
+  - the agents read that refusal as theirs and proposed a stand-in footprint 5 times: a build error Oposum caused (a
     catalog footprint the router can't read, a supplier lookup) is left out of what an agent sees, and wakes no one
     when nothing else is left (agents/code-faults.ts);
   - the architect grew the board 100×80 → 140×100 for power-plane widths on a layout that never built: the plane check
@@ -314,7 +314,7 @@ Each failure on the way, with its general fix.
   - the plan said "other kinds' 2-7 min": the estimate reads out/real-runs as well.
 - 28 Nov, the machine's own firmware as a build kind (machinefw; lead-2: "firmware compiles" must mean the machine's
   firmware). Before, a CNC run built grblHAL only inside the simulation and FluidNC never, and the report's "Firmware:
-  compiles" was Bringup's Arduino app. Now src/tools/machine-fw.ts builds what the machine runs: grblHAL's STM32F4xx
+  compiles" was Oposum's Arduino app. Now src/tools/machine-fw.ts builds what the machine runs: grblHAL's STM32F4xx
   board build from the generated map (env bringup_cnc), or FluidNC's wifi build in a copy of tools/FluidNC with the
   board's config.yaml in its LittleFS image (FluidNC/data, `-t buildfs`). It reports RAM and flash, says "not run"
   without the clone or platform, and sends a failed build to the architect and the mechanics engineer (machine-fw). The

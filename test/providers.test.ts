@@ -26,7 +26,7 @@ test("BRINGUP_AI picks any provider; the model comes from BRINGUP_AI_MODEL where
 
 test("each missing piece is named in words a user can act on", () => {
 	assert.match(providerProblem({})!, /no AI is configured: set BRINGUP_AI/)
-	assert.match(providerProblem({ BRINGUP_AI: "nope" })!, /not a provider Bringup knows/)
+	assert.match(providerProblem({ BRINGUP_AI: "nope" })!, /not a provider Oposum knows/)
 	assert.match(providerProblem({ BRINGUP_AI: "openrouter" })!, /needs OPENROUTER_API_KEY \(get one at https:\/\/openrouter\.ai\/keys\)/)
 	assert.match(providerProblem({ BRINGUP_AI: "openrouter", OPENROUTER_API_KEY: "k" })!, /needs BRINGUP_AI_MODEL/)
 	assert.match(providerProblem({ BRINGUP_AI: "compatible", BRINGUP_AI_KEY: "k", BRINGUP_AI_MODEL: "m" })!, /needs BRINGUP_AI_URL/)

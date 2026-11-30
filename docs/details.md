@@ -1,4 +1,4 @@
-# Bringup: the details
+# Oposum: the details
 
 Everything behind the [README](../README.md): the full story with evidence, the outputs, the proof, the architecture, the
 events and checks, how it uses Mozaik, the full install and run reference, the tournament, the MCP server, tests,
@@ -53,8 +53,8 @@ edit that maps to a contract field (pins, outline, connectors) can be adopted th
 
 **Link a folder, and it's a git repo** (`docs/runs/linked/`, scripted agents, real tools). `npm run bringup -- link
 <runDir> <dir>` (or `--link <dir>` at the start) makes the folder a git repo, and every settled revision is one commit
-by "Bringup <bringup@localhost>" whose message is the ripple: the request, the fields, who woke, the time to
-consistent, the checks. Edit a file there and each edit is compared against Bringup's last commit and the design now:
+by "Oposum <bringup@localhost>" whose message is the ripple: the request, the fields, who woke, the time to
+consistent, the checks. Edit a file there and each edit is compared against Oposum's last commit and the design now:
 
 | Edit | What happened |
 |---|---|
@@ -228,7 +228,7 @@ were actually built. For example, the firmware's pins are parsed back out of the
 
 ## How it uses Mozaik
 
-| Mozaik feature | How Bringup uses it | Where |
+| Mozaik feature | How Oposum uses it | Where |
 |---|---|---|
 | `SituationSpecification` + processor | Each participant's situations decide which events wake it, so **the situations are the dependency graph between domains** | `src/change-control.ts` (`when`, `ownerReviewsChanges`) |
 | `runLoop` (fire-and-forget) | Every agent turn is its own loop, so agents run concurrently; each turn starts from a fresh context | `src/agents/common.ts` (`startTurn`) |
@@ -319,7 +319,7 @@ Optional: **Wokwi firmware simulation**, to run the firmware with a simulated se
 `npm run setup -- --wokwi` (or install by hand as `NOTES.md` describes, "Optional: Wokwi firmware simulation"). The free plan has 50 simulation minutes a month, so
 simulation runs on demand, not on every build.
 
-**Environment detection** (`src/tools/env.ts`). At start, Bringup picks a backend for each tool from what the machine
+**Environment detection** (`src/tools/env.ts`). At start, Oposum picks a backend for each tool from what the machine
 has, with repo-local tools first: `tools/node/.../tsci`, `.venv/bin/python`, `.venv/bin/pio`, and a local `kicad-cli`
 or else the `kicad/kicad:10.0` Docker image. A missing tool turns into an `artifact.failed` event with a clear
 message, not a crash.
@@ -356,8 +356,8 @@ npm run bringup -- briefs/logger.md --mock --stay --out out/quick
 npx tsx src/request.ts out/quick "make the board 60 mm wide"
 ```
 
-Watching a run live in 3D, typing changes into it and following every agent's trace is Bringup's hosted page, the paid
-part of Bringup; it is not in this repository (see the README).
+Watching a run live in 3D, typing changes into it and following every agent's trace is Oposum's hosted page, the paid
+part of Oposum; it is not in this repository (see the README).
 
 Each change gets a row in `ripples.json` and in the report's "Change requests" table: the contract fields it touched,
 the agents that reworked something, the ones that only checked it, the ones that stayed idle, and the time until the
@@ -431,7 +431,7 @@ pick the same parts for every variant.
 
 ## Use from Claude Code
 
-Bringup is also an MCP server (stdio), so a coding agent can describe a device, start runs, change one thing and read
+Oposum is also an MCP server (stdio), so a coding agent can describe a device, start runs, change one thing and read
 the checks. Install it with `claude mcp add bringup -- npx -y bringup-mcp`. The tools, the safe defaults (mock unless
 asked; a real-model run needs `realModels: true` and a provider) and every client's setup are in [mcp.md](mcp.md). In
 Claude Code, the `bringup` skill (`.claude/skills/bringup/`) tells the agent how to drive it.
@@ -538,7 +538,7 @@ The pieces are not new on their own. We credit:
 - **[tscircuit](https://tscircuit.com)** (circuits as code, autorouting) and **[KiCad](https://www.kicad.org)** (DRC,
   ERC, exports), which do the real EDA work.
 
-What Bringup adds is **change propagation**: change one thing mid-run and only the affected domains wake, rework in
+What Oposum adds is **change propagation**: change one thing mid-run and only the affected domains wake, rework in
 parallel and converge, with the checks running **live as events** instead of as a final pipeline stage. Contract
 fields have **owners and versions**, and cross-owner edits go through **change control built on Mozaik
 interception**, the way engineering change orders work. Flux described this as a vision in September 2026 ("moving

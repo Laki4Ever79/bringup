@@ -1,10 +1,10 @@
-# Can Bringup design a 3D-printer or CNC controller board from a prompt?
+# Can Oposum design a 3D-printer or CNC controller board from a prompt?
 
 The question (the user, 15 Nov 2026): "can I simply ask bringup to create CNC board optimized for 3D printing work and
 get something resembling what Duet 3D is/was". This is the feasibility check the backlog asks for, before any plan.
 Only the product idea is borrowed: no Duet design files or text.
 
-**Answer: not today.** Bringup can make the controller's core (the MCU, USB, its supply, test pads, the case, the
+**Answer: not today.** Oposum can make the controller's core (the MCU, USB, its supply, test pads, the case, the
 checks) on a chip that runs motion firmware. It can't make the parts that make it a printer board: stepper drivers,
 a 12/24 V input, heater and fan outputs, thermistor inputs, and copper sized for current. About 2–3 weeks of work
 (estimate, below) gets to a first board worth building: 3 axes, 1 heater, 1 bed.
@@ -43,7 +43,7 @@ A 3D-printer board without the bed: **3 stepper drivers (X, Y, Z+E shared or a 4
 keeps every net under about 5 A, so row 4's risk shrinks to traces about 2 mm wide (estimate), and the board stays
 under 100 × 70 mm.
 
-Firmware: Klipper on an RP2350 (its MCU side is mainline; the host runs on a Raspberry Pi, which Bringup already
+Firmware: Klipper on an RP2350 (its MCU side is mainline; the host runs on a Raspberry Pi, which Oposum already
 treats as a bought compute board), or FluidNC on an ESP32-WROOM-32E for a CNC router instead of a printer. Duet's own
 RepRapFirmware is not a target: it runs on Duet's chips, and its port to other boards was not checked here.
 

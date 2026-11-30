@@ -2,7 +2,7 @@
 
 Ask for a production test ("add a production test fixture") and a test agent joins the design. It owns one contract
 field, `test`: which nets get a test pad, and the current limits a good board stays under. From that field and the rest
-of the contract, Bringup builds four things that stay in step:
+of the contract, Oposum builds four things that stay in step:
 
 | What | Where | From |
 | --- | --- | --- |
@@ -65,5 +65,5 @@ cache).
 - No bench run: the factory-test firmware compiles, but hasn't run on a board on a fixture. The probe-hole size
   (1.7 mm) is a typical press-fit receptacle figure for 100-mil pogo pins, not one vendor's datasheet.
 - The station itself (the meter and the script that reads `BRINGUP-TEST` lines against the plan) is not written.
-- The plan's continuity steps for signals without a self-test (a part Bringup has no driver for) only say what the
+- The plan's continuity steps for signals without a self-test (a part Oposum has no driver for) only say what the
   fixture should see.

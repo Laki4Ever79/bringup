@@ -59,7 +59,7 @@ test("the agents' design facts carry the open-standards rule and each non-open i
 	const facts = designFacts(s, "").join("\n")
 	assert.match(facts, /## Interfaces and standards \(open standards by default\)/)
 	assert.match(facts, /Rule: where an open standard fits the job .* choose it over a vendor's or a home-made one/)
-	assert.match(facts, /phone reads history over BLE: Bringup's own .* Open alternative: no open GATT profile fits a log/)
+	assert.match(facts, /phone reads history over BLE: Oposum's own .* Open alternative: no open GATT profile fits a log/)
 	assert.doesNotMatch(facts, /latest reading over BLE GATT:/)
 	// Open interfaces get no line of their own.
 	assert.doesNotMatch(facts, /USB-C port \(power, flashing, serial\):/)

@@ -9,9 +9,10 @@ import { join, resolve } from "node:path"
 import { sessionText, streamSerial } from "../src/bench/serial-stream.ts"
 import { diagnoseRoverLog, parseRoverLog } from "../src/bench/rover-log.ts"
 import { tempDir } from "./helpers.ts"
+import { RECORDED_OUT } from "./recorded.ts"
 
 const ROOT = resolve(import.meta.dirname, "..")
-const REC = join(ROOT, "out", "20261120-235130", "drive", "rev-12", "uart0.txt")
+const REC = join(RECORDED_OUT, "20261120-235130", "drive", "rev-12", "uart0.txt")
 const hasPty = spawnSync("python3", ["-c", "import pty"]).status === 0
 
 // A pseudo-terminal pair: python prints the follower's path, waits for "go" on stdin, writes the log to the leader a
