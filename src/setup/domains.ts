@@ -10,10 +10,9 @@ import { PRODUCT } from "../brand/names.js"
 import { spawn } from "node:child_process"
 import { createHash } from "node:crypto"
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs"
-import { homedir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
-import { BIN, VENV, bringupHome } from "../tools/env.ts"
+import { BIN, VENV, bringupHome, fluidncPioHome } from "../tools/env.ts"
 import { QEMU_BINS } from "../tools/qemu.ts"
 
 export type Domain = "board" | "case" | "firmware" | "sim" | "grblhal" | "fluidnc"
@@ -48,7 +47,8 @@ export const DOMAINS: Record<Domain, DomainInfo> = {
 	// Nov 2026; not yet on a clean container.
 	grblhal: { what: "grblHAL's STM32F4xx driver, pinned, and Renode 1.17 (a CNC's grblHAL firmware and its simulated machine)", sizeMb: 230, seconds: 60 /* measured on a dev laptop */, gives: "a grblHAL CNC's own firmware built from its pin map, and the machine simulated in Renode", needs: "the firmware domain first (npx bringup-mcp setup firmware); Renode's simulation runs on Linux only" },
 	// A CNC on FluidNC: FluidNC at a pinned commit (22 MB) and its own pinned ESP32 platform (pioarduino 55.03.39), which
-	// `pio pkg install -e wifi` fetches: +2.86 GB in ~/.platformio, about 3 min (measured 27 Nov 2026).
+	// `pio pkg install -e wifi` fetches into its own PlatformIO home, tools/pio-fluidnc (env.ts fluidncPioHome): about 2.9
+	// GB, about 3 min (measured 27 Nov 2026 in ~/.platformio).
 	fluidnc: { what: "FluidNC, pinned, and its ESP32 platform (pioarduino 55.03.39)", sizeMb: 2900, seconds: 180 /* measured on a dev laptop */, gives: "a FluidNC CNC's own firmware with the board's config.yaml in its flash image", needs: "the firmware domain first (npx bringup-mcp setup firmware)" },
 }
 
@@ -239,7 +239,7 @@ export async function installDomain(domain: Domain, deps: InstallDeps = {}): Pro
 		d.log(`${domain}: ${DOMAINS[domain].what} into ${join(home, src.dir)}`)
 		if (!existsSync(join(home, src.dir, src.uses))) await pinnedClone(home, src, d)
 		if (domain === "fluidnc") {
-			if ((await d.exec(pio, ["pkg", "install", "-e", "wifi"], { cwd: join(home, src.dir) })) !== 0) throw new Error("FluidNC's ESP32 platform didn't install (pio pkg install -e wifi)")
+			if ((await d.exec(pio, ["pkg", "install", "-e", "wifi"], { cwd: join(home, src.dir), env: { PLATFORMIO_CORE_DIR: fluidncPioHome(join(home, "tools")) } })) !== 0) throw new Error("FluidNC's ESP32 platform didn't install (pio pkg install -e wifi)")
 			return { installed: true, note: `FluidNC and its platform in ${join(home, src.dir)}` }
 		}
 		if (process.platform !== "linux") return { installed: true, note: `grblHAL in ${join(home, src.dir)}; the simulated machine needs Linux (Renode's portable build is Linux only), so it isn't installed here` }
@@ -346,10 +346,10 @@ export async function setupCli(args: string[]): Promise<number> {
 }
 
 // For tests and doctor: the domains installed in a tools home.
-// FluidNC's platform, the version its platformio.ini pins, in PlatformIO's home.
-function fluidncPlatformInstalled(): boolean {
+// FluidNC's platform, the version its platformio.ini pins, in its own PlatformIO home.
+function fluidncPlatformInstalled(home: string): boolean {
 	try {
-		return String(JSON.parse(readFileSync(join(process.env.PLATFORMIO_CORE_DIR ?? join(homedir(), ".platformio"), "platforms/espressif32/platform.json"), "utf8")).version).startsWith("55.03.39")
+		return String(JSON.parse(readFileSync(join(fluidncPioHome(join(home, "tools")), "platforms/espressif32/platform.json"), "utf8")).version).startsWith("55.03.39")
 	} catch {
 		return false
 	}
@@ -367,6 +367,6 @@ export function installedDomains(home = bringupHome()): Domain[] {
 	// Linux), FluidNC's sources and its pinned platform.
 	const g = CNC_SOURCES.grblhal, f = CNC_SOURCES.fluidnc
 	if (existsSync(join(home, g.dir, "platformio.ini")) && existsSync(join(home, g.dir, g.uses)) && (process.platform !== "linux" || existsSync(join(home, RENODE_BIN)))) out.push("grblhal")
-	if (existsSync(join(home, f.dir, "platformio.ini")) && existsSync(join(home, f.dir, f.uses)) && fluidncPlatformInstalled()) out.push("fluidnc")
+	if (existsSync(join(home, f.dir, "platformio.ini")) && existsSync(join(home, f.dir, f.uses)) && fluidncPlatformInstalled(home)) out.push("fluidnc")
 	return out
 }

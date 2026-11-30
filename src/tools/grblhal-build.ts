@@ -5,8 +5,8 @@
 // PlatformIO wiped one's build folder when the other changed the environment (27 Nov: a test's build deleted the
 // simulation's firmware mid-run).
 import { toolAt, VENV } from "./env.ts"
-import { cpSync, existsSync, mkdirSync, writeFileSync } from "node:fs"
-import { join } from "node:path"
+import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs"
+import { dirname, join } from "node:path"
 import { spawnSync } from "node:child_process"
 import type { ContractSnapshot } from "../contract/types.ts"
 import { grblhalEnv, grblhalMap } from "../cnc/grblhal.ts"
@@ -26,7 +26,7 @@ export interface GrblhalBuild {
 	ok: boolean
 	out: string // PlatformIO's output
 	elf: string // the firmware, when ok
-	src: string // the copy it built in
+	src: string // the copy it built in, deleted after the build (keepOnly)
 }
 
 export function buildGrblhal(o: { root: string; dir: string; s: ContractSnapshot; env: "bringup_cnc" | "bringup_cnc_sim" }): GrblhalBuild {
@@ -44,6 +44,23 @@ export function buildGrblhal(o: { root: string; dir: string; s: ContractSnapshot
 	}
 	writeFileSync(join(src, "platformio.local.ini"), grblhalEnv())
 	const r = spawnSync(pioAt(o.root), ["run", "-e", o.env], { cwd: src, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 })
-	const elf = join(src, ".pio/build", o.env, "firmware.elf")
-	return { ok: r.status === 0 && existsSync(elf), out: `${r.stdout ?? ""}${r.stderr ?? ""}`, elf, src }
+	const built = existsSync(join(src, ".pio/build", o.env, "firmware.elf"))
+	// The run keeps the firmware and the files Bringup wrote, not the 35 MB copy it built in.
+	keepOnly(src, o.dir, [[`.pio/build/${o.env}/firmware.elf`, "firmware.elf"], ["boards/my_machine_map.h", "generated/my_machine_map.h"], ["Src/bringup_stall.h", "generated/bringup_stall.h"], ["Src/bringup_stall.c", "generated/bringup_stall.c"], ["platformio.local.ini", "generated/platformio.local.ini"]])
+	const elf = join(o.dir, "firmware.elf")
+	return { ok: r.status === 0 && built, out: `${r.stdout ?? ""}${r.stderr ?? ""}`, elf, src }
+}
+
+// After a machine-firmware build: copy what a user flashes or reads (the images, the files Bringup generated) from the
+// build's copy of the firmware source into the run, then delete the copy. A run kept every copy whole: 192 MB per FluidNC
+// build (its .pio and libraries), 35 MB per grblHAL build, uploaded by the connector with the run, and FluidNC's copy
+// carried upstream's dangling .platformio-home symlink, which broke the gallery packer (lead-5, 30 Nov 2026).
+export function keepOnly(src: string, dir: string, keep: [from: string, to: string][]): void {
+	for (const [from, to] of keep) {
+		const f = join(src, from)
+		if (!existsSync(f)) continue
+		mkdirSync(dirname(join(dir, to)), { recursive: true })
+		cpSync(f, join(dir, to))
+	}
+	rmSync(src, { recursive: true, force: true })
 }

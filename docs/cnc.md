@@ -152,9 +152,10 @@ Each failure on the way, with its general fix.
   brick, where the logic's step-down stays) to VMOT_SW (the drivers' VS and the spindle). Pressed, or its cable cut, the
   loop opens and the gate goes to the source: off in hardware, the MCU still up to report it. The gate network is the
   part's catalog support: a 1k/1.2k divider (10.4 mA at the brick's -5 %, over the contact's 10 mA minimum load; VGS
-  about -10.9 V, -11.5 V at +5 %), a 15 V Zener clamp (under the FET's 25 V), a 47k with a 100 nF gate-drain capacitor
-  for a soft start (about 0.74 A into the drivers' 440 µF over about 14 ms) and a 1N4148W around it for a fast turn-off
-  (about 1.0 ms, about 84 mJ, under the part's 101 mJ repetitive avalanche rating, for scale); all ESTIMATES from a
+  about -10.9 V, -11.5 V at +5 %), a 15 V Zener clamp (under the FET's 25 V), a 47k with a 47 nF gate-drain capacitor
+  for a soft start (about 1.6 A into the drivers' 440 µF over about 7 ms) and a 1N4148W around it for a fast turn-off
+  (about 0.5 ms, about 39 mJ at the CNC's 6.67 A and 69 mJ at the printer's 11.67 A, under the part's 101 mJ repetitive
+  avalanche rating, for scale; the first 100 nF took about 1 ms, 146 mJ on the printer, 30 Nov 2026); all ESTIMATES from a
   first-order gate model (src/cnc/estop.ts, checked on every revision). The same trip, divided to 3.1 V (ESTOP_TRIP),
   disables every driver through an OR gate on their now shared ENN (SN74LVC1G32, C19829663; STEPPERS_EN from the MCU)
   and the spindle's buffer (its OE), and the MCU reads it: outputs off even if the FET failed short. Each axis' limit

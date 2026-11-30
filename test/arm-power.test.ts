@@ -76,9 +76,16 @@ test("input connector carries brick amps × 1.25", () => {
 	// The logic side from the brick input: a step-down to 5 V and its two Schottkys.
 	assert.ok(s.values.parts!.some((p) => p.role === "buck"))
 	assert.equal(s.values.parts!.filter((p) => p.role === "diode").length, 2)
-	// 12 V needs about 7.3 A, × 1.25 = 9.1 A through an 8 A jack: a violation naming the numbers.
-	const v12 = armPowerChecks(armContract({ ...ARM, input: { kind: "dc-brick", volts: 12, amps: 8 } }))
-	const jackV = v12.find((v) => /DC-091-A250/.test(v.message))
+	// 12 V at 8 A is 10 A with the headroom: past the 8 A barrel jack, so the code fits the Mini-Fit 2x3 header (27 A) and
+	// raises nothing about the jack (before 30 Nov 2026 the barrel jack was the only input and this was a violation).
+	const v12ok = armPowerChecks(armContract({ ...ARM, input: { kind: "dc-brick", volts: 12, amps: 8 } }))
+	assert.deepEqual(v12ok.filter((v) => /is rated .* A; the/.test(v.message)), [])
+	// A barrel jack an agent chose itself on that 12 V brick: about 7.3 A × 1.25 = 9.1 A through its 8 A, a violation naming
+	// the numbers.
+	const c12 = armContract({ ...ARM, input: { kind: "dc-brick", volts: 12, amps: 8 } })
+	const barrel = { ...c12, values: { ...c12.values, parts: c12.values.parts!.map((p) => (p.nets?.VIN === armInputNet ? { ...p, mpn: "DC-091-A250", lcsc: "C720588", footprint: "dc091a250", pins: ["VIN", "SW", "GND", "GND_2", "GND_3", "GND_4"] } : p)) } }
+	const v12 = armPowerChecks(barrel)
+	const jackV = v12.find((v) => /DC-091-A250 is rated 8 A/.test(v.message))
 	assert.ok(jackV, JSON.stringify(v12))
 	assert.equal(jackV.kind, "arm-supply")
 	assert.match(jackV.message, new RegExp(`${CONNECTOR_HEADROOM}`))

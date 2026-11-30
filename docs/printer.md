@@ -91,3 +91,21 @@ Each failure on the way, with its general fix.
   counts the spindle, or the hotend and bed together. The shape refuses a bed above 48 V ("nothing on mains") and a
   printer not on Marlin; designKind and briefKind know "printer". The prompt calls the field a stepper machine. Test:
   a printer gets no spindle findings, a mill none about heaters (test/machine-process.test.ts).
+- 29 Nov: gaps 2 and 3. A "3D printer" brief routes to the scripted printer (PRINTER_DESIGN: the CNC's board without its
+  spindle chain, the four drivers taking X, Y, Z and the extruder in order; PRINTER_MACHINE as process "print", belts on
+  X and Y; PRINT_TARGETS), through the architect's fields, its targets, the parts and the mechanics engineer's machine.
+  First `--no-hardware` printer mock (106 s, no agent halted): UNSETTLED r12, 4 violations. Lessons → fixes:
+  - "one full step moves the X/Y axis 0.200 mm, coarser than the 0.05 mm repeatability": that rule is a mill's (a
+    cutter loads the axis); a printer's axes carry no cutting load and position on microsteps, so a print axis is judged
+    by its microstep (gated by process);
+  - the Z screw was 200 mm for 180 mm of travel: the scripted design takes the catalog's 300 mm one;
+  - the brick: the catalog's only 24 V brick is 160 W; the heaters alone need 220 W (306 W with the motors, logic and
+    1.25× headroom). Open: a sourced 24 V brick of at least 12.8 A in catalog/mechanics.json.
+  - **30 Nov, fixed:** no desktop brick that big exists: Mean Well's GST line stops at 280 W (GST280A24-C6P, 24 V
+    11.67 A, ±3 %, from its spec sheet). Bigger 24 V supplies (RSP-320, HEP-320) are open-frame or chassis units that need
+    mains wiring, which a kit shouldn't ask for. So the bed is 150 W instead of 180 W (0.46 W/cm², more than a Prusa
+    MK3's ~0.36), and the budget fits: (21 W motors + 190 W heaters + 5 W logic) × 1.25 ≈ 270 W of 280 W (estimate:
+    motors at their run current). The brick's C6P plug is a Mini-Fit 2x3 (pins 1-3 +V, 4-6 −V), and a 5.5 mm barrel jack
+    can't carry 11.67 A (the CNC's DC-091-A250 is rated 8 A). So the printer's J2 is a DLL-5566-6A Mini-Fit header
+    (C22365701, 9 A per contact, JLCPCB's footprint in catalog/footprints/dll5566-6a.json). Bricks now match by
+    `mates` as well as by barrel `plugMm`. Check the plug's polarity against pin 1 at bring-up.

@@ -423,6 +423,51 @@ export const CNC_MACHINE: NonNullable<ContractValues["cnc"]> = {
 	firmware: "grblhal",
 }
 
+// The scripted desktop 3D printer (briefs/printer.md, docs/printer.md gap 3): the CNC's board and machine path as a
+// printer (cnc.process "print"). Step 0 of the mock, like the CNC's: what Bringup can build today, every missing piece a
+// logged gap. The spindle chain goes; the four drivers drive X, Y, Z and the extruder (drivers in the parts' order take
+// the axes in order, so the CNC's Y2 driver is Z and its Z driver the extruder's). Heaters, thermistors and fans have no
+// catalog parts yet (gaps 5-7), the extruder no wiring (gap 8), Marlin no build (gap 11); the catalog's only 24 V brick
+// is 160 W, short of the heaters (gap 9 will say so).
+export const PRINTER_BRIEF = /\b3D[- ]printer\b/i
+export const PRINT_TARGETS: NonNullable<ContractValues["cncTargets"]> = { process: "print", travelMm: { x: 180, y: 180, z: 180 }, footprintMm: [400, 400], rapidMmMin: 9000, repeatMm: 0.05, nozzleMm: 0.4, hotendC: 260, bedC: 90, materials: ["PLA", "PETG"], printMmS: 60 }
+const GT2 = { pitchMm: 2, pulleyTeeth: 20 }
+export const PRINTER_MACHINE: NonNullable<ContractValues["cnc"]> = {
+	process: "print",
+	axes: [
+		{ ...cncAxis("x", 180, 400, 0), screw: undefined, belt: GT2 },
+		{ ...cncAxis("y", 180, 300, 1), screw: undefined, belt: GT2 },
+		{ ...cncAxis("z", 180, 300, 2), homeAt: "min" },
+	],
+	hotend: { heater: "24V 40W cartridge", watts: 40, maxC: 260, thermistor: "100k NTC 3950" },
+	// 150 W, not 180: the biggest 24 V desktop brick (Mean Well GST280A24, 280 W) carries the heaters, motors and logic with
+	// the supply check's 1.25x headroom only up to a ~158 W bed (the first printer mock wanted a 12.8 A brick no one makes as
+	// a desktop brick); 150 W on 180 x 180 mm is 0.46 W/cm², more than a Prusa MK3's bed (~0.36).
+	bed: { heater: "24V 180x180 bed", watts: 150, volts: 24, maxC: 90, sizeMm: [180, 180], thermistor: "100k NTC 3950" },
+	extruder: { motor: "17HS15-1504S1", stepsPerMm: 415, driver: { currentA: 0.8, microsteps: 16, uartAddr: 3 } },
+	fans: { hotend: "4010 24V", part: "5015 24V" },
+	estop: CNC_MACHINE.estop,
+	input: { kind: "dc-brick", volts: 24, amps: 11.67 }, // catalog powerBricks: MEANWELL-GST280A24-C6P, ±3 %
+	frame: { footprintMm: [400, 400], heightMm: 450 },
+	boards: CNC_MACHINE.boards,
+	firmware: "marlin",
+}
+const SPINDLE_REFS = new Set(["U8", "Q1", "J3", "U10"])
+const PRINTER_SIGNAL: Record<string, string> = { Y1_STEP: "Y_STEP", Y1_DIR: "Y_DIR", Y2_STEP: "Z_STEP", Y2_DIR: "Z_DIR", Z_STEP: "E_STEP", Z_DIR: "E_DIR" }
+export const PRINTER_DESIGN: typeof LOGGER_DESIGN = {
+	...CNC_DESIGN,
+	requirements: { ...CNC_DESIGN.requirements, summary: "Desktop 3D printer: a 180 mm bed-slinger on NEMA 17 steppers, one hotend, a 24 V heated bed, fans, limit switches and a probe, Marlin on an STM32F411", peripherals: ["stepper-drivers", "heaters", "thermistors", "fans", "limit-switches", "usb-c", "status-led"] },
+	pins: CNC_DESIGN.pins!.filter((p) => !p.signal.startsWith("SPINDLE_")).map((p) => ({ ...p, signal: PRINTER_SIGNAL[p.signal] ?? p.signal })),
+	// The brick's 11.67 A comes in on a Mini-Fit 2x3 header (three +V, three -V contacts): the CNC's 5.5 mm barrel jack is
+	// rated 8 A. The VMOT rail is rated at the brick's whole current; the coils' load is the CNC's (four motors either way).
+	parts: CNC_DESIGN.parts!.filter((p) => !SPINDLE_REFS.has(p.ref)).map((p) => (p.mpn === "DC-091-A250" ? catalogPart("DLL-5566-6A", p.ref, { VIN: "VMOT", VIN_2: "VMOT", VIN_3: "VMOT", GND: "GND", GND_2: "GND", GND_3: "GND" }) : p)),
+	rails: CNC_DESIGN.rails!.map((r) => (r.name === "VMOT" ? { ...r, regulatorMaxMa: 11670 } : r)),
+}
+const isPrinter = () => {
+	const c = state().contract
+	return c.get("cnc")?.process === "print" || c.get("cncTargets")?.process === "print" || PRINTER_BRIEF.test(c.get("requirements")?.summary ?? "")
+}
+
 // The scripted desktop arm (briefs/arm.md; docs/superpowers/specs/2026-11-25-robot-arm-design.md). The architect's
 // armTargets come from the brief (src/mechanics/brief.ts armTargetsFromBrief): reach 280 mm, 100 g, the cube picked at
 // (150, -125, 15) and dropped at (150, 125, 60) mm, 250 mm apart, 5 times. The mechanics engineer's arm is the brief's
@@ -618,7 +663,7 @@ const SENSOR_PINS = LOGGER_DESIGN.pins.filter((p) => p.partRef === "U2")
 
 // Which scripted design a brief gets: the beacon for a brief that says so, the logger for anything else.
 export const scriptedDesignFor = (brief: string): typeof LOGGER_DESIGN & Partial<Pick<ContractValues, "motion">> =>
-	armTargetsFromBrief(brief) ? (ARM_BOARD as unknown as typeof LOGGER_DESIGN) : EUROBOT.test(brief) ? (EUROBOT_BOARD as unknown as typeof LOGGER_DESIGN & Pick<ContractValues, "motion">) : FOUR_WD.test(brief) ? (ROVER4_BOARD as unknown as typeof LOGGER_DESIGN & Pick<ContractValues, "motion">) : /\brover\b/i.test(brief) ? (ROVER_BOARD as unknown as typeof LOGGER_DESIGN & Pick<ContractValues, "motion">) : CNC_BRIEF.test(brief) ? (CNC_ON_ESP32.test(brief) ? CNC_FLUIDNC_DESIGN : CNC_DESIGN) : /\bbeacon\b/i.test(brief) ? BEACON_DESIGN : /\bSTM32\b/i.test(brief) ? STM32_LOGGER_DESIGN : LOGGER_DESIGN
+	armTargetsFromBrief(brief) ? (ARM_BOARD as unknown as typeof LOGGER_DESIGN) : EUROBOT.test(brief) ? (EUROBOT_BOARD as unknown as typeof LOGGER_DESIGN & Pick<ContractValues, "motion">) : FOUR_WD.test(brief) ? (ROVER4_BOARD as unknown as typeof LOGGER_DESIGN & Pick<ContractValues, "motion">) : /\brover\b/i.test(brief) ? (ROVER_BOARD as unknown as typeof LOGGER_DESIGN & Pick<ContractValues, "motion">) : PRINTER_BRIEF.test(brief) ? PRINTER_DESIGN : CNC_BRIEF.test(brief) ? (CNC_ON_ESP32.test(brief) ? CNC_FLUIDNC_DESIGN : CNC_DESIGN) : /\bbeacon\b/i.test(brief) ? BEACON_DESIGN : /\bSTM32\b/i.test(brief) ? STM32_LOGGER_DESIGN : LOGGER_DESIGN
 // A robot's requirements ask for motors (briefs/rover.md).
 const isRover = () => (state().contract.get("requirements")?.peripherals ?? []).includes("motors")
 const isEurobot = () => EUROBOT.test(state().contract.get("requirements")?.summary ?? "")
@@ -1030,7 +1075,7 @@ export function mockScripts(): Record<string, Script> {
 				}
 				// A robot arm's brief: its targets (armTargets) after the board's fields, never a rover's motion.
 				const armTargets = armTargetsFromBrief(instruction)
-				const fields: FieldName[] = armTargets ? [...ARCHITECT_FIELDS, "armTargets"] : /\brover\b/i.test(instruction) || EUROBOT.test(instruction) ? [...ARCHITECT_FIELDS, "motion"] : CNC_BRIEF.test(instruction) ? [...ARCHITECT_FIELDS, "cncTargets"]: [...ARCHITECT_FIELDS]
+				const fields: FieldName[] = armTargets ? [...ARCHITECT_FIELDS, "armTargets"] : /\brover\b/i.test(instruction) || EUROBOT.test(instruction) ? [...ARCHITECT_FIELDS, "motion"] : CNC_BRIEF.test(instruction) || PRINTER_BRIEF.test(instruction) ? [...ARCHITECT_FIELDS, "cncTargets"]: [...ARCHITECT_FIELDS]
 				const field = fields[step] as (typeof ARCHITECT_FIELDS)[number] | "motion" | "armTargets" | "cncTargets" | undefined
 				// Tournament variants may cap the width: "Board must be at most <N> mm wide".
 				const maxWidth = Number(/Board must be at most (\d+(?:\.\d+)?) mm wide/i.exec(instruction)?.[1] ?? Infinity)
@@ -1042,7 +1087,7 @@ export function mockScripts(): Record<string, Script> {
 				// A CNC's too: "a work area of about 300 × 200 × 50 mm" read as a 200 × 50 mm board (CNC mock 9, 26 Nov 2026).
 				// The brief's own text too: when requirements are first written, neither cncTargets nor the summary is there yet
 				// and mock 10 still set requirements.size to 200 × 50 mm.
-				const robot = Boolean(design.motion || armTargets || isCnc() || CNC_BRIEF.test(instruction))
+				const robot = Boolean(design.motion || armTargets || isCnc() || CNC_BRIEF.test(instruction) || PRINTER_BRIEF.test(instruction))
 				const stated = robot ? null : /(\d+(?:\.\d+)?)\s*[×x]\s*(\d+(?:\.\d+)?)\s*mm/.exec(instruction)
 				const line = stated ? (instruction.split("\n").find((l) => l.includes(stated[0])) ?? "") : ""
 				const exact = /\bexact(ly)?\b|\bmust be\b|\bfixed\b|\bchassis\b|\b(existing|our own) (housing|enclosure|case)\b|\btakes a\b/i.test(line)
@@ -1054,7 +1099,7 @@ export function mockScripts(): Record<string, Script> {
 				const housing = robot ? null : enclosureFromText(instruction)
 				const { size: _s, ...req } = design.requirements as typeof design.requirements & { size?: unknown }
 				const requirements = { ...req, ...(size ? { size } : {}), ...(housing ? { enclosure: housing } : {}) }
-				const value = field === "outline" ? { ...plain, ...sized, widthMm: Math.min(stated ? size!.widthMm : design.outline.widthMm, maxWidth) } : field === "requirements" ? requirements : field === "motion" ? motionFromBrief(instruction) : field === "armTargets" ? armTargets : field === "cncTargets" ? CNC_TARGETS : field ? design[field] : undefined
+				const value = field === "outline" ? { ...plain, ...sized, widthMm: Math.min(stated ? size!.widthMm : design.outline.widthMm, maxWidth) } : field === "requirements" ? requirements : field === "motion" ? motionFromBrief(instruction) : field === "armTargets" ? armTargets : field === "cncTargets" ? (PRINTER_BRIEF.test(instruction) || isPrinter() ? PRINT_TARGETS : CNC_TARGETS) : field ? design[field] : undefined
 				return field ? propose(field, value, `initial ${field} from the brief`) : say("contract drafted")
 			}
 			return say("noted")
@@ -1149,7 +1194,7 @@ export function mockScripts(): Record<string, Script> {
 				return stepsTaken(items) === 0 && id ? [toolCall("decide_change", { proposalId: id, approve: true, reason: "fits the catalog" })] : say("decided")
 			}
 			// The logger's parts, plus the microphone while the model needs one (rev 11 of the first wake-word run dropped it).
-			const base = hat ? hat.parts : isArm() ? ARM_BOARD.parts : isEurobot() ? EUROBOT_BOARD.parts : isRover4() ? ROVER4_BOARD.parts : isRover() ? ROVER_BOARD.parts : isStm32() ? STM32_LOGGER_DESIGN.parts : isCncFluidnc() ? withoutCncWiring(CNC_FLUIDNC_DESIGN.parts!) : isCnc() ? withoutCncWiring(CNC_DESIGN.parts!) : LOGGER_DESIGN.parts
+			const base = hat ? hat.parts : isArm() ? ARM_BOARD.parts : isEurobot() ? EUROBOT_BOARD.parts : isRover4() ? ROVER4_BOARD.parts : isRover() ? ROVER_BOARD.parts : isStm32() ? STM32_LOGGER_DESIGN.parts : isPrinter() ? withoutCncWiring(PRINTER_DESIGN.parts!) : isCncFluidnc() ? withoutCncWiring(CNC_FLUIDNC_DESIGN.parts!) : isCnc() ? withoutCncWiring(CNC_DESIGN.parts!) : LOGGER_DESIGN.parts
 			const wanted = withSwaps(state().contract.get("model")?.sensor === "microphone" ? [...base, MIC_PART] : base)
 			if (stepsTaken(items) > 0) return say("parts chosen")
 			// An arm's parts list grows in code past the scripted one (the servo plugs, rails and jack, the logic's power tree):
@@ -1254,7 +1299,7 @@ export function mockScripts(): Record<string, Script> {
 			}
 			// A CNC: the machine meeting the brief's targets, from the catalog (docs/cnc.md; hand-written: gap 2).
 			if (instruction.startsWith("Consistency violations for you") && step === 0 && state().contract.get("cncTargets") && !state().contract.get("cnc"))
-				return propose("cnc", isCncFluidnc() ? { ...CNC_MACHINE, firmware: "fluidnc" } : CNC_MACHINE, "the desktop CNC: 17HS15-1504S1 steppers on T8 screws (each its travel plus 40 mm) and MGN12H rails, Y a gantry on two motors, the GS-775MR spindle on the 24 V brick (catalog/mechanics.json)")
+				return propose("cnc", isPrinter() ? PRINTER_MACHINE : isCncFluidnc() ? { ...CNC_MACHINE, firmware: "fluidnc" } : CNC_MACHINE, "the desktop CNC: 17HS15-1504S1 steppers on T8 screws (each its travel plus 40 mm) and MGN12H rails, Y a gantry on two motors, the GS-775MR spindle on the 24 V brick (catalog/mechanics.json)")
 			// A robot arm: the brief's servos on the scripted links once the targets exist, then the servo each arm-torque
 			// violation names, a brick as big as arm-supply asks, and ballast while it tips.
 			const arm = state().contract.get("arm")

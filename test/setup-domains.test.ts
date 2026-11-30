@@ -178,37 +178,31 @@ test("a CNC pack needs the firmware domain first, and a clone that isn't at the 
 	assert.equal(existsSync(join(home, "tools", "FluidNC.installing")), false)
 })
 
-test("fluidnc: the pinned clone and its platform install; it counts as installed by the files its builds use", async () => {
+test("fluidnc: the pinned clone and its platform install into FluidNC's own PlatformIO home; installed by the files its builds use", async () => {
 	const home = tempDir()
-	const core = tempDir()
-	const prev = process.env.PLATFORMIO_CORE_DIR
-	process.env.PLATFORMIO_CORE_DIR = core
-	try {
-		mkdirSync(join(home, ".venv", "bin"), { recursive: true })
-		writeFileSync(join(home, ".venv", "bin", "pio"), "")
-		const calls: string[][] = []
-		const exec = async (cmd: string, args: string[]) => {
-			calls.push([cmd, ...args])
-			if (cmd === "git" && args[0] === "clone") {
-				mkdirSync(join(args[3], "FluidNC", "src"), { recursive: true })
-				writeFileSync(join(args[3], "platformio.ini"), "")
-				writeFileSync(join(args[3], "FluidNC", "src", "Main.cpp"), "")
-			}
-			if (args[0] === "pkg") {
-				mkdirSync(join(core, "platforms", "espressif32"), { recursive: true })
-				writeFileSync(join(core, "platforms", "espressif32", "platform.json"), JSON.stringify({ version: "55.03.39" }))
-			}
-			return 0
+	const core = join(home, "tools", "pio-fluidnc")
+	mkdirSync(join(home, ".venv", "bin"), { recursive: true })
+	writeFileSync(join(home, ".venv", "bin", "pio"), "")
+	const calls: { argv: string[]; core?: string }[] = []
+	const exec = async (cmd: string, args: string[], opts: { env?: Record<string, string> } = {}) => {
+		calls.push({ argv: [cmd, ...args], core: opts.env?.PLATFORMIO_CORE_DIR })
+		if (cmd === "git" && args[0] === "clone") {
+			mkdirSync(join(args[3], "FluidNC", "src"), { recursive: true })
+			writeFileSync(join(args[3], "platformio.ini"), "")
+			writeFileSync(join(args[3], "FluidNC", "src", "Main.cpp"), "")
 		}
-		assert.equal(installedDomains(home).includes("fluidnc"), false)
-		const r = await installDomain("fluidnc", { home, exec, log: () => {} })
-		assert.equal(r.installed, true)
-		assert.ok(calls.some((c) => c[0] === "git" && c.includes("checkout") && c.includes("5b8fbfd0780979463f972c4fca39275795be96e5")))
-		assert.ok(calls.some((c) => c.join(" ").endsWith("pkg install -e wifi")))
-		assert.ok(installedDomains(home).includes("fluidnc"))
-		assert.equal((await installDomain("fluidnc", { home, exec, log: () => {} })).installed, false)
-	} finally {
-		if (prev === undefined) delete process.env.PLATFORMIO_CORE_DIR
-		else process.env.PLATFORMIO_CORE_DIR = prev
+		if (args[0] === "pkg" && opts.env?.PLATFORMIO_CORE_DIR) {
+			mkdirSync(join(opts.env.PLATFORMIO_CORE_DIR, "platforms", "espressif32"), { recursive: true })
+			writeFileSync(join(opts.env.PLATFORMIO_CORE_DIR, "platforms", "espressif32", "platform.json"), JSON.stringify({ version: "55.03.39" }))
+		}
+		return 0
 	}
+	assert.equal(installedDomains(home).includes("fluidnc"), false)
+	const r = await installDomain("fluidnc", { home, exec, log: () => {} })
+	assert.equal(r.installed, true)
+	assert.ok(calls.some((c) => c.argv[0] === "git" && c.argv.includes("checkout") && c.argv.includes("5b8fbfd0780979463f972c4fca39275795be96e5")))
+	const pkg = calls.find((c) => c.argv.join(" ").endsWith("pkg install -e wifi"))
+	assert.equal(pkg?.core, core, "FluidNC's platform goes into its own PlatformIO home, not the shared ~/.platformio")
+	assert.ok(installedDomains(home).includes("fluidnc"))
+	assert.equal((await installDomain("fluidnc", { home, exec, log: () => {} })).installed, false)
 })

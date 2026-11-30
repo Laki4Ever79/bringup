@@ -27,7 +27,7 @@ test("the e-stop switch: Q2 between VMOT and VMOT_SW, the drivers and the spindl
 	assert.ok(nets.get("VMOT")!.includes(`${buck.ref}.VIN`), "the logic's step-down stays before the switch")
 	// The gate network from the catalog entry.
 	const q2 = supportParts(s).filter((p) => /^Q2 /.test(p.job)).map((p) => p.spec.lcsc).sort()
-	assert.deepEqual(q2, ["C14663", "C17891", "C2104", "C25741", "C25756", "C25792", "C4410", "C81598"].sort())
+	assert.deepEqual(q2, ["C1622", "C17891", "C2104", "C25741", "C25756", "C25792", "C4410", "C81598"].sort())
 	assert.ok(nets.get("ESTOP_LOOP")!.includes("JE1.LOOP"), "the e-stop's NC contact closes the loop")
 	// The switched rail is as wide as the rail it switches.
 	assert.equal(supplyWidths(s).get("VMOT_SW"), supplyWidths(s).get("VMOT"))

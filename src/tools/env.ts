@@ -52,6 +52,11 @@ export function toolAt(root: string, rel: string): string | null {
 	return null
 }
 
+// FluidNC's own PlatformIO home, beside its clone: its pinned pioarduino platform (arduino-esp32 3.3.9) shares package
+// names with espressif32@8.0.0's (framework-arduinoespressif32), and builds of the two in one ~/.platformio broke each
+// other's packages (the flaky FluidNC builds, 29-30 Nov 2026). The user chose its own folder, 30 Nov 2026.
+export const fluidncPioHome = (toolsDir: string): string => join(toolsDir, "pio-fluidnc")
+
 const local = (root: string, rel: string) => (existsSync(join(root, rel)) ? join(root, rel) : null)
 
 // Picks a backend per tool from what this machine has. Repo-local tools come first so a

@@ -167,8 +167,11 @@ export function cncChecks(values: Partial<ContractValues>, cat?: { mech: MechCat
 		if (screw && screw.lengthMm < a.travelMm + SCREW_SPARE_MM) push("cnc-axis", `the ${A} screw is ${screw.lengthMm} mm, short of the ${a.travelMm} mm travel plus ${SCREW_SPARE_MM} mm for the nut and bearings (estimate): a ${a.travelMm + SCREW_SPARE_MM} mm or longer screw`)
 		if (a.driver.currentA > motor.ratedA) push("cnc-axis", `the ${A} driver runs ${a.driver.currentA} A RMS, over the ${motor.mpn}'s rated ${motor.ratedA} A per phase`)
 		if (driver && a.driver.currentA > driver.contA) push("cnc-axis", `the ${A} driver runs ${a.driver.currentA} A RMS, over the ${driver.mpn}'s ${driver.contA} A continuous (catalog/parts.json): lower it, or a bigger driver`)
-		const fullStepMm = leadMm / (360 / motor.stepDeg)
-		if (fullStepMm > t.repeatMm) push("cnc-axis", `one full step moves the ${A} axis ${fullStepMm.toFixed(3)} mm, coarser than the ${t.repeatMm} mm repeatability (microsteps aren't positions under load): a finer lead or a 0.9° motor`, true)
+		// A mill holds position only on full steps under cutting load; a printer's axes carry no cutting load and position
+		// on microsteps (a GT2 belt on a 20-tooth pulley moves 0.2 mm per full step on most hobby printers; first printer
+		// mock, 29 Nov 2026). So a print axis is judged by its microstep.
+		const fullStepMm = (leadMm / (360 / motor.stepDeg)) / (mill ? 1 : a.driver.microsteps)
+		if (fullStepMm > t.repeatMm) push("cnc-axis", `${mill ? "one full step" : "one microstep"} moves the ${A} axis ${fullStepMm.toFixed(3)} mm, coarser than the ${t.repeatMm} mm repeatability (microsteps aren't positions under load): a finer lead or a 0.9° motor`, true)
 		const rpm = t.rapidMmMin / leadMm
 		const forceN = MOVING_KG[a.name] * (ACCEL_MM_S2 / 1000) + cutN + (a.name === "z" ? MOVING_KG.z * 9.81 : 0)
 		const needNm = (TORQUE_MARGIN * forceN * (leadMm / 1000)) / (2 * Math.PI * eff) / a.motors

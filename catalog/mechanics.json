@@ -2345,6 +2345,48 @@
 					"url": "https://www.omc-stepperonline.com/gst120a20-p1m-mean-well-120w-20vdc-6a-115-230vac-ac-dc-reliable-green-industrial-adaptor-gst120a20-p1m"
 				}
 			]
+		},
+		{
+			"mpn": "MEANWELL-GST280A24-C6P 24V 11.67A 280W power supply",
+			"volts": 24,
+			"amps": 11.67,
+			"tolerancePct": 3,
+			"plug": "Mini-Fit 2x3 (C6P, MOLEX 39-01-2060 equivalent): pins 1-3 +V, 4-6 -V; the board takes a Mini-Fit 2x3 header (DLL-5566-6A)",
+			"mates": "mini-fit-2x3",
+			"mains": "IEC320-C14 inlet: needs a C13 mains cable (not included)",
+			"source": {
+				"volts": {
+					"url": "https://www.meanwell.com/Upload/PDF/GST280A/GST280A-SPEC.PDF",
+					"where": "GST280A spec (2026-04-03), ORDER NO. GST280A24-C6P: DC VOLTAGE 24V"
+				},
+				"amps": {
+					"url": "https://www.meanwell.com/Upload/PDF/GST280A/GST280A-SPEC.PDF",
+					"where": "same column: RATED CURRENT 11.67A; RATED POWER (max.) 280.08W"
+				},
+				"tolerancePct": {
+					"url": "https://www.meanwell.com/Upload/PDF/GST280A/GST280A-SPEC.PDF",
+					"where": "same column: VOLTAGE TOLERANCE ±3.0% (Note.4)"
+				},
+				"plug": {
+					"url": "https://www.meanwell.com/Upload/PDF/GST280A/GST280A-SPEC.PDF",
+					"where": "p. 4 DC output plug: Standard plug C6P : MOLEX 39-01-2060 equivalent; Pin Assignment 1,2,3 +Vo, 4,5,6 -Vo; -V connected to AC FG"
+				},
+				"mains": {
+					"url": "https://www.meanwell.com/Upload/PDF/GST280A/GST280A-SPEC.PDF",
+					"where": "AC input: IEC320-C14"
+				}
+			},
+			"buy": [
+				{
+					"supplier": "DigiKey",
+					"url": "https://www.digikey.co.uk/en/products/detail/mean-well-usa-inc/GST280A24-C6P/7703684"
+				},
+				{
+					"supplier": "Rapid Online",
+					"url": "https://www.rapidonline.com/mean-well-gst280a24-c6p-bench-psu-24v-dc-11-67a-280-08w-erp-compliant-05-0692"
+				}
+			],
+			"notes": "The biggest 24 V desktop brick Mean Well makes (the GST line stops at 280 W): a 3D printer's heaters fit it with a bed of at most about 150 W (src/cnc/checks.ts supply budget, 1.25x headroom). -V is tied to mains earth (FG) inside the brick."
 		}
 	],
 	"steppers": [

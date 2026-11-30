@@ -143,12 +143,17 @@ test("a SOT-23's pads and the generator's own lands are known to the reach check
 // IPC-2221 width on only 5-31 % of their track, at 62x47 and at 71x54. On 4 (ground on In1, each rail's region of In2,
 // stitched to its pads; signals on all four layers): DRC 0 errors, 0 unconnected, consistency clean (npm run board --
 // test/fixtures/arm-board-test.json, 26 Nov 2026, 135 s). What the build relies on is pinned here.
-test("the arm board goes to 4 layers, its rails on their own regions of the power layer, each wide enough", async () => {
+// With the rails in strips (30 Nov 2026) their lanes are shorter: 578 mm² of the 80x60 board (12 %) against 833 (17 %)
+// placed by role, so the estimate keeps 2 layers; a 2-layer build left short goes to 4 as measured (boardLayers).
+test("the arm board's rails, on 4 layers, each get their own region of the power layer, each wide enough", async () => {
 	const { boardLayers, planeRails, powerPlaneRegions, supplyWidths } = await import("../src/codegen/circuit.ts")
-	const s = JSON.parse(readFileSync(new URL("./fixtures/arm-board-test.json", import.meta.url), "utf8"))
-	assert.equal(boardLayers(s).layers, 4)
+	const s0 = JSON.parse(readFileSync(new URL("./fixtures/arm-board-test.json", import.meta.url), "utf8"))
+	assert.equal(boardLayers(s0).layers, 2)
+	const s = { ...s0, values: { ...s0.values, outline: { ...s0.values.outline, layers: 4 } } }
 	assert.deepEqual(planeRails(s).sort(), ["VIN_BRICK", "VSERVO1", "VSERVO2", "VSERVO3"])
-	for (const r of powerPlaneRegions(s).filter((x) => Number.isFinite(x.neckMm))) assert.ok(r.neckMm >= supplyWidths(s).get(r.net)!, r.net)
+	const regions = powerPlaneRegions(s)
+	assert.ok(regions.length >= 4)
+	for (const r of regions.filter((x) => Number.isFinite(x.neckMm))) assert.ok(r.neckMm >= supplyWidths(s).get(r.net)!, r.net)
 })
 
 test("the pin-pad layouts (pinPads) come after every plain one, so a board that routed before keeps its first layout", async () => {
@@ -169,5 +174,41 @@ test("on every layout the build tries, the debug footprint's holes stay clear of
 		if (!dp) continue
 		for (const b of layoutBoard(s, o).parts)
 			for (const h of dp.holes) assert.ok(Math.abs(h.x - b.x) > b.w / 2 || Math.abs(h.y - b.y) > b.h / 2, `${JSON.stringify(o)}: JD1 hole at ${h.x},${h.y} inside ${b.ref}`)
+	}
+})
+
+// The pads and the debug footprint go round the layout the board is built with, every option of it: they took only
+// capsAlong and pinPads, so a layout with the LDO elsewhere (ldoFromUsbMm) was built with the default layout's debug spot,
+// and the CNC's C17 sat over JD1's holes (30 Nov 2026: 14 of the CNC's 32 layouts, 24 of the rover mock's 48).
+test("every layout the build tries is built with its own debug footprint spot", async () => {
+	const { layoutBoard, debugPort, padOptsOf, LDO_FROM_USB_MM } = await import("../src/codegen/circuit.ts")
+	const { layoutAttempts, withPinPadLayouts } = await import("../src/tools/board.ts")
+	const attempts = [{ ldoFromUsbMm: LDO_FROM_USB_MM }, { ldoFromUsbMm: LDO_FROM_USB_MM, usbKeepouts: true }, ...[7, 9.5, 11].flatMap((ldoFromUsbMm) => [{ ldoFromUsbMm }, { ldoFromUsbMm, usbKeepouts: true }])]
+	for (const file of ["cnc-81x66.json", "rover-mock-rev11.json"]) {
+		const s = JSON.parse(readFileSync(new URL(`./fixtures/${file}`, import.meta.url), "utf8"))
+		for (const o of withPinPadLayouts(s, layoutAttempts(s, attempts))) {
+			const own = layoutBoard(s, o).debug
+			const used = debugPort(s, padOptsOf(o)).placed
+			assert.deepEqual(used && [used.x, used.y, used.rotation], own && [own.x, own.y, own.rotation], `${file} ${JSON.stringify(o)}`)
+		}
+	}
+})
+
+// The arm's rails in strips (layoutBoard): the brick's bus at the end away from the MCU, a column per servo rail (buck,
+// inductor and output capacitors, plugs). Placed by role at the centre, the plugs sat in ref order across the board from
+// their bucks and VSERVO1, VSERVO2 and VIN_BRICK each fell into 3 or 4 pieces on In2 at any size (gallery arm mock,
+// 30 Nov 2026), which consistency reports as a placement fault no board size cures.
+test("an arm's servo rails and the brick's rail each stay one piece on the power layer, at its size and larger", async () => {
+	const { powerPlaneRegions } = await import("../src/codegen/circuit.ts")
+	// arm-gallery-78x55-rev14: the gallery mock on 73b2ffa8 sized its board 78×55, where VSERVO3's output capacitor C31
+	// found no room in its column and went to the far corner among VIN_BRICK's parts (UNSETTLED, 1 violation, 30 Nov
+	// 2026): the output parts now stay in their column.
+	for (const file of ["arm-board-test.json", "arm-mock-rev14.json", "arm-gallery-78x55-rev14.json"]) {
+		const s0 = JSON.parse(readFileSync(new URL(`./fixtures/${file}`, import.meta.url), "utf8"))
+		for (const [w, h] of [[76, 55], [78, 55], [80, 57], [88, 63]]) {
+			const s = { ...s0, values: { ...s0.values, outline: { ...s0.values.outline, widthMm: w, heightMm: h, layers: 4 } } }
+			const nets = powerPlaneRegions(s).map((r) => r.net)
+			for (const net of ["VSERVO1", "VSERVO2", "VSERVO3", "VIN_BRICK"]) assert.equal(nets.filter((n) => n === net).length, 1, `${file} ${w}x${h}: ${net} in ${nets.filter((n) => n === net).length} pieces`)
+		}
 	}
 })

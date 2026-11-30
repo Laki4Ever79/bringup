@@ -221,7 +221,7 @@ test("an arm's brick fits the board's jack: a 5.5 x 2.1 mm plug never goes to th
 	const cat = loadMechCatalog(".")
 	const jack = { mpn: "DC-091-A250", plugMm: [5.5, 2.5] as [number, number] }
 	// The catalog's 12 V bricks (Adafruit 352, Mean Well GST60A12) both have 2.1 mm plugs: neither is picked.
-	assert.ok((cat.powerBricks ?? []).some((b) => b.volts === 12 && b.amps >= 3 && b.plugMm[1] === 2.1))
+	assert.ok((cat.powerBricks ?? []).some((b) => b.volts === 12 && b.amps >= 3 && b.plugMm?.[1] === 2.1))
 	assert.equal(armPartLines(ARM, cat, jack).at(-1)!.mpn, "12 V 3 A DC brick, 5.5 x 2.5 mm plug (the board's DC-091-A250)")
 	// A brick with the jack's plug is picked; one a little off the input's voltage too (within 0.25 V), not one 0.5 V off.
 	const fits = { mpn: "TEST 12V 4A 2.5", volts: 12, amps: 4, plug: "5.5 x 2.5 mm", plugMm: [5.5, 2.5] as [number, number], mains: "", buy: [{ supplier: "x", url: "https://example.com/p" }], source: {} }

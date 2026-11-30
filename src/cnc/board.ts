@@ -9,6 +9,11 @@ import { CNC_AXES } from "./types.ts"
 // The drivers in the parts list's order drive the machine's motors in axis order, a gantry axis's two in turn:
 // X, Y1, Y2, Z for the scripted CNC. Each motor's plug is a contract part whose pins put A1/A2/B1/B2 on the nets
 // "<MOTOR>_A1"… the driver's outputs share ("@" nets).
+// A machine's brick jack, whichever plug its brick has: a connector with a VIN pin (the DC-091-A250 barrel jack, 8 A; the
+// DLL-5566-6A Mini-Fit 2x3 header for a brick past that, the printer's 11.67 A). Code that found the jack by the barrel
+// jack's MPN lost the printer's header (its first full mock, 30 Nov 2026: J2 came back a DC-091-A250).
+export const isBrickJack = (p: Part) => p.role === "connector" && p.pins.includes("VIN")
+
 export function cncMotors(s: ContractSnapshot): { label: string; axis: string; currentA: number; addr: number }[] {
 	const m = s.values.cnc
 	if (!m) return []
@@ -36,7 +41,7 @@ export function motorSupplyRail(s: ContractSnapshot): string | null {
 // motor rail (the brick's net). Null when the board has no motor rail yet.
 export function spindleDriverCtx(s: ContractSnapshot, part: Part, logic5V: string): ChipCtx | null {
 	if (part.role !== "spindle-driver") return null
-	const motor = switchedRail(s) ?? motorSupplyRail(s) ?? (s.values.parts ?? []).find((p) => p.mpn === "DC-091-A250")?.nets?.VIN
+	const motor = switchedRail(s) ?? motorSupplyRail(s) ?? (s.values.parts ?? []).find(isBrickJack)?.nets?.VIN
 	// With the e-stop switch, the stop also disables the buffer (OE high: Y off, the gate's pull-down holds the spindle off).
 	return motor ? { in: logic5V, oe: hasEstopSwitch(s) ? "@ESTOP_TRIP" : "GND", motor: `@${motor}` } : null
 }

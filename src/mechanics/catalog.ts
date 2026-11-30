@@ -150,7 +150,9 @@ export interface PowerBrickPart extends Sourced {
 	amps: number
 	plug: string
 	// [outer, inner] diameter of the barrel plug, mm: it must match the board's jack (its catalog plugMm).
-	plugMm: [number, number]
+	plugMm?: [number, number]
+	// A plug that isn't a barrel (a 280 W brick's Mini-Fit 2x3): the connector family; the board's header names the same.
+	mates?: string
 	// The output's tolerance, %, set-up, line and load together (the maker's datasheet); unknown when the maker doesn't
 	// publish it. brickMaxV is what the board's input must stand.
 	tolerancePct?: number

@@ -44,7 +44,9 @@ test("the power layer's split is weighted by need: the arm mock's VSERVO1 got 1 
 	const { readFileSync } = await import("node:fs")
 	const { powerPlaneRegions, supplyWidths } = await import("../src/codegen/circuit.ts")
 	const c = JSON.parse(readFileSync(new URL("./fixtures/arm-mock-rev14.json", import.meta.url), "utf8"))
-	const s = c.values ? c : { values: c }
+	const s0 = c.values ? c : { values: c }
+	// On 4 layers (its rails in strips estimate 2 since 30 Nov 2026; the build goes to 4 when 2 fall short).
+	const s = { ...s0, values: { ...s0.values, outline: { ...s0.values.outline, layers: 4 } } }
 	const need = supplyWidths(s)
 	const regions = powerPlaneRegions(s).filter((r) => Number.isFinite(r.neckMm))
 	assert.ok(regions.some((r) => r.net === "VSERVO1"))
@@ -91,7 +93,8 @@ test("a region stays inside the outline it is given: the antenna band's notch is
 test("the arm's In2 rail regions leave its antenna band out (bar the module's own column), as the ground pour does", async () => {
 	const { readFileSync } = await import("node:fs")
 	const { layoutBoard, powerPlaneRegions, antennaNotch } = await import("../src/codegen/circuit.ts")
-	const s = JSON.parse(readFileSync(new URL("./fixtures/arm-mock-rev14.json", import.meta.url), "utf8"))
+	const s0 = JSON.parse(readFileSync(new URL("./fixtures/arm-mock-rev14.json", import.meta.url), "utf8"))
+	const s = { ...s0, values: { ...s0.values, outline: { ...s0.values.outline, layers: 4 } } }
 	const z = layoutBoard(s).antennaZone!
 	assert.ok(z, "the arm has a band")
 	const o = s.values.outline

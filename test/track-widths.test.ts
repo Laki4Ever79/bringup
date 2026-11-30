@@ -56,11 +56,13 @@ test("a board Freerouting routes pours ground only; every rail is a track at its
 
 test("4 layers when the wide rails' lanes are over 15 % of the board: ground on In1, each rail's own regions on In2, the reason named", async () => {
 	const { boardLayers, powerPlaneRegions, circuitFromContract } = await import("../src/codegen/circuit.ts")
-	const s = JSON.parse(readFileSync(new URL("./fixtures/arm-board-test.json", import.meta.url), "utf8"))
+	// At 70x52: on its own 80x60 the arm's rails in strips (30 Nov 2026) take 12 %, under the line, and stay on 2 layers.
+	const s0 = JSON.parse(readFileSync(new URL("./fixtures/arm-board-test.json", import.meta.url), "utf8"))
+	const s = { ...s0, values: { ...s0.values, outline: { ...s0.values.outline, widthMm: 70, heightMm: 52 } } }
 	const l = boardLayers(s)
 	assert.equal(l.layers, 4)
 	assert.equal(l.reason?.by, "estimate")
-	assert.match(l.reason?.detail ?? "", /lanes .* are \d+ % of the 80x60 mm board, over 15 %/)
+	assert.match(l.reason?.detail ?? "", /lanes .* are \d+ % of the 70x52 mm board, over 15 %/)
 	const src = circuitFromContract(s, { routingDisabled: true })
 	assert.match(src, /<board layers=\{4\}/)
 	assert.match(src, /<copperpour connectsTo="net\.GND" layer="inner1"/)

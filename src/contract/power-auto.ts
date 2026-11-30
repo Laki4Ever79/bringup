@@ -15,6 +15,7 @@ import { byMpn, servoAt } from "../mechanics/catalog.ts"
 import type { ArmJointName, ArmSpec } from "../arm/types.ts"
 import { armInrush } from "../arm/inrush.ts"
 import { armInputRatingV } from "../arm/tvs.ts"
+import { isBrickJack } from "../cnc/board.ts"
 
 type Entry = Part & { lcsc: string | null; maxInV?: number; cells?: number }
 
@@ -25,7 +26,7 @@ export function completePowerTree(parts: Part[], mechanics: Mechanics | undefine
 	if (ctx?.values.arm) return armLogicTree(catalogRoles(parts).parts, ctx.values.arm)
 	// A CNC: the logic's 5 V from its brick too, on the net its jack names (the motor rail) at that rail's voltage.
 	if (ctx?.values.cncTargets || ctx?.values.cnc) {
-		const jack = parts.find((p) => p.mpn === "DC-091-A250")
+		const jack = parts.find(isBrickJack)
 		const net = jack?.nets?.VIN
 		const rail = net ? (ctx.values.rails ?? []).find((r) => r.name === net || `V${r.name}` === net) : undefined
 		return net && rail ? brickLogicTree(catalogRoles(parts).parts, { net, volts: rail.voltageV }, "CNC") : { parts, note: null }

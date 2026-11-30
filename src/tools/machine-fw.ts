@@ -5,14 +5,13 @@
 // run" when the clone or the platform isn't installed: FluidNC's pinned pioarduino platform is +2.86 GB (measured 27
 // Nov), pulled only for FluidNC designs (docs/backlog.md, the user's lean-dependencies item).
 import { cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs"
-import { homedir } from "node:os"
 import { dirname, join } from "node:path"
 import type { ContractSnapshot } from "../contract/types.ts"
 import { fluidncConfig } from "../cnc/fluidnc.ts"
 import { grblhalMcuProblem } from "../cnc/grblhal.ts"
 import { defaultCheckCatalog } from "../mechanics/checks.ts"
-import { buildGrblhal, GRBLHAL_PACK, grblhalReady, pioAt } from "./grblhal-build.ts"
-import { toolAt } from "./env.ts"
+import { buildGrblhal, GRBLHAL_PACK, grblhalReady, keepOnly, pioAt } from "./grblhal-build.ts"
+import { fluidncPioHome, toolAt } from "./env.ts"
 import { run } from "./exec.ts"
 
 export interface MachineFwArtifact {
@@ -33,11 +32,12 @@ export const fluidncClone = (root: string) => toolAt(root, "tools/FluidNC") ?? j
 export const FLUIDNC_PACK = "npx bringup-mcp setup fluidnc (FluidNC and its pinned ESP32 platform, about 2.9 GB, measured)"
 // FluidNC's platform, pinned in its platformio.ini (pioarduino platform-espressif32 55.03.39).
 const FLUIDNC_PLATFORM = "55.03.39"
+// FluidNC's PlatformIO home (env.ts fluidncPioHome), in the tools folder its clone is in.
+export const fluidncCore = (root: string) => fluidncPioHome(dirname(fluidncClone(root)))
 export function fluidncReady(root: string): boolean {
 	if (!existsSync(join(fluidncClone(root), "platformio.ini")) || !existsSync(pioAt(root))) return false
-	const core = process.env.PLATFORMIO_CORE_DIR ?? join(homedir(), ".platformio")
 	try {
-		return String(JSON.parse(readFileSync(join(core, "platforms/espressif32/platform.json"), "utf8")).version).startsWith(FLUIDNC_PLATFORM)
+		return String(JSON.parse(readFileSync(join(fluidncCore(root), "platforms/espressif32/platform.json"), "utf8")).version).startsWith(FLUIDNC_PLATFORM)
 	} catch {
 		return false
 	}
@@ -113,7 +113,7 @@ export async function buildMachineFirmware(root: string, s: ContractSnapshot, di
 		writeFileSync(join(src, "FluidNC/data/config.yaml"), config)
 		// Its build flags run `python git-version.py`: the venv's python first on PATH (there is no bare `python` beside it).
 		const pio = pioAt(root)
-		const env = { PATH: `${dirname(pio)}${process.platform === "win32" ? ";" : ":"}${process.env.PATH ?? ""}` }
+		const env = { PATH: `${dirname(pio)}${process.platform === "win32" ? ";" : ":"}${process.env.PATH ?? ""}`, PLATFORMIO_CORE_DIR: fluidncCore(root) }
 		const bin = join(src, ".pio/build/wifi/firmware.bin")
 		let b = await run(pio, ["run", "-e", "wifi"], { cwd: src, timeoutMs: 30 * 60_000, env })
 		// A library that failed to download (the registry, GitHub, another PlatformIO beside it) fails the build before
@@ -129,12 +129,18 @@ export async function buildMachineFirmware(root: string, s: ContractSnapshot, di
 		const out = b.stdout + b.stderr
 		const log = join(dir, "build.log")
 		writeFileSync(log, out)
-		if (b.code !== 0 || !existsSync(bin)) return { firmware: fw, result: "failed", reason: `${retried ? "failed twice: " : ""}${firstError(out, log)}`, ms: Date.now() - t0 }
+		const keep: [string, string][] = [["FluidNC/data/config.yaml", "config.yaml"], [".pio/build/wifi/firmware.bin", "firmware.bin"], [".pio/build/wifi/bootloader.bin", "bootloader.bin"], [".pio/build/wifi/partitions.bin", "partitions.bin"], [".pio/build/wifi/littlefs.bin", "littlefs.bin"]]
+		if (b.code !== 0 || !existsSync(bin)) {
+			const reason = `${retried ? "failed twice: " : ""}${firstError(out, log)}`
+			keepOnly(src, dir, keep)
+			return { firmware: fw, result: "failed", reason, ms: Date.now() - t0 }
+		}
 		// The first build's complete libraries go back into the clone: later builds copy them and download nothing.
 		seedLibdeps(join(src, ".pio/libdeps/wifi"), join(fluidncClone(root), ".pio/libdeps/wifi"))
 		const fs = await run(pio, ["run", "-e", "wifi", "-t", "buildfs"], { cwd: src, timeoutMs: 10 * 60_000, env })
-		const fsImage = join(src, ".pio/build/wifi/littlefs.bin")
-		return { firmware: fw, result: "built", ...pioSizes(out), ms: Date.now() - t0, image: bin, ...(fs.code === 0 && existsSync(fsImage) ? { fsImage } : {}) }
+		const hasFs = fs.code === 0 && existsSync(join(src, ".pio/build/wifi/littlefs.bin"))
+		keepOnly(src, dir, keep)
+		return { firmware: fw, result: "built", ...pioSizes(out), ms: Date.now() - t0, image: join(dir, "firmware.bin"), ...(hasFs ? { fsImage: join(dir, "littlefs.bin") } : {}) }
 	}
 	if (fw === "marlin") return { firmware: fw, result: "not run", reason: "Marlin's build from the contract isn't written yet (docs/printer.md gap 11)" }
 	return { firmware: fw, result: "not run", reason: "the machine names no firmware (cnc.firmware)" }

@@ -10,7 +10,7 @@ import type { Connector, ContractSnapshot, Part } from "../contract/types.ts"
 import { chipCrystal, chipPadLabels, chipPinLabels, chipPowerPins, chipSupport, type ChipCrystal } from "../mcu/board.ts"
 import { mcuPinName } from "../mcu/pins.ts"
 import { loadProfiles, profileForPart, type McuProfile } from "../mcu/profile.ts"
-import { stepperDriverCtx, spindleDriverCtx, estopSwitchCtx, fixedCtx, motorSupplyRail, VMOT_SW_NET, hasEstopSwitch } from "../cnc/board.ts"
+import { stepperDriverCtx, spindleDriverCtx, estopSwitchCtx, fixedCtx, motorSupplyRail, VMOT_SW_NET, hasEstopSwitch, isBrickJack } from "../cnc/board.ts"
 import { clearSilk } from "./silk-clear.ts"
 
 interface CatalogEntry {
@@ -858,9 +858,13 @@ function xt60Footprint(): string {
 // The brick input jack (the arm, 25 Nov 2026): XunPu DC-091-A250, rated 24 V 8 A, pads from JLCPCB's own footprint
 // (catalog/footprints/dc091a250.json). Pin 1 the centre pin, 2 the switch, 3-6 the sleeve's four shield legs.
 export const DC091_FOOTPRINT = "dc091a250"
-export function dc091Footprint(): string {
+// The printer's brick input (30 Nov 2026): a Mini-Fit 2x3 header for Mean Well's C6P plug (catalog/footprints/dll5566-6a.json).
+// Its placement box (FOOTPRINT_SIZE) covers the real body, 13.8 x 11 mm sitting 0.5 mm off the pin centre (y -5..6): 14.4 x
+// 12.4. tscircuit sees only the six pads here (no courtyard in the JSX), 10.6 x 7.7 mm, inside it.
+export const MINIFIT6_FOOTPRINT = "dll5566-6a"
+export function dc091Footprint(name: string = DC091_FOOTPRINT): string {
 	type Pad = { pin: number; shape: string; x: number; y: number; outer?: number; hole?: number; outerW?: number; outerH?: number; holeW?: number; holeH?: number }
-	const f = JSON.parse(readFileSync(new URL("../../catalog/footprints/dc091a250.json", import.meta.url), "utf8")) as { pads: Pad[]; holes: { x: number; y: number; d: number }[]; body: { w: number; h: number } }
+	const f = JSON.parse(readFileSync(new URL(`../../catalog/footprints/${name}.json`, import.meta.url), "utf8")) as { pads: Pad[]; holes: { x: number; y: number; d: number }[]; body: { w: number; h: number } }
 	const pads = f.pads.map((p) => p.shape === "circle"
 		? `<platedhole portHints={["pin${p.pin}"]} pcbX="${p.x}mm" pcbY="${p.y}mm" holeDiameter="${p.hole}mm" outerDiameter="${p.outer}mm" shape="circle" />`
 		: `<platedhole portHints={["pin${p.pin}"]} pcbX="${p.x}mm" pcbY="${p.y}mm" holeWidth="${p.holeW}mm" holeHeight="${p.holeH}mm" outerWidth="${p.outerW}mm" outerHeight="${p.outerH}mm" shape="pill" />`)
@@ -886,7 +890,7 @@ function so8eFootprint(name = SO8E_FOOTPRINT): string {
 // The footprints the generator draws itself (a module's land pattern, or a part tscircuit's string doesn't draw right):
 // the land pattern as JSX, or null for a tscircuit footprint string. test/footprint-clearance.test.ts skips these.
 export function ownFootprint(footprint: string): string | null {
-	return MODULES[footprint] ? moduleFootprint(MODULES[footprint]) : footprint === MIC_FOOTPRINT ? micFootprint() : footprint === IMU_FOOTPRINT ? imuFootprint() : footprint === SHT4X_FOOTPRINT ? sht4xFootprint() : footprint === SHTC3_FOOTPRINT ? shtc3Footprint() : footprint === SO8_AOS_FOOTPRINT ? so8AosFootprint() : footprint === SOT23_5_FOOTPRINT ? sot23_5Footprint() : footprint === SO8E_FOOTPRINT || footprint === DDA_FOOTPRINT ? so8eFootprint(footprint) : footprint === XT60_FOOTPRINT ? xt60Footprint() : footprint === SY8368_FOOTPRINT ? sy8368Footprint() : footprint === DC091_FOOTPRINT ? dc091Footprint() : null
+	return MODULES[footprint] ? moduleFootprint(MODULES[footprint]) : footprint === MIC_FOOTPRINT ? micFootprint() : footprint === IMU_FOOTPRINT ? imuFootprint() : footprint === SHT4X_FOOTPRINT ? sht4xFootprint() : footprint === SHTC3_FOOTPRINT ? shtc3Footprint() : footprint === SO8_AOS_FOOTPRINT ? so8AosFootprint() : footprint === SOT23_5_FOOTPRINT ? sot23_5Footprint() : footprint === SO8E_FOOTPRINT || footprint === DDA_FOOTPRINT ? so8eFootprint(footprint) : footprint === XT60_FOOTPRINT ? xt60Footprint() : footprint === SY8368_FOOTPRINT ? sy8368Footprint() : footprint === DC091_FOOTPRINT || footprint === MINIFIT6_FOOTPRINT ? dc091Footprint(footprint) : null
 }
 export const IMU_FOOTPRINT = "lga14_2.5x3"
 export const IMU_BODY = { w: 3.0, h: 2.5 }
@@ -1051,9 +1055,10 @@ const FOOTPRINT_SIZE: Record<string, [number, number]> = {
 	mda7030: [8.5, 7.1],
 	// The SPM6545: pads span 8.2 mm, plus 0.25 mm a side; the 6.5 mm body plus 0.25 mm a side.
 	spm6545: [8.7, 7.0],
-	// SMB (DO-214AA, the input TVS): tscircuit's pads 2.5 x 2.3 mm at +-2.15 mm span 6.8 x 2.3 mm (measured from circuit.json,
-	// 25 Nov 2026), plus 0.25 mm a side.
-	smb: [7.3, 2.8],
+	// SMB (DO-214AA, the input TVS, the bucks' catch Schottky): tscircuit's courtyard, 7.3 x 4.5 mm (footprinter smb). The
+	// pads alone (6.8 x 2.3 mm plus 0.25 mm a side, 7.3 x 2.8) let two diodes sit 1.7 mm apart, courtyards overlapping, and
+	// tscircuit refused the arm's board ("Courtyard of D4 overlaps with courtyard of D6", 30 Nov 2026).
+	smb: [7.3, 4.5],
 	// SOD-123 (a Schottky): pads and body about 4.4 × 1.6 mm (an estimate of the footprinter's sod123).
 	sod123: [4.4, 1.6],
 	// TSSOP-28 (the PCA9685, NXP SOT361-1: HE 6.2-6.6, Lp 0.5-0.75, bp 0.19-0.30, e 0.65; NXP gives no land pattern): the
@@ -1064,7 +1069,7 @@ const FOOTPRINT_SIZE: Record<string, [number, number]> = {
 	// A 3-pin 2.54 mm header (a servo's plug).
 	pinrow3: [8.6, 3.6],
 	// SC-70-6 (the LM66100 ideal diode): about 2.8 × 2.6 mm with pads (an estimate of the footprinter's sot363).
-	sot363: [2.8, 2.6], [MODULE_FOOTPRINT]: [MODULE_BODY.w, MODULE_BODY.h], esp32_s3_mini_1: [S3_BODY.w, S3_BODY.h], esp32_wroom_32e: [WROOM_BODY.w + 1, WROOM_BODY.h + 0.5], [IMU_FOOTPRINT]: [3.6, 3.1], [SHT4X_FOOTPRINT]: [2.8, 2.2], [SHTC3_FOOTPRINT]: [3.2, 2.9], [SO8_AOS_FOOTPRINT]: [8.5, 5.4], [SOT23_5_FOOTPRINT]: [4.2, 3.4], nrs4018: [5.6, 4.4], spm7054: [8.8, 7.6], [SO8E_FOOTPRINT]: [7.2, 5.4], [DDA_FOOTPRINT]: [7.2, 5.4], [SY8368_FOOTPRINT]: [3.9, 3.6], [XT60_FOOTPRINT]: [9.4, 17], [DC091_FOOTPRINT]: [13.6, 10.6],
+	sot363: [2.8, 2.6], [MODULE_FOOTPRINT]: [MODULE_BODY.w, MODULE_BODY.h], esp32_s3_mini_1: [S3_BODY.w, S3_BODY.h], esp32_wroom_32e: [WROOM_BODY.w + 1, WROOM_BODY.h + 0.5], [IMU_FOOTPRINT]: [3.6, 3.1], [SHT4X_FOOTPRINT]: [2.8, 2.2], [SHTC3_FOOTPRINT]: [3.2, 2.9], [SO8_AOS_FOOTPRINT]: [8.5, 5.4], [SOT23_5_FOOTPRINT]: [4.2, 3.4], nrs4018: [5.6, 4.4], spm7054: [8.8, 7.6], [SO8E_FOOTPRINT]: [7.2, 5.4], [DDA_FOOTPRINT]: [7.2, 5.4], [SY8368_FOOTPRINT]: [3.9, 3.6], [XT60_FOOTPRINT]: [9.4, 17], [DC091_FOOTPRINT]: [13.6, 10.6], [MINIFIT6_FOOTPRINT]: [14.4, 12.4],
 	// The S2B-PH-K housing's courtyard: 6.9 × 5.5 mm, not centred on the part (FOOTPRINT_OFFSET).
 	jst2_ph: [6.9, 5.5],
 	// JST XH 4-pin vertical (a CNC's stepper plug, B4B-XH-A): tscircuit's own courtyard, 13.4 × 6.75 mm, 0.525 mm behind
@@ -2114,6 +2119,71 @@ function layoutOnce(s: ContractSnapshot, opts: PlacementOptions): Layout {
 		}
 	}
 	for (const p of free) if (opts.early?.includes(p.ref)) put(p, centre)
+	// An arm's servo rails in strips (gallery arm mock, lead-3, 30 Nov 2026): the brick's jack and the logic buck at the
+	// end of the board away from the MCU, a bus with their parts beside them; then a column per servo rail across the
+	// rest: its buck at the top edge with its input capacitors toward the bus, its inductor and output capacitors below,
+	// its plugs just past them. Placed by role at the centre, the bucks sat mid-board with their outputs interleaved and
+	// the plugs in one column in ref order (rails 3, 2, 1, 3, 1, 2): VSERVO1, VSERVO2 and VIN_BRICK each fell into 3 or 4
+	// pieces on In2 at any board size, a split no larger board cures.
+	const servoStrips = (armRails(s) ?? []).filter((r) => r.supplyRef && free.some((p) => p.ref === r.supplyRef))
+	if (servoStrips.length >= 2) {
+		const wide = new Set([...supplyWidths(s)].filter(([n, w]) => n !== "GND" && w > DEFAULT_TRACE_MM).map(([n]) => n))
+		const nets = generatedNets(s)
+		const railsOf = (ref: string) => [...wide].filter((n) => (nets.get(n) ?? []).some((e) => e.split(".")[0] === ref))
+		const sups = supportParts(s).filter((x) => x.added)
+		const onNet = (x: Support, net: string) => "net" in x.a && "net" in x.b && (x.a.net === net || x.b.net === net)
+		const mcuRight = !mcu || mcu.x > 0
+		const [a, b] = !mcu ? [-W / 2, W / 2] : mcuRight ? [-W / 2, mcu.x - mcu.w / 2 - 1] : [mcu.x + mcu.w / 2 + 1, W / 2]
+		const top = -H / 2
+		// The bus: the jack and the logic buck (each on the brick's rail alone), their parts on it beside them (the jack's
+		// TVS and 11×9 mm bulk capacitor, the buck's input capacitors): left to the support pass, they landed mid-board in
+		// VSERVO1's column.
+		const bus = free.filter((p) => ["connector", "buck"].includes(p.role ?? "") && railsOf(p.ref).length === 1)
+		for (const p of bus) {
+			const want = { x: mcuRight ? a : b, y: top }
+			const at = put(p, want) ?? want
+			for (const sp of sups.filter((x) => x.near === p.ref && onNet(x, railsOf(p.ref)[0]))) if (place(sp.ref, sp.spec.footprint, 0, at)) done.add(sp.ref)
+		}
+		const busBoxes = placed.filter((o) => bus.some((p) => p.ref === o.ref) || sups.some((x) => x.ref === o.ref))
+		// The columns share the width past the bus (the jack is 13.6 mm wide: across the whole span, column 1's buck went
+		// into column 2).
+		const [c0, c1] = mcuRight ? [Math.max(a, ...busBoxes.map((o) => o.x + o.w / 2)), b] : [a, Math.min(b, ...busBoxes.map((o) => o.x - o.w / 2))]
+		servoStrips.forEach((r, i) => {
+			const x = c0 + ((i + 0.5) * (c1 - c0)) / servoStrips.length
+			put(free.find((p) => p.ref === r.supplyRef), { x, y: top + 8 })
+			// Its input capacitors against the edge, where the bus runs: 4 mm above the buck they left VIN_BRICK a 1 mm neck
+			// (1.65 mm needed) on boards up to 80×59.
+			for (const sp of sups.filter((q) => q.near === r.supplyRef && !onNet(q, r.net) && bus.some((p) => onNet(q, railsOf(p.ref)[0]))))
+				if (place(sp.ref, sp.spec.footprint, 0, { x, y: top + 2 })) done.add(sp.ref)
+			// Each output part a step further down, two abreast: aimed at one spot beside the buck (the support pass) they
+			// spiralled out into the next column (L1 in VSERVO2's).
+			// In the column or not at all here: where the column is full, the nearest spot can be anywhere, and the gallery
+			// arm's C31 (78×55, columns 11 mm wide beside the MCU) went to the far corner among VIN_BRICK's parts, an
+			// island of VSERVO3. Tried further down the column, else left to the support pass beside the buck.
+			const half = (c1 - c0) / servoStrips.length / 2
+			let row = 0
+			for (const [k, sp] of sups.filter((q) => q.near === r.supplyRef && onNet(q, r.net)).entries()) {
+				for (; row < 12; row++) {
+					const want = { x: x + (k % 2 ? 3 : -3), y: top + 16 + 3.5 * (Math.floor(k / 2) + row) }
+					const [n, ch, resv] = [placed.length, channels.length, new Map(reservedCaps)]
+					const b = place(sp.ref, sp.spec.footprint, 0, want)
+					if (b && Math.abs(b.x - x) <= half) {
+						done.add(sp.ref)
+						break
+					}
+					placed.length = n
+					channels.length = ch
+					reservedCaps.clear()
+					for (const [key, v] of resv) reservedCaps.set(key, v)
+				}
+			}
+			// The plugs just past the rail's last part: at the far edge they left a gap the next rail's region crossed
+			// (VSERVO3's capacitors reached 14 mm further than VSERVO2's and cut it in two).
+			const own = placed.filter((o) => o.ref === r.supplyRef || sups.some((q) => q.ref === o.ref && q.near === r.supplyRef))
+			const end = Math.max(top + 8, ...own.map((o) => o.y + o.h / 2))
+			r.plugs.forEach((plug, k) => put(free.find((p) => p.ref === plug.ref), { x, y: Math.min(H / 2 - 3, end + 4 + 5 * k) }))
+		})
+	}
 	for (const p of free) if (owners.has(p.ref)) put(p, centre)
 	const supports = [...pinEndedSupports(s)].sort((a, b) => first(a) - first(b))
 	for (const sp of supports) {
@@ -2246,9 +2316,14 @@ export function bringupPads(s: ContractSnapshot, opts: PadOpts = {}): { placed: 
 	return padsOf(s, "bringup", opts)
 }
 
-// The layout the pads go round: the same placement options the board is built with (capsAlong, pinPads), else the
-// debug footprint's spot was found on another layout (the arm board, 26 Nov 2026: C2 over JD1's holes on a pinPads layout).
-type PadOpts = { capsAlong?: boolean; pinPads?: boolean }
+// The layout the pads go round: every placement option the board is built with, else the debug footprint's spot was
+// found on another layout (the arm board, 26 Nov 2026: C2 over JD1's holes on a pinPads layout; the CNC, 30 Nov 2026:
+// C17 over them on the layout with the LDO 11 mm from USB, the pads placed round the default 8 mm one).
+type PadOpts = Omit<PlacementOptions, "routingDisabled" | "drawCaps" | "debugPort">
+export const padOptsOf = (o: PlacementOptions): PadOpts => {
+	const { routingDisabled: _r, drawCaps: _d, debugPort: _p, ...rest } = o
+	return Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== undefined && v !== false))
+}
 function padsOf(s: ContractSnapshot, kind: PadKind, opts: PadOpts = {}): { placed: TestPoint[]; unplaced: string[] } {
 	if (!s.values.outline) return { placed: [], unplaced: [] }
 	const { placed, unplaced } = bottomPads(s, opts)
@@ -2281,24 +2356,24 @@ const bottomPadsCache = new Map<string, BottomPads>()
 // capsAlong: the pads around the layout with the pin capacitors along their pads (PlacementOptions.capsAlong), whose
 // debug footprint can sit elsewhere; the default layout's otherwise.
 function bottomPads(s: ContractSnapshot, opts: PadOpts = {}): BottomPads {
-	const capsAlong = !!opts.capsAlong, pinPads = !!opts.pinPads
-	const key = `${capsAlong ? "A" : "D"}${pinPads ? "S" : "P"}${JSON.stringify(s.values)}`
+	const o = padOptsOf(opts)
+	const key = `${JSON.stringify(Object.entries(o).sort())}${JSON.stringify(s.values)}`
 	const hit = bottomPadsCache.get(key)
 	if (hit) return structuredClone(hit)
-	const result = bottomPadsUncached(s, capsAlong, pinPads)
+	const result = bottomPadsUncached(s, o)
 	if (bottomPadsCache.size >= 16) bottomPadsCache.delete(bottomPadsCache.keys().next().value!)
 	bottomPadsCache.set(key, result)
 	return structuredClone(result)
 }
 
-function bottomPadsUncached(s: ContractSnapshot, capsAlong = false, pinPads = false): BottomPads {
+function bottomPadsUncached(s: ContractSnapshot, opts: PadOpts): BottomPads {
 	const { outline, test, parts = [], pins = [] } = s.values
 	const bootNet = recoveryBootNet(s)
 	const bringup = bringupNets(s)
 	const pinout = debugEnabled(s) ? debugPinout(s) : null
 	if (!outline || (!test && !bootNet && !bringup.length && !pinout)) return { placed: [], unplaced: [], debug: null, debugUnplaced: false }
 	const [W, H] = [outline.widthMm, outline.heightMm]
-	const layout = layoutBoard(s, { ...(capsAlong ? { capsAlong } : {}), ...(pinPads ? { pinPads } : {}) })
+	const layout = layoutBoard(s, opts)
 	const boxes = layout.parts
 	const byRef = new Map(boxes.map((b) => [b.ref, b]))
 	const connectorRefs = new Set((s.values.connectors ?? []).map((c) => c.ref))
@@ -2768,7 +2843,7 @@ export const armJack = (s: ContractSnapshot) => (s.values.arm ? (s.values.parts 
 // arm.input; a CNC's (cncTargets) is the net its jack names (the motor rail, VMOT) at that rail's voltage, so the
 // logic's 5 V comes from the brick too: off USB only, the MCU was dead without the cable (CNC gap 6, 26 Nov 2026).
 export function machineInput(s: ContractSnapshot): { jack: Part; net: string; volts: number } | null {
-	const jack = (s.values.parts ?? []).find((p) => p.mpn === "DC-091-A250")
+	const jack = s.values.arm ? armJack(s) : (s.values.parts ?? []).find(isBrickJack)
 	if (!jack) return null
 	if (s.values.arm) return { jack, net: armInputNet, volts: s.values.arm.input.volts }
 	if (!s.values.cncTargets && !s.values.cnc) return null
@@ -3643,7 +3718,7 @@ export function circuitFromContract(s: ContractSnapshot, opts: PlacementOptions 
 		lines.push(`<trace name=${q(`${bootNet}_mcu`)} from=${q(`.${boot.mcu.ref} > .${boot.pin}`)} to=${q(`net.${bootNet}`)} />`)
 		nets.add(bootNet)
 	}
-	const padOpts = { ...(opts.capsAlong ? { capsAlong: true } : {}), ...(opts.pinPads ? { pinPads: true } : {}) }
+	const padOpts = padOptsOf(opts)
 	for (const tp of [...testPoints(s, padOpts).placed, ...recoveryPads(s, padOpts).placed, ...bringupPads(s, padOpts).placed].map((t) => ({ ...t, net: nets.has(t.net) ? t.net : netName(t.net) })).filter((t) => nets.has(t.net))) {
 		lines.push(`<testpoint name=${q(tp.ref)} footprintVariant="pad" padShape="circle" padDiameter="${TEST_PAD.diameterMm}mm" layer="bottom" pcbX={${tp.x}} pcbY={${tp.y}} />`)
 		lines.push(`<trace name=${q(`${tp.net}_${tp.ref}`)} from=${q(`.${tp.ref} > .pin1`)} to=${q(`net.${tp.net}`)} />`)

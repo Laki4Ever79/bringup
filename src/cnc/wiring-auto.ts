@@ -3,7 +3,8 @@
 // leaving one out was silent or nearly: no 24 V on the jack, an e-stop that can never trip, a driver UART that never
 // reads back, or a bare "connected to nothing" with no hint which net (gap 2 probe, 27 Nov 2026). Only a missing net is
 // filled; one the agent wrote stays. Pure: the contract tools apply it on every CNC parts, pins, rails or cnc write.
-//   - the brick's jack (DC-091-A250): VIN on the motors' rail (the rail at the brick's volts), its sleeve on GND;
+//   - the brick's jack (board.ts isBrickJack): its VIN pins on the motors' rail (the rail at the brick's volts), its GND
+//     pins (the barrel's sleeve) on GND;
 //   - each stepper plug (4 pins A1 A2 B1 B2) on the next driver's outputs, motors in cncMotors' order (X, Y1, Y2, Z);
 //   - the spindle's MOSFET (role mosfet, beside a spindle-driver): G on the gate, D on the spindle's minus lead, S on the
 //     current shunt when the board senses the spindle's current, else on GND;
@@ -12,7 +13,7 @@
 //   - the e-stop's plug (role estop): LOOP on the e-stop switch's gate loop;
 //   - the drivers' UART TX resistor (the part at the far end of STEPPER_UART_TX): its other pin on the line.
 import type { ContractSnapshot, Part } from "../contract/types.ts"
-import { cncMotors, motorSupplyRail, switchedRail } from "./board.ts"
+import { cncMotors, isBrickJack, motorSupplyRail, switchedRail } from "./board.ts"
 import { motorLabels } from "./signal-ends.ts"
 
 const same = (pins: string[], want: string[]) => pins.length === want.length && want.every((p) => pins.includes(p))
@@ -30,7 +31,7 @@ export function withCncWiring(parts: Part[], s: ContractSnapshot): { parts: Part
 	const filled: string[] = []
 	const out = parts.map((p) => {
 		const want: Record<string, string> = {}
-		if (p.mpn === "DC-091-A250" && motorRail) Object.assign(want, { VIN: motorRail, GND: "GND", GND_2: "GND", GND_3: "GND", GND_4: "GND" })
+		if (isBrickJack(p) && motorRail) for (const pin of p.pins) (/^VIN(_\d+)?$/.test(pin) ? (want[pin] = motorRail) : /^GND(_\d+)?$/.test(pin) ? (want[pin] = "GND") : null)
 		else if (p.role === "connector" && same(p.pins, ["A1", "A2", "B1", "B2"]) && !plugLabel(p) && freeLabels.length) {
 			const l = freeLabels.shift()!
 			Object.assign(want, { A1: `@${l}_A1`, A2: `@${l}_A2`, B1: `@${l}_B1`, B2: `@${l}_B2` })
@@ -55,8 +56,18 @@ export function withCncWiring(parts: Part[], s: ContractSnapshot): { parts: Part
 // axis' limit onto the next one). The way an arm gets its servo plugs and jack (power-auto.ts armOutputs): the brick's
 // jack, a plug per stepper motor, the spindle's terminal, the e-stop's plug and a limit plug per axis, from the
 // catalog, under free refs; the agent's own stay. withCncWiring then puts each on its nets.
+const BRICK_JACK = "DC-091-A250"
+// The brick's jack: the catalog's smallest-rated input connector (a VIN pin) that carries the brick's current at its
+// volts: the DC-091-A250 barrel jack (8 A) for the CNC's 6.67 A brick, the DLL-5566-6A Mini-Fit header (3 × 9 A) for the
+// printer's 11.67 A one. The barrel jack when the catalog lists no input or nothing rated for it.
+export function brickJackFor(s: ContractSnapshot, catalog: (Part & { ratedA?: number; ratedV?: number })[]): string {
+	const want = s.values.cnc?.input
+	if (!want) return BRICK_JACK
+	const fits = catalog.filter((c) => isBrickJack(c) && (c.ratedA ?? 0) >= want.amps && (c.ratedV ?? 0) >= want.volts).sort((a, b) => (a.ratedA ?? 0) - (b.ratedA ?? 0))
+	return fits[0]?.mpn ?? BRICK_JACK
+}
 const PLUGS: { mpn: string; prefix: string; has: (p: Part) => boolean; count: (s: ContractSnapshot) => number; why: string }[] = [
-	{ mpn: "DC-091-A250", prefix: "J", has: (p) => p.mpn === "DC-091-A250" || (p.role === "connector" && p.pins.includes("VIN")), count: () => 1, why: "the brick's input jack: the machine's one supply" },
+	{ mpn: BRICK_JACK, prefix: "J", has: isBrickJack, count: () => 1, why: "the brick's input jack: the machine's one supply" },
 	{ mpn: "B4B-XH-A(LF)(SN)", prefix: "JX", has: (p) => p.role === "connector" && same(p.pins, ["A1", "A2", "B1", "B2"]), count: (s) => motorLabels(s.values.cnc).length, why: "a stepper motor's plug, on its driver's outputs" },
 	{ mpn: "KF128R-5.08-2P", prefix: "J", has: (p) => p.role === "connector" && same(p.pins, ["POS", "NEG"]), count: (s) => (s.values.cnc && s.values.cnc.process !== "print" ? 1 : 0), why: "the spindle's screw terminal, its leads on the switched motor rail and the MOSFET" },
 	{ mpn: "B2B-XH-A-R(LF)(SN)", prefix: "JE", has: (p) => p.role === "estop" && p.pins.includes("LOOP"), count: (s) => (s.values.cnc?.estop ? 1 : 0), why: "the emergency stop's plug: its NC contact holds the motor supply's switch on" },
@@ -76,7 +87,8 @@ export function withCncPlugs(parts: Part[], s: ContractSnapshot, catalog: Catalo
 	}
 	const added: Part[] = []
 	for (const plug of PLUGS) {
-		const entry = catalog.find((c) => c.mpn === plug.mpn)
+		const mpn = plug.mpn === BRICK_JACK ? brickJackFor(s, catalog) : plug.mpn
+		const entry = catalog.find((c) => c.mpn === mpn)
 		if (!entry) continue
 		for (let n = parts.filter(plug.has).length; n < plug.count(s); n++) {
 			added.push({ ref: free(plug.prefix), role: entry.role, mpn: entry.mpn, lcsc: entry.lcsc ?? "", footprint: entry.footprint, pins: entry.pins, reason: plug.why } as Part)
