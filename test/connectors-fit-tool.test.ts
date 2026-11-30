@@ -67,20 +67,21 @@ test("an outline change carries its connectors in the same revision, each still 
 // at 48×29 U7 found no spot (revs 37-39). Now the outline change moves them as the check judged, in the same revision:
 // rev 39's own minimum (52×25) then places, and builds (DRC 0, by hand 17 Nov). 48×25 since a part a layout leaves
 // without a spot is placed again ahead of the others (the buck module U7, 29 Nov 2026): routed, DRC 0/0 (npm run board).
+// 48×24 since such a part is also tried turned (30 Nov 2026; placement only, not routed).
 test("an outline change carries its connectors at the same place along their edges, as the space check judged the size", async () => {
 	const { placesAll, minimumBoard } = await import("../src/contract/space.ts")
 	const s = fixture("cc-eurobot19b-rev39.json")
 	const m = minimumBoard(s)!
-	assert.deepEqual([m.widthMm, m.heightMm], [48, 25])
+	assert.deepEqual([m.widthMm, m.heightMm], [48, 24])
 	const state = seeded(s, [])
 	const rev = state.contract.revision
-	startRuntime(state, inferenceConfig(true, { "mock-architect": once(toolCall("propose_contract_change", { field: "outline", value: { ...s.values.outline, widthMm: 48, heightMm: 25 }, baseVersion: 1, reason: "the space check's minimum" })) }), null)
+	startRuntime(state, inferenceConfig(true, { "mock-architect": once(toolCall("propose_contract_change", { field: "outline", value: { ...s.values.outline, widthMm: 48, heightMm: 24 }, baseVersion: 1, reason: "the space check's minimum" })) }), null)
 	const architect = createRoleAgent({ role: "architect", instruction: "x", handlers: [], mock: true })
 	startTurn(architect, "resize the board")
 	await waitFor(() => state.contract.version("connectors") === 2)
 	const now = state.contract.snapshot()
 	assert.equal(now.revision, rev + 1)
-	assert.equal(placesAll(now, 48, 25), true)
+	assert.equal(placesAll(now, 48, 24), true)
 	// The same change with the connectors left where they were didn't place at 52×25 (what the run did); it does since a
 	// part a layout leaves without a spot (U7) is placed again ahead of the others (29 Nov 2026), so that is not asserted.
 })

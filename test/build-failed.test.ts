@@ -16,7 +16,9 @@ import { recorder, tempDir, waitFor } from "./helpers.ts"
 
 afterEach(() => new Promise((r) => setTimeout(r, 300)))
 
-const VIA_ERROR = "Via hole at (-21.24mm, 2.40mm) overlaps SMD pad J1.pin6 at (-21.88mm, 2.40mm)"
+// A pin the router left without a trace: the autorouter out of room. (A via dropped on a pad was the example until 29 Nov
+// 2026; it is the router's quirk, not the size: test/via-in-pad.test.ts.)
+const VIA_ERROR = "Port pin6 on J1 is missing a trace"
 
 async function drafted() {
 	const state = new BringupState(tempDir(), 2000)
@@ -50,7 +52,7 @@ test("a failed board build gives the architect and the parts agent a turn with t
 	assert.match(msg, /board build failed at revision \d+/)
 	assert.match(msg, /a contract field you own \(outline, connectors, rails, pins\)/)
 	assert.match(msg, /Otherwise change nothing/)
-	// A via dropped on a pad is the router running out of room: the architect is told so, and gives it 2 mm.
+	// A pin left without a trace is the router running out of room: the architect is told so, and gives it 2 mm.
 	assert.match(msg, /the autorouter running out of room/)
 	const before = t.state.contract.get("outline")!
 	await waitFor(() => t.state.contract.get("outline")!.widthMm === before.widthMm + 2)

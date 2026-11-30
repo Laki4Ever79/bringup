@@ -2,6 +2,8 @@
 // progressState folds them into where every board is; mountProgress draws that as a strip of chips under the stage.
 // Nothing here runs between lines: the strip redraws once per animation frame after a line arrives.
 export const STEPS = ["contract", "board", "case", "chassis", "firmware", "boot", "drive", "testkit", "link", "assembly", "request", "settled"]
+// What a chip says: the step in words a first-time reader knows ("contract" is the design record agents agree on).
+const STEP_WORDS = { contract: "plan", testkit: "test kit", request: "change" }
 
 // The last line per board (and per step), the highest round seen, and the system's own steps. A step from an earlier
 // round stays as a chip flagged `prev` until its new line replaces it, so history is never cleared, only greyed.
@@ -95,7 +97,7 @@ export function mountProgress(host, opts = {}) {
 		root.hidden = lines.length === 0
 		const chipsOf = (steps) => STEPS.filter((k) => steps[k]).map((k) => {
 			const x = steps[k], cls = x.status === "not run" ? "notrun" : esc(x.status)
-			return `<span class="pg-chip ${cls}${x.prev ? " prev" : ""}" data-step="${k}" data-status="${esc(x.status)}"${x.prev ? " data-prev" : ""} title="${esc(x.detail ?? `${k}: ${x.status}`)}">${k}${x.status === "failed" ? " ✗" : x.status === "ok" ? " ✓" : ""}</span>`
+			return `<span class="pg-chip ${cls}${x.prev ? " prev" : ""}" data-step="${k}" data-status="${esc(x.status)}"${x.prev ? " data-prev" : ""} title="${esc(x.detail ?? `${k}: ${x.status}`)}">${STEP_WORDS[k] ?? k}${x.status === "failed" ? " ✗" : x.status === "ok" ? " ✓" : ""}</span>`
 		}).join("")
 		const rows = Object.entries(st.boards).map(([name, b]) => `<div class="pg-row" data-board="${esc(name)}"><span class="pg-name">${esc(name)}</span>${chipsOf(b.steps)}</div>`).join("")
 			+ (Object.keys(st.systemSteps).length ? `<div class="pg-row" data-system-row style="cursor:default"><span class="pg-name">system</span>${chipsOf(st.systemSteps)}</div>` : "")

@@ -386,14 +386,15 @@ export function spaceChecks(s: ContractSnapshot, opts: { quick?: boolean } = {})
 }
 
 // tscircuit's autorouter gives up with these: the board needs room (or less in it), the same as a DRC failure.
-// Also the router dropping a via onto a pad (the wake-word board at 35×25 mm: "Via hole at … overlaps SMD pad
-// U1.GPIO9") and the placer finding no free spot for a part (tools/board.ts): the same answer, more room. Not the
+// Also the placer finding no free spot for a part (tools/board.ts): the same answer, more room. Not the router dropping
+// a via onto a pad ("Via hole at … overlaps SMD pad U1.GPIO9", the wake-word board): that was never about size; the
+// board build slides it off its own net's pad (via-edge.ts) and otherwise tries the next layout (29 Nov 2026). Not the
 // router's "cannot select a unique PCB port": it shows on boards that build clean too, so the cause was always another
 // error, and "more room" for it widened the rover five times over for a trace past its length bound (15 Nov 2026).
 // Also tscircuit's own placement check refusing to route (parts crowding each other on a board too small for them: the
 // Eurobot base with servos and a spare motor at 60 × 40 mm, 17 Nov 2026), and traces left with no PCB trace: before,
 // neither recorded the size, so no finding asked for a bigger board and the run stayed unsettled with none open.
-export const ROUTING_FAILURE = /Autorouting was skipped because \d+ PCB placement errors? (?:was|were) found|has no PCB trace|missing a trace|could not (?:be )?route|failed to route|no route|no room on the board|via hole at .* overlaps/i
+export const ROUTING_FAILURE = /Autorouting was skipped because \d+ PCB placement errors? (?:was|were) found|has no PCB trace|missing a trace|could not (?:be )?route|failed to route|no route|no room on the board/i
 
 // Why a board didn't route, in a size reason's words (lead-2, 27 Nov 2026: a rover's widening read "tscircuit left pins
 // without a trace" when every layout had failed on a decoupling capacitor's trace bound). A trace past its bound is named

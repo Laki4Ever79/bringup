@@ -62,7 +62,7 @@ test("a hand entry wins over a learned part with the same mpn", () => {
 	const hits = loadCatalog(root).filter((c) => c.mpn === "SHT40-AD1B-R2")
 	assert.equal(hits.length, 1)
 	assert.equal(hits[0].role, "sensor")
-	assert.equal(hits[0].footprint, "dfn4")
+	assert.equal(hits[0].footprint, "sht4x_dfn4", "the hand entry's own land pattern")
 })
 
 test("a bad learned file is skipped", () => {

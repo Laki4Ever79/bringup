@@ -2,7 +2,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symli
 import { recordRoutingFailure, ROUTING_FAILURE } from "../contract/space.ts"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { boardParts, capPaths, circuitFromContract, debugPort, layoutBoard, testPoints, LDO_FROM_USB_MM, moduleBlocked, moduleFreedAlongEdges, placeParts, planeRails, boardLayers, forgetLayerShortfall, recordLayerShortfall, routedWidths, DEFAULT_TRACE_MM, unreachableCaps, wideTracks, type PlacementOptions } from "../codegen/circuit.ts"
+import { boardParts, noCopperUnder, capPaths, circuitFromContract, debugPort, layoutBoard, testPoints, LDO_FROM_USB_MM, moduleBlocked, moduleFreedAlongEdges, placeParts, planeRails, boardLayers, forgetLayerShortfall, recordLayerShortfall, routedWidths, DEFAULT_TRACE_MM, unreachableCaps, wideTracks, type PlacementOptions } from "../codegen/circuit.ts"
 import { connectorClashes, pinPartsMissing, pinsWithoutMcu, WAITING_ON_CONTRACT, type BoardArtifact } from "../contract/consistency.ts"
 import type { ContractSnapshot } from "../contract/types.ts"
 import { holesFromCircuitJson, netsFromCircuitJson, partsFromCircuitJson, placementsFromCircuitJson } from "./board-nets.ts"
@@ -10,7 +10,7 @@ import { kicadCli, toolPath, type Env } from "./env.ts"
 import { FAB_RULES, runDrc } from "./drc.ts"
 import { freeroute, freeroutingAvailable, FREEROUTING_MISSING } from "./freerouting.ts"
 import { narrowNets, netCopper } from "./track-widths.ts"
-import { nudgeVias } from "./via-edge.ts"
+import { bodyBox, keepoutBoxes, nudgeVias, viasInPads, type Box } from "./via-edge.ts"
 import { alternatePinLabels, hideReferences, pinLabelsToFab, raiseSilkText } from "./silk.ts"
 import { run, tail } from "./exec.ts"
 
@@ -103,7 +103,10 @@ const PART_ERROR = /Could not find port for selector|has no ports/
 // A failure the placement check found before any layout was built (unreachableCaps: every layout leaves a capacitor out of
 // reach) is the same cause tscircuit gives when it skips routing, and goes to the 4-layer retry and the bigger board the
 // same way: the CNC's GND-end bound (27 Nov 2026) failed outright once the check measured it.
-export const sizeFailure = (message: string): boolean => /^tscircuit build failed \((?:exit|placement check)/.test(message) && !PART_ERROR.test(message) && (ROUTING_FAILURE.test(message) || layoutSensitive(message))
+// Not a via left on a pad when that is all it says: the router's quirk, never the board's size (29 Nov 2026).
+export const sizeFailure = (message: string): boolean => /^tscircuit build failed \((?:exit|placement check)/.test(message) && !PART_ERROR.test(message) && !onlyViaOnPad(errorLinesOf(message)) && (ROUTING_FAILURE.test(message) || layoutSensitive(message))
+// A failure message's error lines: past its first line, without the pointer to the full log.
+const errorLinesOf = (message: string): string[] => message.split("\n").slice(1).map((l) => l.trim()).filter((l) => l && !/^full log:/.test(l))
 
 // A layout's faults: its DRC errors and the connections it left unconnected. Both keep the search going (before, only
 // errors did: a tscircuit layout with 11 unconnected and 0 errors ended the search as clean, and Freerouting never ran).
@@ -122,6 +125,9 @@ export function unrouted(s: ContractSnapshot, left: number, four: unknown): Erro
 // built (14 of 14 retries over six mock and real rover runs, 85 s each, 27 Nov 2026). With Freerouting it does: the
 // CNC's bound failures route there on 4 layers.
 export function retryOnFour(message: string, freerouting: boolean): boolean {
+	// Every layout failed only on vias the router dropped on pads, none slid clear (no Freerouting to route it either,
+	// the free tier): on 4 layers the router has other ways round, and the board doesn't grow (lead-4, 29 Nov 2026).
+	if (onlyViaOnPad(errorLinesOf(message))) return true
 	if (!sizeFailure(message)) return false
 	return freerouting || !(TOO_LONG.test(message) || BOUND_UNSATISFIED.test(message))
 }
@@ -412,7 +418,10 @@ async function buildIn(env: Env, work: string, s: ContractSnapshot, revision: nu
 			throw new Error(`tscircuit build failed (exit 1):\nFreerouting: ${why}`)
 		}
 	}
-	if (build.code !== 0 || !existsSync(circuitPath)) {
+	// tscircuit exits 1 on a via its own router dropped onto a pad; when that is every error, the board is otherwise
+	// built (its kicad_pcb written): nudgeVias slides a via off its own net's pad, and the DRC below judges the rest.
+	const viaOnPadOnly = build.code !== 0 && existsSync(circuitPath) && existsSync(join(work, "dist/board/kicad/board.kicad_pcb")) && onlyViaOnPad(circuitErrors(circuitPath))
+	if (!viaOnPadOnly && (build.code !== 0 || !existsSync(circuitPath))) {
 		writeFileSync(join(dir, "build.log"), build.stdout + "\n" + build.stderr)
 		throw new Error(`tscircuit build failed (exit ${build.code}):\n${failureLines(circuitErrors(circuitPath), build.stdout + "\n" + build.stderr).join("\n")}\nfull log: ${join(dir, "build.log")}`)
 	}
@@ -425,7 +434,24 @@ async function buildIn(env: Env, work: string, s: ContractSnapshot, revision: nu
 	// it (via-edge.ts);
 	// the DRC below checks the result.
 	if (existsSync(pcbFile)) writeFileSync(pcbFile, raiseSilkText(readFileSync(pcbFile, "utf8")))
-	if (existsSync(pcbFile)) writeFileSync(pcbFile, nudgeVias(stripKeepouts(readFileSync(pcbFile, "utf8")), { edgeMm: FAB_RULES.minEdgeClearanceMm, holeMm: FAB_RULES.minHoleClearanceMm, holeToHoleMm: FAB_RULES.minHoleToHoleMm }).pcb)
+	// The keepouts' boxes are read first: a via slid off a pad stays out of them (a sensor's body: via-edge.ts).
+	// tscircuit's routed board only. Freerouting's keeps the clearances its DSN gave it, and its vias are left as it put
+	// them: once nets were read by name the fix-ups moved them too, and the arm and the real CNC run 3's board, DRC 0/0 by
+	// Freerouting before, came out failed and at 92 errors (board-pass on d1bcf652, 30 Nov 2026).
+	const ownRoute = !placement.routingDisabled
+	if (existsSync(pcbFile) && !ownRoute) writeFileSync(pcbFile, stripKeepouts(readFileSync(pcbFile, "utf8")))
+	if (existsSync(pcbFile) && ownRoute) {
+		const routed = readFileSync(pcbFile, "utf8")
+		// And a body with no copper allowed under it but its pads (its catalog keepout: the SHT40's), so no via slides there.
+		const bodies = (s.values.parts ?? []).flatMap((p) => { const lw = noCopperUnder(p); return lw ? [bodyBox(routed, p.ref, lw[0], lw[1])] : [] }).filter((b): b is Box => b !== null)
+		writeFileSync(pcbFile, nudgeVias(stripKeepouts(routed), { edgeMm: FAB_RULES.minEdgeClearanceMm, holeMm: FAB_RULES.minHoleClearanceMm, holeToHoleMm: FAB_RULES.minHoleToHoleMm, forbidden: [...keepoutBoxes(routed), ...bodies] }).pcb)
+	}
+	// A via still on a pad (nudgeVias found it no clear spot): this layout fails, as tscircuit would have said.
+	const inPads = existsSync(pcbFile) && ownRoute ? viasInPads(readFileSync(pcbFile, "utf8")) : []
+	if (inPads.length) {
+		writeFileSync(join(dir, "build.log"), build.stdout + "\n" + build.stderr)
+		throw new Error(`tscircuit build failed (exit 1):\n${inPads.join("\n")}\nfull log: ${join(dir, "build.log")}`)
+	}
 
 	const step = await kicadCli(env, ["pcb", "export", "step", "-o", "board.step", pcbRel], work, 180_000)
 	const render = await kicadCli(env, ["pcb", "render", "-o", "board.png", "--side", "top", pcbRel], work, 180_000)
@@ -444,6 +470,13 @@ async function buildIn(env: Env, work: string, s: ContractSnapshot, revision: nu
 		if (!drc?.labelRefs?.length || !existsSync(pcbFile)) break
 		writeFileSync(pcbFile, fix(readFileSync(pcbFile, "utf8"), drc.labelRefs))
 		drc = await runDrc(env, work, pcbRel, "dist/board/kicad/board.kicad_pro", usbRefs)
+	}
+	// A build tscircuit refused only for a via on a pad counts when the via fix-ups left it clean; with any DRC error left
+	// it fails as tscircuit said, as before: kept as the best board so far, its placement steered Freerouting away from
+	// the first layout's, where it routed clean (the 64×25 rover: 4 clearance errors kept over Freerouting's 0, 29 Nov 2026).
+	if (viaOnPadOnly && (drc?.errors ?? 0) + (drc?.unconnected ?? 0) > 0) {
+		writeFileSync(join(dir, "build.log"), build.stdout + "\n" + build.stderr)
+		throw new Error(`tscircuit build failed (exit ${build.code}):\n${failureLines(circuitErrors(circuitPath), build.stdout + "\n" + build.stderr).join("\n")}\nfull log: ${join(dir, "build.log")}`)
 	}
 	cpSync(work, dir, { recursive: true, filter: (src) => !src.endsWith("/node_modules") })
 	// Each rail routed at its width, not the fab's default (only Freerouting routes a wide net at width; track-widths.ts).
@@ -528,6 +561,13 @@ export function failureLines(named: string[], log: string): string[] {
 	const placement = lines.filter((l) => /overlaps? with|outside the board|Autorouting was skipped/i.test(l))
 	const consequence = (l: string) => /not connected|missing a trace/i.test(l)
 	return [...new Set([...placement, ...named.filter((l) => !consequence(l)), ...logged.filter((l) => !consequence(l))])]
+}
+
+// A build whose every error is tscircuit's own router dropping a via onto a pad ("Via hole at (1.00mm, 12.40mm)
+// overlaps SMD pad U2.VSS at (0.70mm, 12.40mm)").
+export const VIA_ON_PAD = /^Via hole at .* overlaps SMD pad /
+export function onlyViaOnPad(errors: string[]): boolean {
+	return errors.length > 0 && errors.every((e) => VIA_ON_PAD.test(e))
 }
 
 // The errors tscircuit wrote into circuit.json, each once, a too-long trace with its name: a build can fail on one of

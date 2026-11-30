@@ -26,6 +26,16 @@ interface CatalogEntry {
 	// The GPIOs that can wake the chip from deep sleep, and its strapping pins (read at reset).
 	wakeGpios?: number[]
 	strapGpios?: number[]
+	// Its body (L, W, H mm, from its datasheet), and a rule for the board under it: "no copper under body" (the SHT40's).
+	body?: [number, number, number]
+	keepout?: "no copper under body"
+}
+// A part with no copper allowed under its body but its own pads (its catalog entry's keepout, from its datasheet): the
+// body's length and width, else null. The board build's via fix-ups keep vias out of it (via-edge.ts); Freerouting's
+// keepouts and the post-route copper check read the same (lead-2, lead-4, 29 Nov 2026).
+export function noCopperUnder(p: Pick<Part, "mpn">): [number, number] | null {
+	const c = CATALOG.find((x) => x.mpn === p.mpn)
+	return c?.keepout === "no copper under body" && c.body ? [c.body[0], c.body[1]] : null
 }
 
 const CATALOG: CatalogEntry[] = JSON.parse(readFileSync(new URL("../../catalog/parts.json", import.meta.url), "utf8"))
@@ -901,6 +911,9 @@ const SHT4X_LANDS = [
 	{ pin: 3, x: 0.7, y: -0.4 },
 	{ pin: 4, x: 0.7, y: 0.4 },
 ]
+// "There shall be no copper under the sensor other than at the pin pads" (Figure 17): the catalog part's keepout
+// (noCopperUnder), with its 1.5 mm body. Not as tscircuit keepouts: its router routes through them and then refuses its
+// own board (29 Nov 2026).
 function sht4xFootprint(): string {
 	const pads = SHT4X_LANDS.map((p) => `<smtpad portHints={["pin${p.pin}"]} pcbX="${p.x}mm" pcbY="${p.y}mm" width="0.5mm" height="0.3mm" shape="rect" />`).join("")
 	// The 1.5 mm body on silkscreen, 0.25 mm outside it, the pin-1 corner marked.
@@ -1802,10 +1815,21 @@ function layoutOnce(s: ContractSnapshot, opts: PlacementOptions): Layout {
 	const byRole = (role: string) => free.find((p) => p.role === role)
 	const usbBox = usb ? connectorPosition(usb, W, H) : undefined
 	const done = new Set<string>()
+	// A part with no spot at its rotation is tried turned (180°, then 90° and 270°) before it is left out: its pin
+	// capacitors' reserved spots turn with it. The free-tier rover at 48×29 mm left its IMU (U6, LGA-14) out of every
+	// pin-pad layout: its capacitors sit below it, where the battery plug or the board edge was, once the regulator's
+	// box grew to TI's land pattern (29 Nov 2026); turned, they go above. Only a layout that left a part out changes:
+	// such a layout is never built.
 	const put = (p: Part | undefined, want: { x: number; y: number }, rotation = 0, footprint = p ? footprintFor(p) : "") => {
 		if (!p || done.has(p.ref)) return undefined
 		done.add(p.ref)
-		return place(p.ref, footprint, rotation, want)
+		const at = place(p.ref, footprint, rotation, want)
+		if (at) return at
+		for (const turn of [180, 90, 270]) {
+			const b = place(p.ref, footprint, (rotation + turn) % 360, want)
+			if (b) return b
+		}
+		return undefined
 	}
 
 	// The module: at the far edge, centred along it, its antenna past the edge (MODULE_ROTATION, antennaOverhang).

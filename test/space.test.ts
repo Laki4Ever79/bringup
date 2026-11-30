@@ -21,12 +21,13 @@ const logger = () => {
 	return s
 }
 
-test("the logger's smallest board, by placement: every part fits on 32×27 mm, under the 70% density ceiling", () => {
+test("the logger's smallest board, by placement: every part fits on 33×26 mm, under the 70% density ceiling", () => {
 	const min = minimumBoard(logger())!
 	// The module's antenna hangs past the edge, so only its pad area takes board space.
 	// 31×28 (868 mm²) since its regulator and charger sit on TI's SOT-23-5 lands, 4.2 × 3.4 mm (29 Nov 2026; was 32×27);
-	// 32×27 (864 mm²) once a part a layout leaves without a spot is placed again ahead of the others (layoutUncached).
-	assert.deepEqual([min.widthMm, min.heightMm, min.areaMm2, min.limitedBy], [32, 27, 864, "placement"])
+	// 32×27 (864 mm²) once a part a layout leaves without a spot is placed again ahead of the others (layoutUncached);
+	// 33×26 (858 mm²) once such a part is also tried turned (30 Nov 2026).
+	assert.deepEqual([min.widthMm, min.heightMm, min.areaMm2, min.limitedBy], [33, 26, 858, "placement"])
 	assert.ok(min.courtyardMm2 / min.areaMm2 < 0.7, `${min.courtyardMm2} mm² of courtyards`)
 	// 33×26 no longer holds it: its 0402s at the edge are judged by their pads (copperExtent, 17 Nov 2026).
 	assert.ok(placesAll(logger(), 31, 28))
@@ -40,14 +41,14 @@ test("a board over the limit with no reason wakes the architect; a recorded reas
 	assert.equal(s.values.outline!.sizeReason, undefined)
 	const v = spaceChecks(s)
 	assert.deepEqual(v.map((x) => [x.kind, x.affects[0]]), [["space-slack", "architect"]])
-	assert.match(v[0].message, /50×30 mm \(1500 mm²\), 74% over the smallest it can be \(864 mm²/)
+	assert.match(v[0].message, /50×30 mm \(1500 mm²\), 75% over the smallest it can be \(858 mm²/)
 	s.values.outline = { ...s.values.outline!, sizeReason: { kind: "engineer-size", detail: "the housing takes exactly 50 × 30 mm" } }
 	s.values.requirements = { ...s.values.requirements!, size: { widthMm: 50, heightMm: 30, exact: true } }
 	assert.deepEqual(spaceChecks(s), [])
 	const compact = logger()
 	compact.values.outline = { ...compact.values.outline!, widthMm: 33, heightMm: 28 }
-	// 924 mm² is 6% over 868: within the limit (34×27 held it until the SOT-23-5 lands, 29 Nov 2026).
-	assert.ok(924 / 868 - 1 <= SLACK_LIMIT)
+	// 924 mm² is 8% over 858: within the limit (34×27 held it until the SOT-23-5 lands, 29 Nov 2026).
+	assert.ok(924 / 858 - 1 <= SLACK_LIMIT)
 	assert.deepEqual(spaceChecks(compact), [])
 })
 
@@ -57,7 +58,7 @@ test("a size the brief gives as \"about\" is a limit: it keeps no extra room, an
 	// No requirements.size: the reason's own words say it's a limit.
 	const { size: _z, ...req } = s.values.requirements!
 	s.values.requirements = req
-	assert.match(spaceChecks(s)[0]?.message ?? "", /74% over .* is a limit, not a reason for extra room/)
+	assert.match(spaceChecks(s)[0]?.message ?? "", /75% over .* is a limit, not a reason for extra room/)
 	// With requirements.size exact false, the same.
 	s.values.requirements = { ...req, size: { widthMm: 50, heightMm: 30, exact: false } }
 	assert.equal(spaceChecks(s).length, 1)
@@ -124,8 +125,8 @@ test("the design facts give every designer the minimum, the slack, the limit, th
 	const s = logger()
 	s.values.outline = { ...s.values.outline!, sizeReason: { kind: "engineer-size", detail: "the housing takes exactly 50 × 30 mm" } }
 	const lines = spaceFactLines(s).join("\n")
-	assert.match(lines, /the smallest it can be is 864 mm²/)
-	assert.match(lines, /slack 74%, limit 15%, over it for a recorded reason: engineer-size/)
+	assert.match(lines, /the smallest it can be is 858 mm²/)
+	assert.match(lines, /slack 75%, limit 15%, over it for a recorded reason: engineer-size/)
 	assert.match(lines, /Priority when rules conflict: safety and manufacturability, the engineer's own words, function, usability, compactness, cost/)
 	for (const k of Object.keys(SIZE_REASONS)) assert.ok(lines.includes(k), k)
 })
@@ -221,10 +222,12 @@ test("the scripted architect answers a failed DRC by widening the board 2 mm, wi
 	void state
 })
 
-test("what counts as the board running out of room: unrouted pins, a via dropped on a pad, no spot for a part", async () => {
+test("what counts as the board running out of room: unrouted pins, no spot for a part; not a via dropped on a pad", async () => {
 	const { ROUTING_FAILURE } = await import("../src/contract/space.ts")
-	for (const line of ["Port pin1 on J1 is missing a trace", "Via hole at (5.91mm, -3.87mm) overlaps SMD pad U1.GPIO9 at (6.20mm, -4.00mm)", "tscircuit build failed: no room on the board for C3 at 35×25 mm"])
+	for (const line of ["Port pin1 on J1 is missing a trace", "tscircuit build failed: no room on the board for C3 at 35×25 mm"])
 		assert.match(line, ROUTING_FAILURE)
+	// The router's own quirk, never the size (29 Nov 2026): the build slides the via off or tries the next layout.
+	assert.doesNotMatch("Via hole at (5.91mm, -3.87mm) overlaps SMD pad U1.GPIO9 at (6.20mm, -4.00mm)", ROUTING_FAILURE)
 	// The router's port warning shows on clean builds too (15 Nov): never the cause (test/board-errors.test.ts).
 	assert.doesNotMatch("Could not save autorouting paths for subcircuit_source_group_0: Routes contain a junction or endpoint that cannot select a unique PCB port", ROUTING_FAILURE)
 	assert.doesNotMatch("Unknown footprint 'sot99' for U3", ROUTING_FAILURE)
