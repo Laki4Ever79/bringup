@@ -132,7 +132,9 @@ export async function runRosAcceptance(o: { root: string; wsDir: string; outDir:
 	// The real robot's serial device inside the container, readable by the container's user (the device's own group).
 	const device = o.backend === "real" ? ["--device", o.device!, "--group-add", String(statSync(o.device!).gid)] : []
 	// Build the workspace first, so the firmware's simulated time isn't spent waiting for colcon.
-	const built = await docker(["run", "--rm", "-u", `${process.getuid?.() ?? 1000}:${process.getgid?.() ?? 1000}`, "-e", "HOME=/tmp", "-v", mount(ws, "/ws"), "-w", "/ws", ROS_IMAGE, "bash", "-c", "source /opt/ros/jazzy/setup.bash && colcon build --event-handlers console_direct-"], 600_000)
+	// --hostname: ROS's launch logs name the host ("…/log/<date>-<host>-<pid>"), and with --network host that is the
+	// author's machine; these logs go to Studio with the design (S16).
+	const built = await docker(["run", "--rm", "--hostname", "bringup", "-u", `${process.getuid?.() ?? 1000}:${process.getgid?.() ?? 1000}`, "-e", "HOME=/tmp", "-v", mount(ws, "/ws"), "-w", "/ws", ROS_IMAGE, "bash", "-c", "source /opt/ros/jazzy/setup.bash && colcon build --event-handlers console_direct-"], 600_000)
 	if (built.code !== 0) return fail(`colcon build failed: ${built.out.split("\n").slice(-10).join("\n")}`)
 	let drive: Promise<DriveArtifact> | undefined
 	let rosEnded: () => void = () => {}
@@ -151,7 +153,7 @@ export async function runRosAcceptance(o: { root: string; wsDir: string; outDir:
 		const early = await Promise.race([consoleUp.then(() => null), drive])
 		if (early) return { ...fail(`the firmware's console never came up: ${early.reason}`), drive: { result: early.result, reason: early.reason } }
 	}
-	const r = await docker(["run", "--rm", "--network", "host", ...device, "-u", `${process.getuid?.() ?? 1000}:${process.getgid?.() ?? 1000}`, "-e", "HOME=/tmp", "-v", mount(ws, "/ws"), "-v", mount(out, "/out"), ROS_IMAGE, `/out/run-${o.backend}.sh`], 300_000)
+	const r = await docker(["run", "--rm", "--network", "host", "--hostname", "bringup", ...device, "-u", `${process.getuid?.() ?? 1000}:${process.getgid?.() ?? 1000}`, "-e", "HOME=/tmp", "-v", mount(ws, "/ws"), "-v", mount(out, "/out"), ROS_IMAGE, `/out/run-${o.backend}.sh`], 300_000)
 	rosEnded()
 	const d = drive ? await drive : undefined
 	const file = join(out, `acceptance-${o.backend}.json`)

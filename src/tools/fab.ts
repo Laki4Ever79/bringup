@@ -1,12 +1,13 @@
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { PRODUCT } from "../brand/names.js"
-import { join } from "node:path"
+import { basename, isAbsolute, join, relative, sep } from "node:path"
 import { crc32 } from "node:zlib"
 import { boardParts, type BoardPart } from "../codegen/circuit.ts"
 import type { BoardArtifact } from "../contract/consistency.ts"
 import type { ContractSnapshot } from "../contract/types.ts"
 import { kicadCli, toolPath, type Env } from "./env.ts"
+import { bodyCopperNote } from "./drc.ts"
 import { run, tail } from "./exec.ts"
 
 // A fab package in JLCPCB's assembly format (PCBWay takes the same files): gerbers + drill, BOM and CPL.
@@ -143,6 +144,14 @@ export function zipEntries(zip: Buffer): { name: string; data: Buffer }[] {
 	return out
 }
 
+// The README's pointer to the KiCad project: its path inside its board revision's folder, never the absolute path (the
+// package is shared and published; an absolute path names the author's home folder, user and machine: S16).
+export function kicadProjectLine(board: Pick<BoardArtifact, "dir" | "pcbPath" | "revision">): string {
+	const rel = relative(board.dir, board.pcbPath).split(sep).join("/")
+	const name = rel.startsWith("..") || isAbsolute(rel) ? basename(board.pcbPath) : rel
+	return `KiCad project: ${name} in board revision ${board.revision}'s folder (board/rev-${board.revision})`
+}
+
 function readme(board: BoardArtifact, s: ContractSnapshot, parts: BoardPart[]): string {
 	const added = parts.filter((p) => p.added).map((p) => p.ref)
 	return `${PRODUCT} fab package: board revision ${board.revision}, JLCPCB assembly format (PCBWay accepts the same files)
@@ -154,10 +163,10 @@ FILES
 
 BOARD
   ${board.widthMm} x ${board.heightMm} mm, 2 layers, ${parts.length} parts${added.length ? ` (added by codegen, not in the contract: ${added.join(", ")})` : ""}
-  KiCad project: ${board.pcbPath}
+  ${kicadProjectLine(board)}
 
 CHECKLIST: known unverified items. Review the board in KiCad before ordering.
-  [ ] ESP32-C3-MINI-1 land pattern is reconstructed from datasheet v2.2: pad numbering and sides are right, pad
+${board.drc?.bodyCopper ? `  [ ] ${bodyCopperNote(board.drc.bodyCopper)}.\n` : ""}  [ ] ESP32-C3-MINI-1 land pattern is reconstructed from datasheet v2.2: pad numbering and sides are right, pad
       offsets are approximate (about 0.5 mm). Compare with Espressif's land-pattern files.
   [ ] Only module pad 1 is wired to GND; pads 2, 11, 14 and 36-53 (including the thermal pad) are not connected.
       Add them to GND, or pour a ground plane.

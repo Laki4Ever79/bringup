@@ -1,4 +1,5 @@
 import { spawn, spawnSync } from "node:child_process"
+import { pioBuildEnv } from "./pio-env.ts"
 import { createConnection, createServer } from "node:net"
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
@@ -295,7 +296,7 @@ async function simInLoop(opts: SimInLoop): Promise<{ notRun: string } | { json: 
 	if (!qemu) return notRun(`QEMU for the ${target.machine} (${target.bin.split("/").pop()}) is not installed (\`npx bringup-mcp setup sim\`; a checkout: npm run setup -- --robotics): not proven in simulation`)
 	if (!hasMujoco(o.python)) return notRun("MuJoCo is not installed (`npx bringup-mcp setup sim`; a checkout: npm run setup -- --robotics): not proven in simulation")
 	const env = o.env ?? target.simEnv
-	const build = await run(o.pio, ["run", "-d", o.fwDir, "-e", env], { timeoutMs: 900_000, ...(o.buildFlags ? { env: { ...(process.env as Record<string, string>), PLATFORMIO_BUILD_FLAGS: o.buildFlags } } : {}) })
+	const build = await run(o.pio, ["run", "-d", o.fwDir, "-e", env], { timeoutMs: 900_000, env: pioBuildEnv(o.fwDir, o.buildFlags ?? "") })
 	if (build.code !== 0) return notRun(`the simulation firmware didn't build: ${(build.stdout + build.stderr).trim().split("\n").slice(-3).join(" ")}`)
 	const { image, log } = await mergeFlash(o.fwDir, env, target.chip)
 	if (!image) return notRun(`no flash image: ${log.trim().split("\n").at(-1)}`)

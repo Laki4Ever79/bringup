@@ -1,4 +1,5 @@
 import { grblhalEnv, grblhalMap, grblhalSettings, grblhalSettingsText } from "../cnc/grblhal.ts"
+import { olderGcc, pioBuildEnv, type PrefixMap } from "./pio-env.ts"
 import { fluidncConfig, fluidncPinProblems } from "../cnc/fluidnc.ts"
 import { defaultCheckCatalog } from "../mechanics/checks.ts"
 import { stallHeader, stallParams, stallPlugin } from "../cnc/stall.ts"
@@ -40,17 +41,23 @@ export function buildLog(output: string): string {
 // The engineer's Wi-Fi and MQTT credentials (BRINGUP_SECRETS: a secrets.h of their own) are force-included by the
 // compiler from where they are, never copied into the firmware folder: a linked folder is a git repo that commits
 // what is generated there.
-function secretsFlags(): Record<string, string> {
+// The secrets header, forced into every source file, when BRINGUP_SECRETS names one.
+function secretsFlag(): string {
 	const path = process.env.BRINGUP_SECRETS
-	if (!path || !existsSync(path)) return {}
-	const own = process.env.PLATFORMIO_BUILD_FLAGS ? `${process.env.PLATFORMIO_BUILD_FLAGS} ` : ""
-	return { PLATFORMIO_BUILD_FLAGS: `${own}-include "${resolvePath(path)}"` }
+	return path && existsSync(path) ? `-include "${resolvePath(path)}"` : ""
 }
 
-function run(cmd: string, args: string[]): Promise<{ code: number | null; output: string }> {
+// A build, again with debug-only path maps when its GCC is too old for -ffile-prefix-map (pio-env.ts).
+async function run(cmd: string, args: string[]): Promise<{ code: number | null; output: string }> {
+	const first = await runWith(cmd, args, "file")
+	return first.code !== 0 && olderGcc(first.output) ? runWith(cmd, args, "debug") : first
+}
+function runWith(cmd: string, args: string[], kind: PrefixMap): Promise<{ code: number | null; output: string }> {
 	return new Promise((resolve) => {
 		let output = ""
-		const child = spawn(cmd, args, { stdio: ["ignore", "pipe", "pipe"], timeout: TIMEOUT_MS, env: { ...process.env, ...secretsFlags() } })
+		// The project folder (after -d): its path and the home folder are mapped out of the image (pio-env.ts).
+		const dir = args[args.indexOf("-d") + 1] ?? "."
+		const child = spawn(cmd, args, { stdio: ["ignore", "pipe", "pipe"], timeout: TIMEOUT_MS, env: pioBuildEnv(dir, secretsFlag(), process.env, undefined, kind) })
 		child.stdout.on("data", (d) => { output += d })
 		child.stderr.on("data", (d) => { output += d })
 		child.on("error", (e) => { output += `\n${e.message}`; resolve({ code: null, output }) })

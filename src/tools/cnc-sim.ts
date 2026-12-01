@@ -10,7 +10,8 @@
 //   - its bit-band alias reads 0 for a byte read (grblHAL's pin reads): the simulation's build reads the IDR (BRINGUP_SIM);
 //   - GPIOB's pins 13-15 don't reach its EXTI: the scenario drives each input's EXTI line along with the pin.
 import { existsSync, readFileSync, writeFileSync } from "node:fs"
-import { join } from "node:path"
+import { join, relative, sep } from "node:path"
+import { machineIds, stripMachineText } from "../machine-details.ts"
 import { spawnSync } from "node:child_process"
 import type { ContractSnapshot } from "../contract/types.ts"
 import { mcuPinName } from "../mcu/pins.ts"
@@ -99,7 +100,9 @@ elif request.IsRead:
         request.Value = regs.get(request.Offset, 0)
 `
 
-export function cncSimRepl(adcPyPath: string): string {
+// The ADC model is inline (script:), not a file: a PythonPeripheral's filename must be absolute (Renode 1.17 doesn't
+// resolve it against the working folder), and an absolute path names the author's home folder and user (S16).
+export function cncSimRepl(): string {
 	return `using "platforms/cpus/stm32f412.repl"
 
 dwt: Miscellaneous.DWT @ sysbus 0xE0001000
@@ -108,7 +111,8 @@ dwt: Miscellaneous.DWT @ sysbus 0xE0001000
 adc1: Python.PythonPeripheral @ sysbus 0x40012000
     size: 0x400
     initable: true
-    filename: "${adcPyPath}"
+    script: '''
+${ADC_PY}'''
 
 timer5:
     frequency: 96000000
@@ -294,14 +298,17 @@ export function runCncSim(root: string, s: ContractSnapshot, dir: string): CncSi
 		const why = fw.out.split("\n").filter((l) => / error|FAILED/.test(l)).slice(0, 5).join("; ") || fw.out.slice(-400)
 		return { result: "fail", checks: [{ name: "simulation build", ok: false, detail: `grblHAL's simulation build failed: ${why}` }], knownLimits: CNC_SIM_LIMITS, wallS: wallS() }
 	}
-	writeFileSync(join(dir, "adc.py"), ADC_PY)
-	writeFileSync(join(dir, "cnc.repl"), cncSimRepl(join(dir, "adc.py")))
+	writeFileSync(join(dir, "cnc.repl"), cncSimRepl())
 	const uart = join(dir, "uart.txt")
 	writeFileSync(uart, "")
-	writeFileSync(join(dir, "scenario.resc"), cncSimScript({ repl: join(dir, "cnc.repl"), elf: fw.elf, uart, settings: settings.map((x) => `$${x.id}=${x.value}`), plan }))
-	const r = spawnSync("./renode", ["--disable-xwt", "--console", "-e", `include @${join(dir, "scenario.resc")}; quit`], { cwd: renodeDir(root), encoding: "utf8", timeout: 900_000, maxBuffer: 256 * 1024 * 1024 })
+	// Every file named relative to dir, where Renode runs (its "@" paths resolve against the working folder; its own
+	// platforms/ against its install): the scenario's files never carry the machine's absolute paths (S16).
+	const elf = relative(dir, fw.elf).split(sep).join("/")
+	writeFileSync(join(dir, "scenario.resc"), cncSimScript({ repl: "cnc.repl", elf, uart: "uart.txt", settings: settings.map((x) => `$${x.id}=${x.value}`), plan }))
+	const r = spawnSync(join(renodeDir(root), "renode"), ["--disable-xwt", "--console", "-e", "include @scenario.resc; quit"], { cwd: dir, encoding: "utf8", timeout: 900_000, maxBuffer: 256 * 1024 * 1024 })
 	const out = `${r.stdout ?? ""}${r.stderr ?? ""}`
-	writeFileSync(join(dir, "renode.log"), out)
+	// Renode's own log echoes the absolute paths it resolved and its install folder: stripped as it is written.
+	writeFileSync(join(dir, "renode.log"), stripMachineText(out, machineIds(dir), { log: true }))
 	const res = { ...judgeCncSim(readFileSync(uart, "utf8"), out, plan), wallS: wallS() }
 	writeFileSync(join(dir, "result.json"), JSON.stringify(res, null, 1))
 	// The toolpath for get_pictures (py/cnc_pictures.py), with the work area it ran on.

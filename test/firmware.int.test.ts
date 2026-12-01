@@ -1,8 +1,8 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { existsSync, readFileSync } from "node:fs"
+import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { mkdtemp, rm } from "node:fs/promises"
-import { tmpdir } from "node:os"
+import { homedir, tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { checkConsistency } from "../src/contract/consistency.ts"
 import { buildFirmware } from "../src/tools/firmware.ts"
@@ -23,6 +23,11 @@ test("fixture firmware builds and its pins match the contract", { skip, timeout:
 		assert.equal(firmware.revision, 6)
 		assert.equal(firmware.pins.I2C_SDA, 8)
 		assert.deepEqual(checkConsistency(fixtureContract(), { firmware }), [])
+		// The image carries no path from the machine that built it (pio-env.ts maps the home folder to ~; audit P6).
+		const build = join(dir, ".pio", "build")
+		const images = readdirSync(build).flatMap((e) => ["firmware.bin", "firmware.elf"].map((f) => join(build, e, f))).filter(existsSync)
+		assert.ok(images.length > 0, "an image was built")
+		for (const f of images) assert.equal(readFileSync(f).includes(Buffer.from(homedir())), false, `${f} names ${homedir()}`)
 	} finally {
 		await rm(dir, { recursive: true, force: true })
 	}

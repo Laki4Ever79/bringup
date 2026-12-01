@@ -1,6 +1,9 @@
 // The measured pass for a board change (lead-2, 27 Nov 2026: "make that pass one command … so every future board change
 // is measured the same way"). Six cases, one at a time (each wants the machine to itself):
-//   cnc        the CNC controller at 81×66 mm (test/fixtures/cnc-81x66.json), a contract build
+//   cnc        the CNC controller (test/fixtures/cnc-81x66.json), a contract build at its compact size (82×67 mm)
+//   cnc-tight  the same at the fixture's own 81×66 mm, 1 mm below its minimum (82×65): placement under pressure. Not in
+//              the default set (about 20 min); --only cnc-tight
+
 //   arm        the arm controller, 4 layers (test/fixtures/arm-mock-rev14.json), a contract build
 //   rover      a mock rover run (briefs/rover.md --mock), Freerouting on
 //   rover-nofr the same without Freerouting (BRINGUP_FREEROUTING=off, BRINGUP_TOOLCHAIN=local): the free tier's and CI's path
@@ -25,6 +28,7 @@ import { tmpdir } from "node:os"
 import { fileURLToPath } from "node:url"
 import { join, resolve } from "node:path"
 import { connectorsOntoEdges } from "../src/contract/consistency.ts"
+import { compactOutline, placesAll, resized } from "../src/contract/space.ts"
 import type { ContractSnapshot } from "../src/contract/types.ts"
 import { buildBoard } from "../src/tools/board.ts"
 import { detectEnvironment } from "../src/tools/env.ts"
@@ -39,11 +43,17 @@ export interface PassResult {
 	unconnected: number | null
 	byType: Record<string, number>
 	silk: number
+	// The size built, when not the fixture's own: below its minimum the fixture is built at compactOutline.
+	sizeMm?: string
 }
 
 const ROOT = resolve(import.meta.dirname, "..")
-const CASES = ["cnc", "arm", "rover", "rover-nofr", "repeat49", "cnc3-real"] as const
-const CONTRACTS: Record<string, string> = { cnc: "test/fixtures/cnc-81x66.json", arm: "test/fixtures/arm-mock-rev14.json", repeat49: "test/fixtures/rover-nofr-49x29-rev13.json", "cnc3-real": "test/fixtures/cnc3-real-rev28.json" }
+const CASES = ["cnc", "arm", "rover", "rover-nofr", "repeat49", "cnc3-real", "cnc-tight"] as const
+// The default set: cnc-tight only on --only (a build that often can't place everything; about 20 min).
+const DEFAULT_CASES = CASES.filter((c) => c !== "cnc-tight")
+// Built at the fixture's own size even below its minimum.
+const TIGHT = new Set(["cnc-tight"])
+const CONTRACTS: Record<string, string> = { cnc: "test/fixtures/cnc-81x66.json", "cnc-tight": "test/fixtures/cnc-81x66.json", arm: "test/fixtures/arm-mock-rev14.json", repeat49: "test/fixtures/rover-nofr-49x29-rev13.json", "cnc3-real": "test/fixtures/cnc3-real-rev28.json" }
 // A case's fixed bar, checked on every pass whatever before says (a regression when missed).
 export const EXPECT: Record<string, { verdict: RegExp; text: string }> = { "cnc3-real": { verdict: /^ROUTED.* 4L$/, text: "ROUTED on 4 layers, DRC 0/0" } }
 const REPEATS = 3
@@ -51,8 +61,19 @@ const REPEATS = 3
 export const silkOf = (byType: Record<string, number>) => Object.entries(byType).filter(([k]) => k.startsWith("silk")).reduce((t, [, n]) => t + n, 0)
 
 // A contract's board, built as scripts/board.ts does.
+// A fixture's size goes stale when its design changes after it was saved (lead-2, 30 Nov 2026: cnc-81x66 sat 1 mm under
+// its minimum of 82×65 once parts were added, and 30 of its 32 layouts left a header out). Below its minimum (not every
+// part placed at its own size) it is built at compactOutline, the size a run's architect would be asked for.
+export function sizedFixture(s: ContractSnapshot, tight = false): { s: ContractSnapshot; sizeMm?: string } {
+	const o = s.values.outline
+	if (tight || !o || placesAll(s, o.widthMm, o.heightMm)) return { s }
+	const c = compactOutline(s)
+	return c ? { s: resized(s, c.widthMm, c.heightMm), sizeMm: `${c.widthMm}×${c.heightMm}` } : { s }
+}
+
 async function contractCase(name: string): Promise<PassResult> {
-	const s = JSON.parse(readFileSync(join(ROOT, CONTRACTS[name]), "utf8")) as ContractSnapshot
+	const sized = sizedFixture(JSON.parse(readFileSync(join(ROOT, CONTRACTS[name]), "utf8")) as ContractSnapshot, TIGHT.has(name))
+	const s = sized.s
 	// Connectors packed onto the edges as a run does before its build (scripts/board.ts the same).
 	const packed = connectorsOntoEdges(s)
 	if (packed) s.values.connectors = packed
@@ -63,9 +84,9 @@ async function contractCase(name: string): Promise<PassResult> {
 		const b = await buildBoard(env, dir, s, s.revision ?? 1)
 		const byType = b.drc?.byType ?? {}
 		const clean = b.drc && b.drc.errors === 0 && b.drc.unconnected === 0
-		return { case: name, verdict: clean ? `ROUTED${b.routedBy ? ` (${b.routedBy})` : ""}${b.layers === 4 ? " 4L" : ""}` : "DRC errors", seconds: Math.round((Date.now() - t0) / 1000), builds: b.layoutsTried ?? 1, failed: 0, errors: b.drc?.errors ?? null, unconnected: b.drc?.unconnected ?? null, byType, silk: silkOf(byType) }
+		return { case: name, verdict: clean ? `ROUTED${b.routedBy ? ` (${b.routedBy})` : ""}${b.layers === 4 ? " 4L" : ""}` : "DRC errors", seconds: Math.round((Date.now() - t0) / 1000), builds: b.layoutsTried ?? 1, failed: 0, errors: b.drc?.errors ?? null, unconnected: b.drc?.unconnected ?? null, byType, silk: silkOf(byType), ...(sized.sizeMm ? { sizeMm: sized.sizeMm } : {}) }
 	} catch (e) {
-		return { case: name, verdict: `FAILED: ${String(e).split("\n")[0].slice(0, 80)}`, seconds: Math.round((Date.now() - t0) / 1000), builds: 0, failed: 1, errors: null, unconnected: null, byType: {}, silk: 0 }
+		return { case: name, verdict: `FAILED: ${String(e).split("\n")[0].slice(0, 80)}`, seconds: Math.round((Date.now() - t0) / 1000), builds: 0, failed: 1, errors: null, unconnected: null, byType: {}, silk: 0, ...(sized.sizeMm ? { sizeMm: sized.sizeMm } : {}) }
 	} finally {
 		rmSync(dir, { recursive: true, force: true })
 	}
@@ -113,7 +134,7 @@ export function busy(): string[] {
 }
 
 const fmtTypes = (t: Record<string, number>) => Object.entries(t).sort().map(([k, n]) => `${k} ${n}`).join(", ") || "-"
-const row = (r: PassResult | undefined) => (r ? `${r.verdict} · ${r.seconds} s · ${r.builds} builds${r.failed ? ` (${r.failed} failed)` : ""} · DRC ${r.errors ?? "?"}/${r.unconnected ?? "?"} · silk ${r.silk}` : "-")
+const row = (r: PassResult | undefined) => (r ? `${r.verdict}${r.sizeMm ? ` at ${r.sizeMm}` : ""} · ${r.seconds} s · ${r.builds} builds${r.failed ? ` (${r.failed} failed)` : ""} · DRC ${r.errors ?? "?"}/${r.unconnected ?? "?"} · silk ${r.silk}` : "-")
 
 // The table, before → after per case, then the warnings by type.
 export function table(after: PassResult[], before: PassResult[] = []): string {
@@ -175,7 +196,7 @@ export function repeatResult(name: string, runs: PassResult[]): PassResult {
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
 	const args = process.argv.slice(2)
 	const val = (flag: string) => (args.includes(flag) ? args[args.indexOf(flag) + 1] : undefined)
-	const only = val("--only")?.split(",") ?? [...CASES]
+	const only = val("--only")?.split(",") ?? [...DEFAULT_CASES]
 	const unknown = only.filter((c) => !(CASES as readonly string[]).includes(c))
 	if (unknown.length) throw new Error(`unknown case(s): ${unknown.join(", ")} (cases: ${CASES.join(", ")})`)
 	const others = busy()

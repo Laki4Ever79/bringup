@@ -12,6 +12,7 @@ import { STUDIO } from "../brand/names.js"
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs"
 import { homedir } from "node:os"
 import { join, relative, sep } from "node:path"
+import { machineIds, stripMachine } from "../machine-details.ts"
 import { applyCommands } from "./apply.ts"
 import { diffFile, fileState, syncable, type Command, type FileChange, type FileState } from "./protocol.ts"
 
@@ -36,7 +37,8 @@ export interface ConnectorOpts {
 export const PUBLIC_NOTICE = `Your designs on ${STUDIO} Free are public: anyone can see their files, 3D and simulation. Your brief, change requests and agent logs stay private; the design's title (which you can edit) is public. Someone you send a share link sees the design as a teammate would. Go Private to keep a design private.`
 const noticeMarker = () => join(process.env.BRINGUP_HOME ?? join(homedir(), ".bringup"), "public-notice-seen")
 
-type Sent = FileState & { mtimeMs: number }
+// size and sha256 are of what was sent (the file without the machine's details); rawSize is the file's own size on disk.
+type Sent = FileState & { mtimeMs: number; rawSize: number }
 
 // Every file of the run worth sending, path relative with "/" separators. Skipped folders aren't walked at all.
 function walk(root: string): { path: string; full: string; size: number; mtimeMs: number }[] {
@@ -87,6 +89,9 @@ export function startConnector(runDir: string, runId: string, opts: ConnectorOpt
 	const interval = opts.intervalMs ?? 1000
 	const log = opts.log ?? (() => {})
 	const sent = new Map<string, Sent>()
+	// The machine's home folder, user and host names and the run's own path never leave it (S16, src/machine-details.ts):
+	// every text file is stripped of them before it is diffed and sent.
+	const ids = machineIds(runDir)
 	let stopped = false
 	const cancel = new AbortController()
 	let warned = false
@@ -127,16 +132,16 @@ export function startConnector(runDir: string, runId: string, opts: ConnectorOpt
 		let bytes = 0
 		for (const x of files) {
 			const prev = sent.get(x.path)
-			if (prev && prev.size === x.size && prev.mtimeMs === x.mtimeMs) continue
+			if (prev && prev.rawSize === x.size && prev.mtimeMs === x.mtimeMs) continue
 			let content: Buffer
 			try {
-				content = readFileSync(x.full)
+				content = stripMachine(readFileSync(x.full), ids, x.path)
 			} catch {
 				continue
 			}
 			const st = fileState(content)
 			if (prev && prev.sha256 === st.sha256 && prev.size === st.size) {
-				sent.set(x.path, { ...prev, mtimeMs: x.mtimeMs })
+				sent.set(x.path, { ...prev, mtimeMs: x.mtimeMs, rawSize: x.size })
 				continue
 			}
 			const c = diffFile(prev, content, x.path)
@@ -144,7 +149,7 @@ export function startConnector(runDir: string, runId: string, opts: ConnectorOpt
 			if (changes.length && bytes + size > MAX_BATCH_BYTES) break
 			bytes += size
 			changes.push(c)
-			after.set(x.path, { ...st, mtimeMs: x.mtimeMs })
+			after.set(x.path, { ...st, mtimeMs: x.mtimeMs, rawSize: x.size })
 		}
 		for (const p of sent.keys()) if (!now.has(p)) (changes.push({ path: p, kind: "delete" }), after.set(p, null))
 		if (!changes.length) return true

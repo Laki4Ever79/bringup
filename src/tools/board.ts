@@ -7,8 +7,8 @@ import { connectorClashes, pinPartsMissing, pinsWithoutMcu, WAITING_ON_CONTRACT,
 import type { ContractSnapshot } from "../contract/types.ts"
 import { holesFromCircuitJson, netsFromCircuitJson, partsFromCircuitJson, placementsFromCircuitJson } from "./board-nets.ts"
 import { kicadCli, toolPath, type Env } from "./env.ts"
-import { FAB_RULES, runDrc } from "./drc.ts"
-import { freeroute, freeroutingAvailable, FREEROUTING_MISSING } from "./freerouting.ts"
+import { FAB_RULES, runDrc, BODY_KEEPOUT, type BodyCopper, type DrcSummary } from "./drc.ts"
+import { bodyKeepouts, freeroute, freeroutingAvailable, FREEROUTING_MISSING } from "./freerouting.ts"
 import { narrowNets, netCopper } from "./track-widths.ts"
 import { bodyBox, keepoutBoxes, nudgeVias, viasInPads, type Box } from "./via-edge.ts"
 import { alternatePinLabels, hideReferences, pinLabelsToFab, raiseSilkText } from "./silk.ts"
@@ -316,6 +316,9 @@ async function buildBoardAt(env: Env, dir: string, s: ContractSnapshot, revision
 				mkdirSync(dir, { recursive: true })
 				cpSync(join(out, "build.log"), join(dir, `layout-${tried}.log`))
 			}
+			// And why it failed, first: a layout tscircuit built (exit 0) that a later check refused left only tscircuit's
+			// success in its log (the rover's layout 2, 30 Nov 2026).
+			if (existsSync(join(dir, `layout-${tried}.log`))) writeFileSync(join(dir, `layout-${tried}.log`), `${error instanceof Error ? error.message.replaceAll(out, dir) : String(error)}\n\n${readFileSync(join(dir, `layout-${tried}.log`), "utf8")}`)
 			rmSync(out, { recursive: true, force: true })
 			lastError = error instanceof Error ? new Error(error.message.replaceAll(out, dir)) : error
 			nonClean++
@@ -410,6 +413,13 @@ async function buildIn(env: Env, work: string, s: ContractSnapshot, revision: nu
 	if (existsSync(modules) && !existsSync(join(work, "node_modules"))) symlinkSync(modules, join(work, "node_modules"), "dir")
 	const build = await run(env.tsci!, ["build", "board.circuit.tsx", "--kicad-project"], { cwd: work, timeoutMs: 300_000, env: { PATH: toolPath(env) } })
 	const circuitPath = join(work, "dist/board/circuit.json")
+	// A body with no copper allowed under it but its pads (its catalog keepout, from its datasheet: the SHT40's) gets a
+	// rule area on the board before anything routes there: Freerouting routes round it, the pours are cut out of it, and
+	// the DRC flags a track or via tscircuit's router put in it (it can't keep out of one: c5f8798b). It stays on the
+	// board, so a refill in KiCad keeps out of it too (lead-2, 29 Nov 2026: one catalog field drives all three).
+	const sizes = Object.fromEntries((s.values.parts ?? []).flatMap((p) => { const lw = noCopperUnder(p); return lw ? [[p.ref, lw]] : [] }))
+	const kicadPcb = join(work, "dist/board/kicad/board.kicad_pcb")
+	if (Object.keys(sizes).length && existsSync(kicadPcb)) await bodyKeepouts(env.root, work, "dist/board/kicad/board.kicad_pcb", sizes)
 	// Placed only: Freerouting routes it (src/tools/freerouting.ts).
 	if (placement.routingDisabled && build.code === 0 && existsSync(circuitPath)) {
 		const why = await freeroute(env.root, work, "dist/board/kicad/board.kicad_pcb", new Map([...routedWidths(s, true)].filter(([n]) => !planeRails(s).includes(n))), boardLayers(s).layers === 4)
@@ -471,6 +481,13 @@ async function buildIn(env: Env, work: string, s: ContractSnapshot, revision: nu
 		writeFileSync(pcbFile, fix(readFileSync(pcbFile, "utf8"), drc.labelRefs))
 		drc = await runDrc(env, work, pcbRel, "dist/board/kicad/board.kicad_pro", usbRefs)
 	}
+	// Without Freerouting (the free tier) nothing can route round a body's keepout: tscircuit's router ignores it. A track
+	// or via there is then a warning the report shows, not an error that would fail every layout of the board.
+	if (drc && !freeroutingAvailable(env.root)) {
+		drc = waiveBodyCopper(drc, (s.values.parts ?? []).filter((p) => p.ref in sizes).map((p) => ({ ref: p.ref, mpn: p.mpn ?? "", ...(p.role ? { role: p.role } : {}) })))
+		// Beside drc.json, for run_summary (it reads the board's folder).
+		if (drc.bodyCopper) writeFileSync(join(work, "body-copper.json"), JSON.stringify(drc.bodyCopper))
+	}
 	// A build tscircuit refused only for a via on a pad counts when the via fix-ups left it clean; with any DRC error left
 	// it fails as tscircuit said, as before: kept as the best board so far, its placement steered Freerouting away from
 	// the first layout's, where it routed clean (the 64×25 rover: 4 clearance errors kept over Freerouting's 0, 29 Nov 2026).
@@ -501,9 +518,18 @@ async function buildIn(env: Env, work: string, s: ContractSnapshot, revision: nu
 	}
 }
 
+export { BODY_KEEPOUT }
 // Keepouts are routing hints for tscircuit's autorouter (it can't see a connector's locating holes and drops vias next
 // to them), not fab rules: KiCad would read them as rule areas and flag the connector's own pads inside. Removes every
 // top-level zone that is a keepout from the exported board, leaving copper zones alone.
+// The free tier's DRC: copper in a body's keepout (KiCad's items_not_allowed; the body areas are the only rule areas
+// left on the board) counted as warnings, and named, rather than as errors.
+export function waiveBodyCopper(drc: DrcSummary, parts: BodyCopper["parts"]): DrcSummary {
+	const n = drc.byType.items_not_allowed ?? 0
+	if (!n) return drc
+	return { ...drc, errors: drc.errors - n, warnings: drc.warnings + n, bodyCopper: { items: n, parts }, firstError: drc.errors - n > 0 ? drc.firstError : null }
+}
+
 export function stripKeepouts(pcb: string): string {
 	let out = ""
 	let i = 0
@@ -518,7 +544,8 @@ export function stripKeepouts(pcb: string): string {
 		}
 		const block = pcb.slice(at, end + 1)
 		const lineStart = pcb.lastIndexOf("\n", at) + 1
-		out += pcb.slice(i, /\(keepout\b/.test(block) ? lineStart : end + 1)
+		// A body's keepout (BODY_KEEPOUT) is a fab rule, not a hint: it stays.
+		out += pcb.slice(i, /\(keepout\b/.test(block) && !block.includes(`(name "${BODY_KEEPOUT}")`) ? lineStart : end + 1)
 		i = end + 1
 	}
 }

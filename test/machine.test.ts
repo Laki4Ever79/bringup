@@ -405,3 +405,16 @@ test("S20-R3: the whole change up to 2,000 characters, past that how much is hid
 	assert.match(text, /> # A soil logger\n {2}> Battery, outdoors\.\n {2}> LoRa radio\.\n {2}> 40 x 30 mm\.\n {2}> IP65 case\./)
 	assert.doesNotMatch(text, /Line seven/)
 })
+
+test("P6: every firmware build maps the home folder and the project folder out of the image", async () => {
+	const { olderGcc, pioBuildEnv, prefixMapFlags } = await import("../src/tools/pio-env.ts")
+	assert.equal(prefixMapFlags("/w/proj", "/home/ana"), "-ffile-prefix-map=/home/ana=~ -ffile-prefix-map=/w/proj=.")
+	assert.equal(prefixMapFlags("/w/my proj", "/home/ana"), "-ffile-prefix-map=/home/ana=~", "a path with a space is left out, not broken")
+	const env = pioBuildEnv("/w/proj", "-DX=1", { PATH: "/bin", PLATFORMIO_BUILD_FLAGS: "-include s.h" }, "/home/ana")
+	assert.equal(env.PLATFORMIO_BUILD_FLAGS, "-ffile-prefix-map=/home/ana=~ -ffile-prefix-map=/w/proj=. -include s.h -DX=1")
+	assert.equal(env.PATH, "/bin")
+	// An older GCC (grblHAL's 7.2 ARM toolchain) gets debug-info maps only; a refusal of the newer flag is recognised.
+	assert.equal(prefixMapFlags("/w/proj", "/home/ana", "debug"), "-fdebug-prefix-map=/home/ana=~ -fdebug-prefix-map=/w/proj=.")
+	assert.equal(olderGcc("arm-none-eabi-gcc: error: unrecognized command line option '-ffile-prefix-map=/home/ana=~'"), true)
+	assert.equal(olderGcc("error: 'x' undeclared"), false)
+})

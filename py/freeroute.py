@@ -11,6 +11,11 @@
       the widening alone (for a board routed elsewhere and for the test).
   freeroute.py refill <board.kicad_pcb> <out.kicad_pcb>
       refills the copper pours only (the same step, for a board routed elsewhere and for the test).
+  freeroute.py bodies <board.kicad_pcb> <out.kicad_pcb> <bodies.json>
+      a rule area with no copper under each part's body ({ref: [length_mm, width_mm]}: the catalog's keepout, from its
+      datasheet), on every copper layer, its own pads and the strip from each pad to the body's edge left out on the
+      pads' layer; the pours' fill cut out of it. It stays on the board: Freerouting routes round it, KiCad's DRC flags
+      what lands in it, and every refill keeps out of it.
 """
 import json
 import math
@@ -19,6 +24,7 @@ import sys
 import pcbnew
 
 KEEPOUT = "bringup-edge-keepout"
+BODY = "bringup-body-keepout"
 
 
 def edge_ring(board, mm):
@@ -86,6 +92,139 @@ def inner_keepout(board):
     for (px, py) in ((box.GetLeft(), box.GetTop()), (box.GetRight(), box.GetTop()), (box.GetRight(), box.GetBottom()), (box.GetLeft(), box.GetBottom())):
         o.Append(px, py)
     board.Add(z)
+
+
+# "No copper under the sensor other than at the pin pads" (SHT4x datasheet V7.3, Figure 17; the catalog's keepout). The
+# body's box (its length along the footprint's x, turned with it) on every copper layer; on the pads' own layer less
+# each pad and the strip from the pad out to the body's nearest edge, where its track leaves. Rotations in steps of 90°
+# (the placer's); any other angle takes the turned box's bounds.
+def rect(x0, y0, x1, y1):
+    s = pcbnew.SHAPE_POLY_SET()
+    s.NewOutline()
+    for (x, y) in ((x0, y0), (x1, y0), (x1, y1), (x0, y1)):
+        s.Append(int(x), int(y))
+    return s
+
+
+def body_shapes(fp, length_mm, width_mm, escape_mm=0.0):
+    c = fp.GetPosition()
+    deg = fp.GetOrientationDegrees() % 180
+    if abs(deg - 90) < 1e-6:
+        hx, hy = pcbnew.FromMM(width_mm) / 2, pcbnew.FromMM(length_mm) / 2
+    elif deg < 1e-6 or abs(deg - 180) < 1e-6:
+        hx, hy = pcbnew.FromMM(length_mm) / 2, pcbnew.FromMM(width_mm) / 2
+    else:
+        a = math.radians(deg)
+        hx = (abs(math.cos(a)) * pcbnew.FromMM(length_mm) + abs(math.sin(a)) * pcbnew.FromMM(width_mm)) / 2
+        hy = (abs(math.sin(a)) * pcbnew.FromMM(length_mm) + abs(math.cos(a)) * pcbnew.FromMM(width_mm)) / 2
+    x0, y0, x1, y1 = c.x - hx, c.y - hy, c.x + hx, c.y + hy
+    full = rect(x0, y0, x1, y1)
+    own = pcbnew.SHAPE_POLY_SET(full)
+    # Each pad's way out to the body's nearest edge, at least escape_mm across (a track and its clearance on both
+    # sides): a strip only as wide as the SHT40's 0.3 mm pads let Freerouting reach none of them (rover, 30 Nov 2026: 9
+    # connections unrouted, the build fell back to tscircuit's copper under the body).
+    half = int(pcbnew.FromMM(escape_mm) / 2)
+    for p in fp.Pads():
+        bb = p.GetBoundingBox()
+        l, t, r, bt = bb.GetLeft(), bb.GetTop(), bb.GetRight(), bb.GetBottom()
+        gaps = {"l": l - x0, "r": x1 - r, "t": t - y0, "b": y1 - bt}
+        far = pcbnew.FromMM(1)
+        cx, cy = (l + r) // 2, (t + bt) // 2
+        # Across a way out to the left or right: the pad's height and the escape; to the top or bottom: its width.
+        yt, yb = min(t, cy - half), max(bt, cy + half)
+        xl, xr = min(l, cx - half), max(r, cx + half)
+        way = {"l": rect(x0 - far, yt, r, yb), "r": rect(l, yt, x1 + far, yb), "t": rect(xl, y0 - far, xr, bt), "b": rect(xl, t, xr, y1 + far)}
+        for side in escape_sides(gaps, 2 * half):
+            own.BooleanSubtract(way[side])
+    return full, own
+
+
+# The edges a pad escapes to: the nearest, and any other nearer than an escape's width (the SHT40's corner pads cross
+# the side edge and sit 0.2 mm from the top or bottom one). The rule's intent (lead-2, 30 Nov 2026): nothing under the
+# body but a pad's escape to its nearest edge. src/codegen/circuit.ts bodyEscapeSides is the same rule for tscircuit.
+def escape_sides(gaps, escape):
+    nearest = min(gaps, key=gaps.get)
+    return [k for k in gaps if k == nearest or gaps[k] < escape]
+
+
+def rule_area(b, poly, layers, name):
+    for i in range(poly.OutlineCount()):
+        z = pcbnew.ZONE(b)
+        z.SetIsRuleArea(True)
+        z.SetDoNotAllowTracks(True)
+        z.SetDoNotAllowVias(True)
+        z.SetDoNotAllowPads(False)
+        z.SetDoNotAllowFootprints(False) if hasattr(z, "SetDoNotAllowFootprints") else None
+        z.SetDoNotAllowZoneFills(True) if hasattr(z, "SetDoNotAllowZoneFills") else z.SetDoNotAllowCopperPour(True)
+        z.SetZoneName(name)
+        z.SetLayerSet(layers)
+        o = z.Outline()
+        o.NewOutline()
+        line = poly.Outline(i)
+        for k in range(line.PointCount()):
+            o.Append(line.CPoint(k).x, line.CPoint(k).y)
+        b.Add(z)
+
+
+# Over a track and its clearance on both sides, so a router isn't on the edge of a pad's way out.
+ESCAPE_MARGIN_MM = 0.05
+
+
+# How wide a pad's way out from under a body must be: the widest of the rules it will be routed by (the track and
+# clearance the DSN sets, passed in) and the board's own (its default net class, tscircuit's), each a track with its
+# clearance on both sides, plus a margin.
+def escape_width(b, track_mm, clearance_mm):
+    nc = b.GetDesignSettings().m_NetSettings.GetDefaultNetclass()
+    own = pcbnew.ToMM(nc.GetTrackWidth()) + 2 * pcbnew.ToMM(nc.GetClearance())
+    return max(track_mm + 2 * clearance_mm, own) + ESCAPE_MARGIN_MM
+
+
+def bodies(b, sizes, track_mm=0.0, clearance_mm=0.0):
+    escape_mm = escape_width(b, track_mm, clearance_mm)
+    placed = []
+    for fp in b.GetFootprints():
+        lw = sizes.get(fp.GetReference())
+        if not lw:
+            continue
+        full, own = body_shapes(fp, lw[0], lw[1], escape_mm)
+        pad_layer = pcbnew.B_Cu if fp.IsFlipped() else pcbnew.F_Cu
+        # The board's own copper layers: a set with layers the board hasn't is saved as its first one only (In1 on a
+        # 2-layer board).
+        others = pcbnew.LSET()
+        for l in b.GetEnabledLayers().CuStack():
+            if l != pad_layer:
+                others.AddLayer(l)
+        mine = pcbnew.LSET()
+        mine.AddLayer(pad_layer)
+        rule_area(b, own, mine, BODY)
+        rule_area(b, full, others, BODY)
+        placed.append(fp.GetReference())
+    # The pours' fill as drawn (tscircuit's, before any refill) cut out of the areas, each layer by its own.
+    areas = [z for z in b.Zones() if z.GetIsRuleArea() and z.GetZoneName() == BODY]
+    for z in [z for z in b.Zones() if not z.GetIsRuleArea()]:
+        for l in z.GetLayerSet().Seq():
+            fill = pcbnew.SHAPE_POLY_SET(z.GetFilledPolysList(l))
+            before = fill.Area()
+            for a in areas:
+                if a.IsOnLayer(l):
+                    fill.BooleanSubtract(a.Outline())
+            if fill.Area() != before:
+                # A fill is kept fractured (its holes as slits): unfractured, KiCad read the cut GND pour as copper
+                # over every track and pad inside it (the rover, 30 Nov 2026: 23 clearance errors).
+                fill.Fracture()
+                z.SetFilledPolysList(l, fill)
+    return placed
+
+
+# A body's rule area (bodies()) the item lands in, on any of the given layers.
+def in_rule_area(b, item, layers):
+    for z in b.Zones():
+        if not z.GetIsRuleArea() or z.GetZoneName() != BODY:
+            continue
+        for l in layers:
+            if z.IsOnLayer(l) and item.GetEffectiveShape(l).Collide(z.Outline().Outline(0)):
+                return True
+    return False
 
 
 def dsn(pcb, out, track, clearance, via, drill, edge):
@@ -180,7 +319,7 @@ def widen(b, widths, clearance, edge):
             w = want
             while w > have:
                 t.SetWidth(w)
-                if fits(t, layer, others, clr, inner) and clear_of_holes(t, layer, net, holes, hole_clr):
+                if fits(t, layer, others, clr, inner) and clear_of_holes(t, layer, net, holes, hole_clr) and not in_rule_area(b, t, [layer]):
                     break
                 w -= pcbnew.FromMM(STEP_MM)
             if w <= have:
@@ -289,7 +428,7 @@ def stitch(b, nets, clearance, edge):
             # unjoined once ground left the router).
             if min(pad.GetSize().x, pad.GetSize().y) >= pcbnew.FromMM(STITCH_VIA_MM[0] + 0.1) and in_region(net, c):
                 v = via_at(pad, c)
-                if free(v, net, [l for l in copper_layers if l != layer]) and holes_ok(c, net):
+                if free(v, net, [l for l in copper_layers if l != layer]) and holes_ok(c, net) and not in_rule_area(b, v, copper_layers):
                     b.Add(v)
                     joined.add(pad.m_Uuid.AsString())
                     continue
@@ -324,6 +463,8 @@ def stitch(b, nets, clearance, edge):
                     # Drill to drill, whatever the net (FAB_RULES.minHoleToHoleMm): a stitch via landed on a GND via
                     # Freerouting had put there (the arm, 26 Nov 2026: 6 hole_to_hole at 0 mm).
                     ok = ok and all(drill_gap(pos, STITCH_VIA_MM[1], h) >= HOLE_TO_HOLE_MM for h in holes)
+                    # Not under a body with no copper allowed (bodies(): the SHT40's).
+                    ok = ok and not in_rule_area(b, via, copper_layers) and not in_rule_area(b, t, [layer])
                     if ok:
                         b.Add(via)
                         b.Add(t)
@@ -355,7 +496,7 @@ def stitch(b, nets, clearance, edge):
             t.SetWidth(pcbnew.FromMM(STITCH_TRACK_MM))
             t.SetLayer(layer)
             t.SetNet(pad.GetNet())
-            if free(t, net, [layer]):
+            if free(t, net, [layer]) and not in_rule_area(b, t, [layer]):
                 b.Add(t)
                 joined.add(pad.m_Uuid.AsString())
                 break
@@ -398,6 +539,12 @@ if __name__ == "__main__":
         pads = [q for f in b.GetFootprints() for q in f.Pads() if q.GetNetname() in nets and not q.HasHole()]
         vias = [x for x in b.GetTracks() if x.Type() == pcbnew.PCB_VIA_T and x.GetNetname() in nets]
         print("plane nets", sorted(nets), "surface pads", len(pads), "stitch vias", len(vias))
+    elif sys.argv[1] == "bodies":
+        b = pcbnew.LoadBoard(sys.argv[2])
+        with open(sys.argv[4]) as f:
+            track, clearance = (float(sys.argv[5]), float(sys.argv[6])) if len(sys.argv) > 6 else (0.0, 0.0)
+            print("body keepouts", bodies(b, json.load(f), track, clearance), "escape %.3f mm" % escape_width(b, track, clearance))
+        pcbnew.SaveBoard(sys.argv[3], b)
     elif sys.argv[1] == "widen":
         b = pcbnew.LoadBoard(sys.argv[2])
         with open(sys.argv[4]) as f:

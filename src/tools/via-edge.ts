@@ -176,6 +176,13 @@ function padGap(p: [number, number], q: { x: number; y: number; hw: number; hh: 
 	return Math.hypot(Math.max(0, u - q.hw), Math.max(0, v - q.hh))
 }
 
+// A via's ring over a pad's copper: one exactly on its edge (gap 0) is not. The nudge and viasInPads read it alike: before,
+// a ring on the edge, 0.22499999 from it by float, was neither slid off (>= size / 2) nor let through (< size / 2), and
+// refused the layout (tscircuit's router put the rover's GND via against U3's GND pad, its own check passing it, 30 Nov
+// 2026).
+const TOUCH_MM = 1e-6
+const ringOverPad = (p: [number, number], size: number, q: { x: number; y: number; hw: number; hh: number; deg: number }) => padGap(p, q) < size / 2 - TOUCH_MM
+
 // Two vias of one net whose drills are nearer than holeToHoleMm (the router drops them side by side: run 17 rev 41's VBAT
 // and GND pairs 0.11-0.15 mm apart, under JLCPCB's 0.25 mm, where the drills can break into each other) are one via:
 // the first is kept, the others are removed and their trace ends join it. Then every via whose copper is nearer an
@@ -236,7 +243,7 @@ export function nudgeVias(pcb: string, rules: { edgeMm: number; holeMm: number; 
 		finalAt.set(k, at)
 		let [hx, hy] = at
 		for (const q of padsByNet) {
-			if (q.net !== net || padGap([hx, hy], q) >= size / 2 || withinPad([hx, hy], size / 2, q)) continue
+			if (q.net !== net || !ringOverPad([hx, hy], size, q) || withinPad([hx, hy], size / 2, q)) continue
 			// Along the track that leaves this pad for the via first, else straight away from the pad's centre; when that
 			// runs into another net's copper, the nearest spot clear of it, in 45° steps round (the 50×30 fixture: straight
 			// out, the GND via landed on VDD's track beside it).
@@ -344,7 +351,7 @@ export function viasInPads(pcb: string): string[] {
 	for (const v of blocks(pcb, "via")) {
 		const at = point(v.text, "at"), size = value(v.text, "size")
 		if (!at || size === null) continue
-		const q = pads.find((p) => padGap(at, p) < size / 2 && !withinPad(at, size / 2, p))
+		const q = pads.find((p) => ringOverPad(at, size, p) && !withinPad(at, size / 2, p))
 		if (q) out.push(`Via hole at (${fmt(at[0])}mm, ${fmt(at[1])}mm) overlaps SMD pad at (${fmt(q.x)}mm, ${fmt(q.y)}mm)`)
 	}
 	return out

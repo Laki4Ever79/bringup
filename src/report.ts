@@ -1,3 +1,4 @@
+import { bodyCopperNote } from "./tools/drc.ts"
 import { PRODUCT } from "./brand/names.js"
 import { planVsActual, planVsActualText } from "./runner/plan-actual.ts"
 import { standardsSection } from "./contract/standards.ts"
@@ -19,6 +20,7 @@ import { complianceItems } from "./contract/compliance.ts"
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs"
 import type { StockSuggestion } from "./tools/sourcing.ts"
 import { dirname, join } from "node:path"
+import { machineIds, stripMachineText } from "./machine-details.ts"
 import { checkConsistency, type EnclosureArtifact } from "./contract/consistency.ts"
 import { batteryLifeSummary, estimatePower } from "./contract/power.ts"
 import type { BringupState } from "./runtime.ts"
@@ -210,11 +212,14 @@ export function changeRequestsSection(outDir: string): string[] {
 
 // The mechanical interface for the engineer's own housing (requirements.enclosure "own"): interface.md and
 // interface.json beside the report. Returns the .md path, or null without an outline.
+// The board's STEP model is named run-relative (S16: the engineer passes these files on).
 export function writeInterface(outDir: string, s: ContractSnapshot, boardStep: string | null): string | null {
 	const m = mechanicalInterface(s)
 	if (!m) return null
-	writeFileSync(join(outDir, "interface.json"), JSON.stringify({ ...m, boardStep }, null, 2))
-	writeFileSync(join(outDir, "interface.md"), interfaceMarkdown(m, boardStep))
+	const ids = machineIds(outDir)
+	const step = boardStep === null ? null : stripMachineText(boardStep, ids)
+	writeFileSync(join(outDir, "interface.json"), stripMachineText(JSON.stringify({ ...m, boardStep: step }, null, 2), ids))
+	writeFileSync(join(outDir, "interface.md"), stripMachineText(interfaceMarkdown(m, step), ids))
 	return join(outDir, "interface.md")
 }
 
@@ -359,7 +364,9 @@ export function writeReport(outDir: string, s: BringupState, env: Env, settled: 
 		``,
 	]
 	const path = join(outDir, "report.md")
-	writeFileSync(path, lines.join("\n"))
+	// The run's own files run-relative ("trajectory in drive/rev-5/trajectory.json"), the tools' paths under ~, never the
+	// machine's user or host name: report.md is published with the design (S16).
+	writeFileSync(path, stripMachineText(lines.join("\n"), machineIds(outDir), { log: true }))
 	return path
 }
 
@@ -368,7 +375,7 @@ function drcLines(drc: import("./tools/drc.ts").DrcSummary | null | undefined): 
 	if (drc === null) return ["- Design rules (KiCad): not checked (KiCad could not run)"]
 	const types = Object.entries(drc.byType).sort((a, b) => b[1] - a[1]).map(([t, n]) => `${t} ${n}`).join(", ")
 	const own = Object.entries(drc.ownFootprint ?? {}).map(([ref, n]) => `${n === drc.errors ? `${n} of them` : n} inside ${ref}'s own footprint`)
-	return [`- Design rules (KiCad, ${drc.rules}): ${drc.errors} errors, ${drc.warnings} warnings, ${drc.unconnected} unconnected${types ? ` (${types})` : ""}${own.length ? `; ${own.join(", ")} (its vendor land pattern against the fab's generic rule, not the layout)` : ""}${drc.exemptions?.length ? `; ${drc.exemptions.length} rule${drc.exemptions.length === 1 ? "" : "s"}: ${drc.exemptions.join("; ")}` : ""}`]
+	return [`- Design rules (KiCad, ${drc.rules}): ${drc.errors} errors, ${drc.warnings} warnings, ${drc.unconnected} unconnected${types ? ` (${types})` : ""}${own.length ? `; ${own.join(", ")} (its vendor land pattern against the fab's generic rule, not the layout)` : ""}${drc.exemptions?.length ? `; ${drc.exemptions.length} rule${drc.exemptions.length === 1 ? "" : "s"}: ${drc.exemptions.join("; ")}` : ""}`, ...(drc.bodyCopper ? [`- Warning: ${bodyCopperNote(drc.bodyCopper)} (${drc.bodyCopper.items} track or via item${drc.bodyCopper.items === 1 ? "" : "s"})`] : [])]
 }
 export const drcReportLinesForTest = drcLines
 

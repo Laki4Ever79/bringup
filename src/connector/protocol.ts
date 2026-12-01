@@ -30,7 +30,13 @@ export function diffFile(prev: FileState | undefined, next: Buffer, path: string
 // linker outputs, the connector's own bookkeeping (.studio/), a firmware image over 4 MB and anything over 32 MB (a
 // recorded simulation video). grblhal-src: a CNC's vendored grblHAL source tree (thousands of upstream files, its own
 // placeholder passwords), rebuilt on the machine, never part of the design's files.
+// build and install (any depth) and colcon's ros/ws/log: a build's raw trees. colcon's log records the build's whole
+// environment (a native build's API keys with it), and build trees carry the machine's absolute paths (S16).
 const SKIP_DIRS = new Set([".pio", "node_modules", ".work", ".package-work", ".studio", ".git", "grblhal-src"])
+// In any case: a Windows or macOS folder named Build is the same folder.
+const SKIP_DIRS_ANY_CASE = new Set(["build", "install"])
+const SKIP_TREES = [["ros", "ws", "log"]]
+const underTree = (parts: string[]) => SKIP_TREES.some((t) => parts.some((_, i) => i + t.length < parts.length && t.every((seg, k) => parts[i + k].toLowerCase() === seg)))
 export const MAX_FILE_BYTES = 32 * 1024 * 1024
 export const MAX_BIN_BYTES = 4 * 1024 * 1024
 // Files that hold credentials (the firmware template tells people to put WIFI_PASS in include/secrets.h): never synced,
@@ -40,7 +46,7 @@ export function isSecretFileName(name: string): boolean {
 }
 export function syncable(path: string, size: number): boolean {
 	const parts = path.split(/[\\/]/)
-	if (parts.some((p) => SKIP_DIRS.has(p))) return false
+	if (parts.some((p) => SKIP_DIRS.has(p) || SKIP_DIRS_ANY_CASE.has(p.toLowerCase())) || underTree(parts)) return false
 	const name = parts[parts.length - 1]
 	if (name.endsWith(".elf") || isSecretFileName(name)) return false
 	if (name.endsWith(".bin") && size > MAX_BIN_BYTES) return false

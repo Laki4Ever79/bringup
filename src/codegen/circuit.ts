@@ -916,15 +916,78 @@ const SHT4X_LANDS = [
 	{ pin: 4, x: 0.7, y: 0.4 },
 ]
 // "There shall be no copper under the sensor other than at the pin pads" (Figure 17): the catalog part's keepout
-// (noCopperUnder), with its 1.5 mm body. Not as tscircuit keepouts: its router routes through them and then refuses its
-// own board (29 Nov 2026).
+// (noCopperUnder), with its 1.5 mm body. On the board it is a KiCad rule area (py/freeroute.py bodies); in the footprint
+// it is tscircuit keepouts of the same shape, so tscircuit's router keeps out of it too and its first route passes
+// (lead-2, 30 Nov 2026: every rover build broke the rule and went to Freerouting, 105 → 211 s). A keepout over the whole
+// body covered the pads' inner ends, so the router couldn't reach them and routed through it (29 Nov 2026).
+// How wide a pad's way out from under a body is: a track and its clearance on both sides by the rules the board is
+// routed with, and a margin (the rule area's width, freeroute.py escape_width).
+export const BODY_ESCAPE_MARGIN_MM = 0.05
+export const bodyEscapeMm = (): number => ROUTE.trackMm + 2 * ROUTE.clearanceMm + BODY_ESCAPE_MARGIN_MM
+export const BODY_KEEPOUT_PAD_GAP_MM = 0.02
+// The edges a pad escapes to (gaps: from the pad to each edge, negative where it crosses it): the nearest, and any other
+// nearer than an escape's width. py/freeroute.py escape_sides is the same rule for KiCad's rule area.
+export function bodyEscapeSides<K extends string>(gaps: Record<K, number>, escape: number): K[] {
+	const keys = Object.keys(gaps) as K[]
+	const nearest = keys.reduce((a, k) => (gaps[k] < gaps[a] ? k : a))
+	return keys.filter((k) => k === nearest || gaps[k] < escape)
+}
+type Rect = { x0: number; y0: number; x1: number; y1: number }
+// A body's no-copper area in its footprint's frame (mm, y up) as rectangles: on the pads' side the body less each pad
+// and its ways out (escape wide, centred on the pad); on the other side the whole body. The rule's intent (lead-2,
+// 30 Nov 2026): nothing under the body but a pad's escape to its nearest edge. A pad has a way out to its nearest edge
+// and to any other edge nearer it than an escape's width: the SHT40's corner pads cross the side edge and sit 0.2 mm
+// from the top or bottom one, and tscircuit's router leaves a pad either way (the rover's VDD, out through the 0.075 mm
+// strip below its pad, failed its first layout). The strip between two pads stays closed: a track along it fails.
+// For tscircuit each way is a clearance wider all round (clear): its own check wants a trace that far from a keepout
+// ("PCB trace U2.VDD too close to pcb_keepout, gap 0.028 mm", 30 Nov 2026), so a trace it passes lies inside KiCad's way,
+// whose rule area (py/freeroute.py, clear 0) stays the strict check.
+export function bodyKeepoutRects(lands: { x: number; y: number; w: number; h: number }[], body: [number, number], escape = bodyEscapeMm(), clear = ROUTE.clearanceMm): { top: Rect[]; bottom: Rect[] } {
+	const [hx, hy] = [body[0] / 2, body[1] / 2]
+	const whole: Rect = { x0: -hx, y0: -hy, x1: hx, y1: hy }
+	const ways: Rect[] = lands.flatMap((p) => {
+		// The pad grown by a hair: tscircuit counts copper within 0.005 mm of a keepout as over it, so a keepout meeting
+		// the pad's edge refused the board (placement error "Copper for component U2 overlaps a PCB keepout", 30 Nov 2026).
+		const g = BODY_KEEPOUT_PAD_GAP_MM
+		const l = p.x - p.w / 2 - g, r = p.x + p.w / 2 + g, b = p.y - p.h / 2 - g, t = p.y + p.h / 2 + g
+		const gaps = { l: l + hx, r: hx - r, b: b + hy, t: hy - t }
+		const sides = bodyEscapeSides(gaps, escape)
+		const half = escape / 2
+		const [y0, y1] = [Math.min(b, p.y - half), Math.max(t, p.y + half)]
+		const [x0, x1] = [Math.min(l, p.x - half), Math.max(r, p.x + half)]
+		const way = { l: { x0: -hx - 1, y0, x1: r, y1 }, r: { x0: l, y0, x1: hx + 1, y1 }, b: { x0, y0: -hy - 1, x1, y1: t }, t: { x0, y0: b, x1, y1: hy + 1 } }
+		return sides.map((k) => ({ x0: way[k].x0 - clear, y0: way[k].y0 - clear, x1: way[k].x1 + clear, y1: way[k].y1 + clear }))
+	})
+	// The grid of every edge; a cell is kept when it is in the body and in no way out; cells merge along each row.
+	const xs = [...new Set([-hx, hx, ...ways.flatMap((w) => [w.x0, w.x1])].filter((x) => x >= -hx && x <= hx))].sort((a, z) => a - z)
+	const ys = [...new Set([-hy, hy, ...ways.flatMap((w) => [w.y0, w.y1])].filter((y) => y >= -hy && y <= hy))].sort((a, z) => a - z)
+	const top: Rect[] = []
+	for (let j = 0; j < ys.length - 1; j++) {
+		let run: Rect | null = null
+		for (let i = 0; i < xs.length - 1; i++) {
+			const cx = (xs[i] + xs[i + 1]) / 2, cy = (ys[j] + ys[j + 1]) / 2
+			const free = !ways.some((w) => cx > w.x0 && cx < w.x1 && cy > w.y0 && cy < w.y1)
+			if (free && run) run.x1 = xs[i + 1]
+			else if (free) run = { x0: xs[i], y0: ys[j], x1: xs[i + 1], y1: ys[j + 1] }
+			else if (run) { top.push(run); run = null }
+		}
+		if (run) top.push(run)
+	}
+	// Slivers no track fits through stay out of it: the router needs no keepout there.
+	return { top: top.filter((r) => r.x1 - r.x0 > 1e-6 && r.y1 - r.y0 > 1e-6), bottom: [whole] }
+}
+function keepoutJsx(r: { top: Rect[]; bottom: Rect[] }): string {
+	const one = (q: Rect, layer: string) => `<keepout shape="rect" pcbX="${+((q.x0 + q.x1) / 2).toFixed(4)}mm" pcbY="${+((q.y0 + q.y1) / 2).toFixed(4)}mm" width="${+(q.x1 - q.x0).toFixed(4)}mm" height="${+(q.y1 - q.y0).toFixed(4)}mm" layers={["${layer}"]} />`
+	return [...r.top.map((q) => one(q, "top")), ...r.bottom.map((q) => one(q, "bottom"))].join("")
+}
 function sht4xFootprint(): string {
 	const pads = SHT4X_LANDS.map((p) => `<smtpad portHints={["pin${p.pin}"]} pcbX="${p.x}mm" pcbY="${p.y}mm" width="0.5mm" height="0.3mm" shape="rect" />`).join("")
 	// The 1.5 mm body on silkscreen, 0.25 mm outside it, the pin-1 corner marked.
 	const h = 0.75 + 0.25
 	const outline = [[-h, -h], [h, -h], [h, h], [-h, h], [-h, -h]].map(([x, y]) => `{ x: ${x}, y: ${y} }`).join(", ")
 	const dot = `<silkscreenpath route={[{ x: ${-h - 0.3}, y: ${h} }, { x: ${-h - 0.3}, y: ${h - 0.3} }]} />`
-	return clearSilk(`{<footprint>${pads}<silkscreenpath route={[${outline}]} />${dot}</footprint>}`)
+	const keep = keepoutJsx(bodyKeepoutRects(SHT4X_LANDS.map((p) => ({ x: p.x, y: p.y, w: 0.5, h: 0.3 })), [1.5, 1.5]))
+	return clearSilk(`{<footprint>${pads}${keep}<silkscreenpath route={[${outline}]} />${dot}</footprint>}`)
 }
 
 // Sensirion SHTC3 DFN-4 with exposed pad (2 x 2 mm): its own recommended metal land pattern (SHTC3 datasheet version 4,
@@ -2431,6 +2494,15 @@ function bottomPadsUncached(s: ContractSnapshot, opts: PadOpts): BottomPads {
 			connectorRefs.has(b.ref) || parts.find((p) => p.ref === b.ref)?.role === "usb-c" ? { ...b, w: b.w + 2 * TEST_PAD.usbClearMm, h: b.h + 2 * TEST_PAD.usbClearMm } : b),
 		...mountingHoles(s).map((h) => ({ x: h.x, y: h.y, w: MOUNTING_HOLE.keepoutMm, h: MOUNTING_HOLE.keepoutMm })),
 		...micPorts(s).map((m) => ({ x: m.xMm - W / 2, y: m.yMm - H / 2, w: 3, h: 3 })),
+		// A part with no copper allowed under its body, on any layer: its body (the 43×28 rover's TP4 sat under the
+		// SHT40, 30 Nov 2026, and tscircuit's keepout check refused to route the board).
+		...boxes.flatMap((b) => {
+			const p = parts.find((x) => x.ref === b.ref)
+			const body = p && noCopperUnder(p)
+			if (!body) return []
+			const [w, h] = b.rotation % 180 === 0 ? body : [body[1], body[0]]
+			return [{ x: b.ox ?? b.x, y: b.oy ?? b.y, w, h }]
+		}),
 		// Without mounting holes the fixture rests the board on corner supports (py/fixture.py: 5 mm, 3 mm in).
 		...(mountingHoles(s).length ? [] : [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([sx, sy]) => ({ x: sx * (W / 2 - 3), y: sy * (H / 2 - 3), w: 5, h: 5 }))),
 	]

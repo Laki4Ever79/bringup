@@ -7,6 +7,19 @@ import { collidingLabelFootprints, collidingReferences } from "./silk.ts"
 // (KiCad's own defaults are stricter than any fab and would flag every tscircuit board).
 export const FAB_RULES = { name: "JLCPCB 2-layer", minTrackMm: 0.1, minClearanceMm: 0.1, minViaDiameterMm: 0.4, minViaDrillMm: 0.2, minAnnularMm: 0.1, minHoleClearanceMm: 0.2, minHoleToHoleMm: 0.25, minEdgeClearanceMm: 0.3 }
 
+export interface BodyCopper { items: number; parts: { ref: string; mpn: string; role?: string }[] }
+// The KiCad rule area a body's keepout is drawn as (py/freeroute.py BODY): no tracks, vias or pour under the body, pads
+// allowed. It stays on the board; the close-up reads it back.
+export const BODY_KEEPOUT = "bringup-body-keepout"
+
+// The free tier's warning, where the user looks (the report's board section, the fab checklist the build guide reads,
+// run_summary): lead-2, 30 Nov 2026.
+export function bodyCopperNote(b: BodyCopper): string {
+	const parts = b.parts.map((p) => `${p.ref} ${p.mpn.split("-")[0]}`).join(", ")
+	const warm = b.parts.some((p) => p.role === "sensor") ? "; its readings may run warm" : ""
+	return `${parts}: copper runs under the ${b.parts.length === 1 && b.parts[0].role === "sensor" ? "sensor" : "part"}, which its datasheet forbids${warm}. Install Docker so Freerouting can keep it clear, or check before ordering`
+}
+
 export interface DrcSummary {
 	rules: string
 	errors: number
@@ -21,6 +34,9 @@ export interface DrcSummary {
 	silkRefs?: string[]
 	// Footprints whose pin labels collide on the silkscreen (silk.ts): alternated, then moved to the assembly drawing.
 	labelRefs?: string[]
+	// Tracks and vias in a body's keepout (the SHT40's) waived to warnings: the free tier, where no router keeps out
+	// (board.ts waiveBodyCopper). The parts with such a keepout on the board, for the user's note (bodyCopperNote).
+	bodyCopper?: BodyCopper
 	// The custom rules this check relied on (vendorLandPatternRules), so a clean result says what made it clean.
 	exemptions?: string[]
 }

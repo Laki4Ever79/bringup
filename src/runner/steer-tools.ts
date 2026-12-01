@@ -1,4 +1,5 @@
 import { mcuProfileOf } from "../mcu/profile.ts"
+import { olderGcc, pioBuildEnv, type PrefixMap } from "../tools/pio-env.ts"
 import { envFor } from "../mcu/firmware.ts"
 import { buildBoard } from "../tools/board.ts"
 import { buildChassis } from "../tools/chassis.ts"
@@ -35,7 +36,9 @@ export function steerTools(env: Env): VerifyTools {
 		},
 		async compileFirmware(dir, snapshot) {
 			if (!env.pio) return { ok: true, log: "not compiled: PlatformIO is not installed" }
-			const r = await run(env.pio, ["run", "-d", dir, "-e", envFor(mcuProfileOf(snapshot.values.parts), "app")], { timeoutMs: COMPILE_TIMEOUT_MS })
+			const build = (kind: PrefixMap) => run(env.pio!, ["run", "-d", dir, "-e", envFor(mcuProfileOf(snapshot.values.parts), "app")], { env: { PLATFORMIO_BUILD_FLAGS: pioBuildEnv(dir, "", process.env, undefined, kind).PLATFORMIO_BUILD_FLAGS }, timeoutMs: COMPILE_TIMEOUT_MS })
+			let r = await build("file")
+			if (r.code !== 0 && olderGcc(`${r.stdout ?? ""}${r.stderr ?? ""}`)) r = await build("debug")
 			return { ok: r.code === 0, log: `${r.stdout ?? ""}\n${r.stderr ?? ""}` }
 		},
 	}

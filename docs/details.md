@@ -523,6 +523,17 @@ DRC errors or unconnected than before; a slower time is a warning in the summary
 - **The widening says why**: "a decoupling trace exceeded its 5 mm bound (.U6 > .VDDIO to .C9 > .pin1: 10.51 mm)", or
   the unconnected count above, instead of a general "tscircuit left pins without a trace" (`routingFailureReason()` in
   `src/contract/space.ts`).
+- **No copper under a body whose datasheet forbids it.** A catalog part with `keepout: "no copper under body"` (the
+  SHT40: "There shall be no copper under the sensor other than at the pin pads", SHT4x V7.3, Figure 17) gets a rule
+  area under its body, on every copper layer. On the pads' layer, the pads and the strip from each pad out to the
+  body's edge stay open (`freeroute.py bodies`). The area is added before routing and stays on the board. Freerouting
+  routes around it, the pours are cut out of it, the stitch vias and the widening keep out of it, and KiCad's DRC
+  flags any track or via in it (`items_not_allowed`). tscircuit's router ignores keepouts, so a tscircuit layout that
+  runs under the body fails and goes to Freerouting. Without Freerouting (the free tier), that copper is counted as a
+  warning (`bodyCopper`) instead of failing every layout. The user sees it in the report's board section, the fab
+  checklist the build guide shows, and run_summary ("U2 SHT40: copper runs under the sensor, which its datasheet
+  forbids; its readings may run warm. Install Docker so Freerouting can keep it clear, or check before ordering"). Before the rule, every rover build ran tracks under the
+  SHT40, and the bottom GND pour covered it.
 
 ## Prior art and what's new
 

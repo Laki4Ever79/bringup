@@ -73,3 +73,13 @@ export async function freeroute(root: string, work: string, pcbRel: string, widt
 }
 
 const tail = (r: RunResult) => (r.stderr || r.stdout).trim().split("\n").slice(-2).join(" ")
+
+// A rule area with no copper under each part's body (freeroute.py bodies: {ref: [length, width] mm}), the pours cut out
+// of it, in work/<pcbRel> in place. Each pad keeps a way out to the body's edge as wide as a track and its clearance on
+// both sides, by the rules the board is routed with (ROUTE, as the DSN sets them) or its own if wider. Best effort: without Docker there is no KiCad to check it either.
+export async function bodyKeepouts(root: string, work: string, pcbRel: string, sizes: Record<string, [number, number]>): Promise<boolean> {
+	copyFileSync(resolve(root, "py/freeroute.py"), join(work, "freeroute.py"))
+	writeFileSync(join(work, "bodies.json"), JSON.stringify(sizes))
+	const r = await docker(["-v", mount(work, "/w"), "-w", "/w", KICAD_IMAGE, "python3", "freeroute.py", "bodies", pcbRel, pcbRel, "bodies.json", String(ROUTE.trackMm), String(ROUTE.clearanceMm)], 120_000)
+	return r.code === 0
+}

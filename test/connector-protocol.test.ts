@@ -74,3 +74,17 @@ test("syncable: secret-looking files are never synced, including the firmware te
 	for (const p of ["firmware/rev-2/fw/include/secrets.h", "secrets.json", "credentials.yaml", "a/server.pem", "a/b.key", "a/c.ppk", "id_rsa", "id_rsa.pub"]) assert.ok(!syncable(p, 10), p)
 	assert.ok(syncable("firmware/rev-2/fw/include/config.h", 10))
 })
+
+// S16: a build's raw trees (colcon's log/ with its environment dump, build/ and install/ at any depth) stay on the
+// machine; the server's applyChanges refuses the same paths (cloud/store.ts calls syncable).
+test("syncable: colcon's log, build and install trees are never synced", () => {
+	for (const p of ["ros/ws/log/x", "ros/ws/log/latest_build/events.log", "build/x", "install/x", "ros/ws/build/pkg/CMakeCache.txt", "ros/ws/install/setup.bash", "boards/main/ros/ws/log/x"]) assert.ok(!syncable(p, 10), p)
+	// Only colcon's log tree, not every folder named log; ROS's own package sources still go.
+	assert.ok(syncable("ros/ws/src/pkg/package.xml", 10))
+	assert.ok(syncable("log/notes.md", 10))
+	assert.ok(syncable("ros/accept/acceptance-mock.json", 10))
+})
+
+test("syncable: build, install and colcon's log in any case", () => {
+	for (const p of ["Build/x", "INSTALL/x", "fw/BUILD/a.o", "ros/WS/Log/x"]) assert.ok(!syncable(p, 10), p)
+})

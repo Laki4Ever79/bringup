@@ -72,12 +72,12 @@ test("build errors lead with the real cause, not tscircuit's advisory warnings",
 	assert.equal(buildErrors(out), "Via hole at (-21.24mm, 2.40mm) overlaps SMD pad J1.pin6\nBuild exiting with code 1: circuit build errors occurred")
 })
 
-// Real run 14 rev 36 (Eurobot, 16 Nov 2026): every tscircuit layout built with one 0.04 mm clearance near-miss (20
-// layouts, 640 s, DRC 1). After LAYOUTS_BEFORE_FREEROUTING layouts that aren't clean, Freerouting routes the best one's
-// placement: 7 layouts, 506 s, DRC 0, debug footprint kept.
+// A crowded board tscircuit can't route clean: after LAYOUTS_BEFORE_FREEROUTING layouts that aren't clean, Freerouting
+// routes the best one's placement. Run 11's 35×39 Eurobot (rev 41): 3 layouts, 76 s, 4 layers, DRC 0 (1 Dec 2026).
+// Run 14 rev 36 was this board until the SHT40's body keepouts let tscircuit route it clean in 2 layouts (DRC 0).
 test("a crowded board whose layouts all build with DRC errors is routed clean by Freerouting", { skip: slow || (!(env.tsci && env.kicad) && "tsci or KiCad missing"), timeout: 1_200_000 }, async () => {
 	const { connectorsOntoEdges } = await import("../src/contract/consistency.ts")
-	const s = JSON.parse(readFileSync(new URL("./fixtures/cc-eurobot14-rev36.json", import.meta.url), "utf8"))
+	const s = JSON.parse(readFileSync(new URL("./fixtures/cc-eurobot11-35x39-rev41.json", import.meta.url), "utf8"))
 	s.values.connectors = connectorsOntoEdges(s) ?? s.values.connectors
 	const board = await buildBoard(env, tempDir(), s, s.revision)
 	assert.equal(board.routedBy, "freerouting")

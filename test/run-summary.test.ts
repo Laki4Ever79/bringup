@@ -48,3 +48,15 @@ test("a stubbed part names the setup command that builds it, and the files list 
 	assert.match(kase.verdict, /npx bringup-mcp setup case/)
 	assert.deepEqual(s.files, ["report.md", "bom.json", "contract.json", "bringup.md"].map((f) => join(dir, f)))
 })
+
+// The free tier's copper under a body (board.ts waiveBodyCopper: KiCad's drc.json keeps it as errors) is a named
+// warning in the board's verdict, not a DRC error (lead-2, 30 Nov 2026).
+test("the board's verdict names the free tier's copper under the SHT40 as a warning, not a DRC error", () => {
+	const dir = join(tempDir(), "r")
+	mkdirSync(join(dir, "board", "rev-5"), { recursive: true })
+	writeFileSync(join(dir, "report.md"), "# Report\n\nStatus: settled at contract revision 5\n\nViolations: 0\n")
+	writeFileSync(join(dir, "board", "rev-5", "drc.json"), JSON.stringify({ violations: Array(6).fill({ type: "items_not_allowed", severity: "error" }) }))
+	writeFileSync(join(dir, "board", "rev-5", "body-copper.json"), JSON.stringify({ items: 6, parts: [{ ref: "U2", mpn: "SHT40-AD1B-R2", role: "sensor" }] }))
+	const [board] = runSummary(dir, "r").boards[0].artifacts
+	assert.match(board.verdict, /^built, DRC 0 error\(s\); warning: U2 SHT40: copper runs under the sensor/)
+})

@@ -1,9 +1,10 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { mkdtempSync, writeFileSync, rmSync } from "node:fs"
+import { mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { runResult, silkOf, table } from "../scripts/board-pass.ts"
+import { slow } from "./helpers.ts"
 
 // A mock run's folder as the runner leaves it: report.md's status, trace.jsonl's board builds.
 test("a mock run's result: the verdict from its report, the board builds and their time from its trace, the last board's DRC", () => {
@@ -71,4 +72,24 @@ test("cnc3-real has a fixed bar: ROUTED on 4 layers at DRC 0/0, a regression whe
 	assert.deepEqual(regressions([r({ verdict: "ROUTED" })], []), ["cnc3-real: expected ROUTED on 4 layers, DRC 0/0, got ROUTED · DRC 0/0"])
 	assert.deepEqual(regressions([r({ verdict: "DRC errors", unconnected: 3 })], []), ["cnc3-real: expected ROUTED on 4 layers, DRC 0/0, got DRC errors · DRC 0/3"])
 	assert.deepEqual(regressions([r({ verdict: "FAILED: refused", errors: null, unconnected: null })], [r({})]), ["cnc3-real: expected ROUTED on 4 layers, DRC 0/0, got FAILED: refused · DRC ?/?", "cnc3-real: ROUTED (freerouting) 4L → FAILED: refused"])
+})
+
+// A fixture saved before its design grew sits below its minimum (cnc-81x66: 81×66 against a minimum of 82×65, 30 of its
+// 32 layouts left a header out); the pass builds it at its compact size and says so, and keeps the tight case as is.
+test("a fixture that places every part keeps its own size; a tight case is never resized", async () => {
+	const { sizedFixture } = await import("../scripts/board-pass.ts")
+	const arm = JSON.parse(readFileSync("test/fixtures/arm-mock-rev14.json", "utf8"))
+	assert.equal(sizedFixture(arm).sizeMm, undefined)
+	const cnc = JSON.parse(readFileSync("test/fixtures/cnc-81x66.json", "utf8"))
+	const tight = sizedFixture(cnc, true)
+	assert.equal(tight.sizeMm, undefined)
+	assert.equal(tight.s.values.outline?.widthMm, 81)
+})
+
+test("a fixture below its minimum is built at its compact size", { skip: slow, timeout: 900_000 }, async () => {
+	const { sizedFixture } = await import("../scripts/board-pass.ts")
+	const cnc = JSON.parse(readFileSync("test/fixtures/cnc-81x66.json", "utf8"))
+	const r = sizedFixture(cnc)
+	assert.equal(r.sizeMm, "82×67")
+	assert.equal(r.s.values.outline?.widthMm, 82)
 })

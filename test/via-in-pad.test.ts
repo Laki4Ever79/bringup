@@ -50,6 +50,29 @@ test("a via on another net's pad is not moved: it is still found, and the layout
 	assert.equal(viasInPads(pcb).length, 1)
 })
 
+// The rover's second layout (30 Nov 2026): tscircuit's router put a GND via with its ring exactly on the edge of the LDO's
+// GND pad (gap 0, 0.22499999 by float), boxed in by VBAT's track. The nudge took it as clear (>= size / 2), viasInPads as
+// on the pad (< size / 2), and the layout was refused. Both read a ring on the edge as off the pad now; one a hair over
+// it is still slid off.
+test("a via ring exactly on its pad's edge is off the pad for both the nudge and the refusal; a hair over is slid off", () => {
+	const ldo = (x: number) => `(kicad_pcb
+  (gr_rect (start 60 90) (end 110 120) (layer "Edge.Cuts"))
+  (footprint "tscircuit:RT9080" (layer "F.Cu") (at 84 105 0)
+    (pad "2" smd rect (at -1.3 0 0) (size 1.1 0.6) (layers F.Cu F.Paste F.Mask) (net 6 "GND"))
+  )
+  (segment (start 82.833962 105.133962) (end ${x} 105.133501) (width 0.15) (layer "F.Cu") (net 6))
+  (via (at ${x} 105.133501) (size 0.45) (drill 0.25) (layers F.Cu B.Cu) (net 6))
+  (segment (start ${x} 105.133501) (end ${x} 110) (width 0.15) (layer "B.Cu") (net 6))
+)`
+	assert.deepEqual(viasInPads(ldo(83.475)), [])
+	assert.equal(nudgeVias(ldo(83.475), RULES).moved.length, 0)
+	const over = ldo(83.45)
+	assert.equal(viasInPads(over).length, 1)
+	const { pcb, moved } = nudgeVias(over, RULES)
+	assert.equal(moved.length, 1)
+	assert.deepEqual(viasInPads(pcb), [])
+})
+
 test("a build that failed only on vias dropped on pads is not the board's size; a pin left unrouted is", () => {
 	const via = "Via hole at (1.00mm, 12.40mm) overlaps SMD pad U2.VSS at (0.70mm, 12.40mm)"
 	assert.equal(onlyViaOnPad([via]), true)

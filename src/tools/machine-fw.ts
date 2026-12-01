@@ -4,6 +4,7 @@
 // tools/FluidNC, and the LittleFS image holding the board's config.yaml (FluidNC reads it from flash at boot). "not
 // run" when the clone or the platform isn't installed: FluidNC's pinned pioarduino platform is +2.86 GB (measured 27
 // Nov), pulled only for FluidNC designs (the lean-dependencies rule).
+import { pioBuildEnv } from "./pio-env.ts"
 import { cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import type { ContractSnapshot } from "../contract/types.ts"
@@ -113,7 +114,7 @@ export async function buildMachineFirmware(root: string, s: ContractSnapshot, di
 		writeFileSync(join(src, "FluidNC/data/config.yaml"), config)
 		// Its build flags run `python git-version.py`: the venv's python first on PATH (there is no bare `python` beside it).
 		const pio = pioAt(root)
-		const env = { PATH: `${dirname(pio)}${process.platform === "win32" ? ";" : ":"}${process.env.PATH ?? ""}`, PLATFORMIO_CORE_DIR: fluidncCore(root) }
+		const env = { PATH: `${dirname(pio)}${process.platform === "win32" ? ";" : ":"}${process.env.PATH ?? ""}`, PLATFORMIO_CORE_DIR: fluidncCore(root), PLATFORMIO_BUILD_FLAGS: pioBuildEnv(src).PLATFORMIO_BUILD_FLAGS }
 		const bin = join(src, ".pio/build/wifi/firmware.bin")
 		let b = await run(pio, ["run", "-e", "wifi"], { cwd: src, timeoutMs: 30 * 60_000, env })
 		// A library that failed to download (the registry, GitHub, another PlatformIO beside it) fails the build before

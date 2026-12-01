@@ -4,6 +4,7 @@
 // stall plugin there. Two builds at once (a test and a run, two sessions) wrote the same files in the shared clone, and
 // PlatformIO wiped one's build folder when the other changed the environment (27 Nov: a test's build deleted the
 // simulation's firmware mid-run).
+import { pioBuildEnv } from "./pio-env.ts"
 import { toolAt, VENV } from "./env.ts"
 import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
@@ -43,7 +44,7 @@ export function buildGrblhal(o: { root: string; dir: string; s: ContractSnapshot
 		writeFileSync(join(src, "Src/bringup_stall.c"), stallPlugin(stall))
 	}
 	writeFileSync(join(src, "platformio.local.ini"), grblhalEnv())
-	const r = spawnSync(pioAt(o.root), ["run", "-e", o.env], { cwd: src, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 })
+	const r = spawnSync(pioAt(o.root), ["run", "-e", o.env], { cwd: src, encoding: "utf8", maxBuffer: 64 * 1024 * 1024, env: pioBuildEnv(src, "", process.env, undefined, "debug") })
 	const built = existsSync(join(src, ".pio/build", o.env, "firmware.elf"))
 	// The run keeps the firmware and the files Bringup wrote, not the 35 MB copy it built in.
 	keepOnly(src, o.dir, [[`.pio/build/${o.env}/firmware.elf`, "firmware.elf"], ["boards/my_machine_map.h", "generated/my_machine_map.h"], ["Src/bringup_stall.h", "generated/bringup_stall.h"], ["Src/bringup_stall.c", "generated/bringup_stall.c"], ["platformio.local.ini", "generated/platformio.local.ini"]])

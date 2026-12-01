@@ -1,3 +1,4 @@
+import { bodyCopperNote, type BodyCopper } from "../tools/drc.ts"
 import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { changeRipples, readTrace } from "./ripple.ts"
@@ -41,8 +42,10 @@ function boardSummary(dir: string, board: string): BoardSummary {
 	const b = latestRev(join(dir, "board"))
 	if (b) {
 		const drc = json(join(b.path, "drc.json"))
-		const errors = Array.isArray(drc?.violations) ? drc.violations.filter((v: any) => v.severity === "error").length : null
-		artifacts.push({ what: "board", revision: b.rev, verdict: errors === null ? (existsSync(join(b.path, "board.png")) ? "built" : absent) : `built, DRC ${errors} error(s)`, file: existsSync(join(b.path, "board.png")) ? join(b.path, "board.png") : undefined })
+		// The free tier's copper under a body (board.ts waiveBodyCopper): a warning, named, not a DRC error.
+		const body = json(join(b.path, "body-copper.json")) as BodyCopper | null
+		const errors = Array.isArray(drc?.violations) ? drc.violations.filter((v: any) => v.severity === "error").length - (body?.items ?? 0) : null
+		artifacts.push({ what: "board", revision: b.rev, verdict: errors === null ? (existsSync(join(b.path, "board.png")) ? "built" : absent) : `built, DRC ${errors} error(s)${body ? `; warning: ${bodyCopperNote(body)}` : ""}`, file: existsSync(join(b.path, "board.png")) ? join(b.path, "board.png") : undefined })
 	}
 	const e = latestRev(join(dir, "enclosure"))
 	if (e) {
