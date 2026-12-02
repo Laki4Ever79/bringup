@@ -3,101 +3,60 @@
 [![OS smoke test](https://github.com/Laki4Ever79/bringup/actions/workflows/os-smoke.yml/badge.svg)](https://github.com/Laki4Ever79/bringup/actions/workflows/os-smoke.yml)
 
 **Describe a circuit board or a whole robot in a few sentences. Oposum designs it: a custom PCB, the printed parts,
-the firmware and the parts list.**
+the firmware and the parts list. Change “one thing”, and the whole design follows.**
 
-Coming soon at oposum.dev, with Oposum Studio at studio.oposum.dev. Oposum was called Bringup until 30 Nov 2026: the
-npm package and the commands are still `bringup-mcp` and `bringup` until a later release.
+![Oposum Studio after "make it 2 cm narrower": what changes (drive track 110 → 90 mm, plate 96 → 76 mm), what was rebuilt (firmware, chassis, drive) and the robot's figures before and after](docs/img/studio-change.jpg)
 
-- **Custom PCBs**: the schematic and a routed board, with Gerbers, BOM and pick-and-place files in JLCPCB's format, a
-  case whose cutouts match the connectors, and firmware that compiles against the real pin map.
-- **Entire robots**: everything above, plus the chassis and mounts as printable parts (STL, STEP), the motors, battery
-  and sensors chosen and checked against each other, the robot's own firmware driving a physics model of it in
-  simulation, and a ROS 2 package.
-
-**Change “one thing”, and the whole design follows: board, printed parts, firmware and parts, in parallel.**
-
-Runs on **Linux, macOS and Windows**: each release is installed fresh and tested on all three. What changed: [CHANGELOG.md](https://github.com/Laki4Ever79/bringup/blob/main/CHANGELOG.md).
-
-![The engineer types "add a temperature/humidity sensor": the affected agents wake, the checks find the mismatches, and board, case and firmware agree again](docs/img/hero.gif)
-
-<sub>A recorded run with the real tools, shown in Oposum's hosted page; the waiting is cut. ▶ [3-minute demo video](https://youtu.be/b0B6R5KyZ64)</sub>
-
-### What your AI client shows you
-
-![One picture of a whole robot design: the routed board, the robot assembled with its printed chassis, wheels and board, and its simulated drive from above with the path it took, labelled pass](docs/img/overview-rover.png)
-
-<sub>`get_pictures` with `overview: true`, from a recorded run (a Eurobot-style rover, real models through Claude Code).</sub>
-
-![A two-wheeled rover before and after "make it 2 cm narrower": the board is unchanged; the assembled robot and its simulated drive are framed as changed; under them, one line: drive track 110 → 90 mm, plate 96 → 76 mm, drive pass → pass](docs/img/change-narrower.png)
-
-<sub>`get_pictures` with `compare: true`, from a scripted run of the plain two-wheeled rover.</sub>
-
-- **One image of the whole design**: the routed board, the robot assembled, its own firmware driving it in simulation.
-- **What a change did**: before above after, the parts it touched framed, the exact values in one line.
-- **Drawn from your run's own files**, on your machine: the board render, the printed parts, the simulated drive.
-- **A change that can't be made says why** (a robot already at its brief's size, asked to grow), never a silent no-op.
-- **Free**: scripted (mock) runs make all of it without a model or an API key, once `npx bringup-mcp setup` has
-  installed the tools.
-
-## Free and open, plus Oposum Studio
-
-The engine is open source and free: it runs on your machine and every file it makes is yours. Oposum Studio, the
-hosted page where you watch and steer a design live, is the paid part, the way Mozaik pairs its open framework with
-Mozaik Cloud.
-
-| Free and open source (this repo, Apache-2.0) | Oposum Studio (paid, coming soon) |
-|---|---|
-| The engine, the agents, every check, the CLI and the MCP server | The live 3D robot and its simulation in 3D |
-| Every file a design produces: KiCad project, Gerbers, BOM, pick-and-place, STL/STEP, firmware, URDF and ROS 2, the report | Editing on the design itself: click a part, change it, watch the change ripple |
-| Still pictures of the board, its case and the robot in the build package | Logs and debugging: the timeline, why each change happened, every agent's trace |
-| | Run history, sharing and teams, with nothing to install |
+<sub>Oposum Studio ([studio.oposum.dev](https://studio.oposum.dev)) on a real design. ▶ [3-minute demo video](https://youtu.be/b0B6R5KyZ64)</sub>
 
 ## Quick start
 
-Needs Node 22 or later. Nothing else to install first.
+Needs Node 22 or later. One command connects your machine and your AI agent:
 
-1. **One command: connect your machine and your AI agent, then ask for a design.**
+```bash
+npx -y bringup-mcp connect --url https://studio.oposum.dev
+```
 
-   ```bash
-   npx -y bringup-mcp connect --url https://studio.oposum.dev
-   ```
+It adds Oposum to the AI agents it finds (Claude Code, Cursor, VS Code, Windsurf, Claude Desktop, Codex CLI, Gemini
+CLI; in a terminal it asks which; scripts pass `--yes` or `--clients=`) and links the machine to Studio. Then ask your agent, for example: *"design a BLE temperature
+logger, USB-C, 50x30 mm"*.
 
-   It opens Studio's approval page (approve it, signed in with GitHub), adds Oposum to the AI agents it finds (Claude
-   Code, Cursor, VS Code, Windsurf, Claude Desktop, Codex CLI, Gemini CLI; it asks which), offers the board tools, then
-   keeps this machine listening for Studio until Ctrl-C (`--no-listen` stops after the setup; run it again any time,
-   it only does what's missing). Without Studio, add Oposum to your agent by hand: in Claude Code
-   `claude mcp add --scope user bringup -- npx -y bringup-mcp`.
+Without Studio, add Oposum to your agent by hand:
 
-   Then ask, for example, "design a BLE temperature logger, USB-C, 50x30 mm". The first `npx` downloads about 185 MB
-   (about 15 s). Without the hardware tools, the agents still design the whole contract (parts, pins, outline) and run
-   every check, and the reply says what one command would add. Claude Desktop, Cursor, VS Code or Windsurf:
-   `npx -y bringup-mcp add <claude-desktop|cursor|vscode|windsurf>` (from 0.2.4) writes it into that app's config; the
-   snippets by hand: [docs/mcp.md](docs/mcp.md#install). Codex CLI: `codex mcp add bringup -- npx -y bringup-mcp`;
-   Gemini CLI: `gemini mcp add --scope user bringup npx -- -y bringup-mcp`.
+```bash
+claude mcp add --scope user bringup -- npx -y bringup-mcp            # Claude Code
+codex mcp add bringup -- npx -y bringup-mcp                          # Codex CLI
+gemini mcp add --scope user bringup npx -- -y bringup-mcp            # Gemini CLI
+npx -y bringup-mcp add <claude-desktop|cursor|vscode|windsurf>       # writes that app's config
+```
 
-2. **Real boards with pictures** (from 0.2.3): `npx -y bringup-mcp setup board`, about 923 MB and 30 s, once. The next
-   design builds a routed board, its JLCPCB fab files (Gerbers, BOM, pick-and-place) and pictures of it: a 3D view,
-   the PCB and the schematic. On a clean machine that design took 45 s.
+The agents design the whole contract (parts, pins, outline) and run every check with nothing else installed. For real
+builds, install the tools you need, once: `npx -y bringup-mcp setup board` (routed boards and JLCPCB fab files),
+`setup case` (printed parts), `setup firmware`, `setup sim` (robots in simulation). Sizes, system libraries and Windows
+notes: [docs/mcp.md](docs/mcp.md#install).
 
-3. **The rest, when you need it** (from 0.2.3), one domain at a time, installed into `~/.bringup`:
+Oposum was called Bringup until 30 Nov 2026: the npm package and the commands keep that name for now. What changed in
+each release: [CHANGELOG.md](https://github.com/Laki4Ever79/bringup/blob/main/CHANGELOG.md).
 
-   | Command | Size, once | Adds |
-   |---|---|---|
-   | `npx -y bringup-mcp setup board` | ~923 MB, ~30 s | routed boards, fab files and their pictures; with Docker running, compact boards also get Freerouting (in a container), which routes them faster |
-   | `npx -y bringup-mcp setup case` | ~945 MB, ~75 s | cases, robot chassis and printed parts (STEP, STL); needs the system's OpenGL library, `sudo apt install libgl1` on a minimal Linux |
-   | `npx -y bringup-mcp setup firmware` | ~125 MB, then ~1 GB on the first firmware build | firmware compiled against the board's real pins |
-   | `npx -y bringup-mcp setup sim` (from 0.2.4) | ~180 MB (an estimate), under a minute | robots: the drive proven in simulation, the robot's own firmware in QEMU driving its MuJoCo model; QEMU needs a few system libraries: on Linux `sudo apt install libsdl2-2.0-0 libpixman-1-0 libgcrypt20 libglib2.0-0`, on macOS `brew install libgcrypt glib pixman sdl2 libslirp` |
-   | ROS 2 (robots) | comes with `setup case` | a ROS 2 Jazzy workspace in the build package (URDF, ros2_control, Nav2, launch); build it with colcon on Ubuntu 24.04 with ROS 2 Jazzy: [docs/ros.md](docs/ros.md#from-npm-no-clone) |
+## What you can build
 
-   `npx -y bringup-mcp setup` lists them and installs nothing. On Windows, Defender scans every file the board tools
-   unpack, so `setup board` takes 2–3 min there (24 s on GitHub's Windows runner with the scan excluded); to speed it up,
-   exclude `%USERPROFILE%\.bringup` in Windows Security, Virus & threat protection, Exclusions. That folder also holds
-   your designs' runs (`.bringup\runs`), whose builds Defender slows the same way (about 1.4× per build on GitHub's runner). With Docker, Oposum builds everything in its own
-   toolchain image instead (a few GB, once).
+| | |
+|---|---|
+| **A custom PCB**: schematic, routed board, Gerbers, BOM and pick-and-place in JLCPCB's format, a case whose cutouts match, firmware compiled against the real pins ([the climate logger](briefs/logger.md)) | **A rover**: board, printed chassis, motors, battery and sensors checked against each other, its own firmware driving it in simulation, a ROS 2 package ([briefs/rover.md](briefs/rover.md)) |
+| ![The rover's board, the assembled robot and its simulated drive, labelled pass](docs/img/overview-rover.png) | ![The rover Oposum designed: printed chassis, wheels, board, battery and sensor](docs/img/rover-assembled.png) |
+| **A desktop arm**: six servos on its own board, printed links checked for collisions and printability, picking a cube into a cup in simulation ([briefs/arm.md](briefs/arm.md)) | **A CNC machine**: the controller board and its grblHAL or FluidNC settings from the same contract, the toolpath run in simulation ([briefs/cnc.md](briefs/cnc.md)); a desktop 3D printer is next ([briefs/printer.md](briefs/printer.md)) |
+| ![The desktop arm: printed base, links and gripper on servos, its board, the cube and the cup](docs/img/arm-still.png) | ![The CNC controller board, and the toolpath grblHAL ran in simulation: pass](docs/img/cnc.png) |
 
-4. **Oposum Studio** (from 0.2.3): `npx -y bringup-mcp login --url https://studio.oposum.dev` connects this machine, and every
-   run streams there ([docs/studio.md](docs/studio.md)). Designing, every file and every change's ripple stay free;
-   Studio adds editing, the 3D simulation, debugging and run history.
+Every design comes with checks across all of it: wiring, power, motor and battery currents, parts that collide, a
+competition's rules. Runs on **Linux, macOS and Windows**: each release is installed fresh and tested on all three.
+
+## Free and open, plus Oposum Studio
+
+- **The engine is open source** (Apache-2.0) and runs on your machine. Every file it makes is yours.
+- **Oposum Studio is free for public designs**, all of it: the live 3D robot and its simulation, editing on the design,
+  every change's ripple, logs and debugging, history and sharing.
+- **Paid plans are for privacy and teams**: Private $12/month (private designs), Team $39/month (private designs with
+  collaborators and a team part library), or a 30-day pass for $15. Payments open soon.
 
 ## From source
 
@@ -108,46 +67,16 @@ npm run setup -- --robotics                 # the whole toolchain, repo-local; d
 npm run bringup -- briefs/rover.md --mock   # a robot from its brief, no API key needed
 ```
 
-Needs Linux x86-64, Node 24, [uv](https://docs.astral.sh/uv/), Docker without `sudo`, and libGL and SDL2 (a desktop has
-them; on a minimal system, the `libgl1` and `libsdl2-2.0-0` packages); `npm run setup` checks them and says what's missing.
-On a new machine (an empty container, 22 Nov 2026) setup took 5 min and the rover then settled in 4 min, its simulated
-drive passing. Every design's files land in its run folder: the board (KiCad, Gerbers, parts list), the printed parts
-(STL, STEP), the firmware, the ROS description and the report. A board-only brief works the same way, for example
-`npm run bringup -- briefs/logger.md --mock`.
-
-## What you get
-
-From a short brief (a board: [the climate logger](briefs/logger.md); a robot: [the Eurobot base](briefs/eurobot-base.md)):
-
-- **A custom PCB**: parts with JLCPCB order numbers, a schematic and a routed board, and the fab package (Gerbers, BOM,
-  pick-and-place) to order it; a case whose cutouts match it when the design needs one.
-- **An entire robot**: the chassis and mounts as printable parts, the motors, battery and sensors chosen and checked,
-  the robot's own firmware driving a physics model of it in simulation, and a ROS 2 package.
-- **Firmware** that compiles against the real pin map.
-- **A parts list** with live stock and prices, and a build package with the assembly steps: fab files, firmware, and the printed case and lid (or a robot's parts) as STL and STEP, with pictures.
-- **Checks** across all of it: wiring, power, motor and battery currents, parts that collide, the competition's rules.
-
-## Robots
-
-**A rover** ([briefs/rover.md](briefs/rover.md)): the board, the chassis as printable parts (STL, STEP), the motors,
-wheels, battery and distance sensor chosen and checked against each other, the robot's own firmware driving a physics
-model of it in simulation, and a ROS 2 Jazzy workspace: the URDF, ros2_control and Nav2 settings, launch files and the
-hardware plugin that talks to the firmware ([docs/ros.md](docs/ros.md#from-npm-no-clone)). From the Quick start it needs
-`setup board case`; on a clean machine the rover settled in 5–8 min.
-
-![The rover Oposum designed: its printed chassis, wheels, board, battery and sensor](docs/img/rover-assembled.png)
-
-**A desktop arm** ([briefs/arm.md](briefs/arm.md)): six hobby servos on its own board, the base, brackets, wrist and
-gripper as printable parts checked for collisions across the joints' range and for printability, its firmware picking a
-cube and dropping it into a cup in simulation (5 of 5 in the acceptance test), and its URDF and controllers.
-
-![The desktop arm Oposum designed: its printed base, links and gripper on their servos, its board, the cube and the cup, with its reach and link lengths](docs/img/arm-still.png)
+Needs Linux x86-64, Node 24, [uv](https://docs.astral.sh/uv/) and Docker without `sudo`; `npm run setup` checks the rest
+and says what's missing. Every design's files land in its run folder. Details:
+[docs/details.md](docs/details.md#install).
 
 ## How it works
 
 Concurrent [Mozaik](https://www.npmjs.com/package/@mozaik-ai/core) agents (electronics, mechanics, firmware, parts) work
 on one live design contract. A change to one field wakes only the agents it affects, plain code checks every change
-across domains, and the real tools (tscircuit and KiCad, build123d, PlatformIO, QEMU, MuJoCo) build every revision.
+across domains, and the real tools (tscircuit and KiCad, build123d, PlatformIO, QEMU, Renode, MuJoCo) build every
+revision.
 
 Status: scripted and real-model runs settle with 0 violations on the real tools; no board or robot has been built yet,
 so a prototype order is next.
@@ -156,7 +85,8 @@ so a prototype order is next.
 
 - [docs/overview.md](docs/overview.md): robots in detail, every feature, the architecture, the honest status
 - [docs/details.md](docs/details.md): every command, the run folder, the tests, the manual install
-- MCP server (use Oposum from Claude Code, Cursor or any MCP client): `npx -y bringup-mcp connect --url https://studio.oposum.dev`, or one agent: `claude mcp add --scope user bringup -- npx -y bringup-mcp`, see [docs/mcp.md](docs/mcp.md)
+- [docs/mcp.md](docs/mcp.md): Oposum as an MCP server, its tools and options
+- [docs/studio.md](docs/studio.md): Oposum Studio
 - [CONTRIBUTING.md](CONTRIBUTING.md)
 
 ## License

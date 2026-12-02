@@ -116,6 +116,20 @@ What a run builds depends on the machine (`hardware`, `auto` by default):
 - `hardware: "build"` asks for the real builds anyway. On a machine without the tools the start result says so, the
   run ends unsettled, and `run_summary` names the missing tools. `hardware: "stub"` stubs them even where they are installed.
 
+System libraries and Windows (moved here from the README):
+
+- `setup sim`'s QEMU needs a few system libraries: on Linux `sudo apt install libsdl2-2.0-0 libpixman-1-0 libgcrypt20
+  libglib2.0-0`, on macOS `brew install libgcrypt glib pixman sdl2 libslirp`. It is about 180 MB (an estimate) and
+  takes under a minute.
+- ROS 2 (robots) comes with `setup case`: a ROS 2 Jazzy workspace in the build package (URDF, ros2_control, Nav2,
+  launch), built with colcon on Ubuntu 24.04 with ROS 2 Jazzy ([ros.md](ros.md#from-npm-no-clone)).
+- With Docker running, compact boards also get Freerouting (in a container), which routes them faster; with Docker,
+  Oposum can build everything in its own toolchain image instead (a few GB, once).
+- On Windows, Defender scans every file the board tools unpack, so `setup board` takes 2–3 min there (24 s on GitHub's
+  Windows runner with the scan excluded). To speed it up, exclude `%USERPROFILE%\.bringup` in Windows Security, Virus &
+  threat protection, Exclusions. That folder also holds your designs' runs (`.bringup\runs`), whose builds Defender
+  slows the same way (about 1.4× per build on GitHub's runner).
+
 Runs go to `~/.bringup/runs`, or to `out/` in a git clone. Set `BRINGUP_OUT` to choose another folder.
 
 Connect the machine to Oposum Studio, and every run the MCP starts streams there ([docs/studio.md](studio.md)):
