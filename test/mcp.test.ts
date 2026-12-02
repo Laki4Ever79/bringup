@@ -434,7 +434,7 @@ test("hardware auto builds where the toolchain is and stubs where it isn't, and 
 		// Builds what the tools allow (here firmware) and stubs the rest; says per domain what one command would add, how
 		// big, and that the agent asks its user first (setup streamlining, 26 Nov 2026).
 		assert.match(r.hardware, /^partly stubbed \(board, case\): this machine lacks tscircuit, Python with build123d and Docker\./)
-		assert.match(r.hardware, /ask your user first, then either run `npx bringup-mcp setup board case` or start the design again with installTools: true: board: about 923 MB .*; case: about 945 MB/)
+		assert.match(r.hardware, /ask your user first, then either run `npx -y bringup-mcp setup board case` or start the design again with installTools: true: board: about 923 MB .*; case: about 945 MB/)
 		assert.deepEqual(stub.calls[0].extraArgs, ["--stub-missing"])
 		const b = (await bare.call("start_design", { brief: "x", hardware: "build" })).json()
 		assert.match(b.hardware, /^built where the tools are \(asked\), stubbed where this machine lacks tscircuit, Python with build123d \(no Docker\)\./)
@@ -636,7 +636,7 @@ test("get_pictures returns the newest board's 3D picture as an image and lists e
 		writeFileSync(join(outRoot, "bare", "trace.jsonl"), trace.map((l) => JSON.stringify(l) + "\n").join(""))
 		const bare = JSON.parse((await mcp.call("get_pictures", { runId: "bare", stills: true })).text)
 		assert.deepEqual(bare.files, [])
-		assert.match(bare.notes.join(" "), /setup board/)
+		assert.match(bare.notes.join(" "), /no board pictures: the board wasn't built \(ask your user whether to download the board tools now \(board: ~1 GB, about half a minute, once\); on a yes run `npx -y bringup-mcp setup board` \(or start_design again with installTools: true\) and continue with the design\)/)
 		assert.match(bare.notes.join(" "), /a case, a robot's chassis or an arm/)
 		// A robot's simulated drive: its verdict always (the newest revision's); its pictures need a built chassis.
 		for (const [rev, result] of [[1, "fail"], [4, "pass"]] as const) {

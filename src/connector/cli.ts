@@ -1,4 +1,4 @@
-// `login` and `logout`, one implementation for both front doors: a clone's `npm run bringup -- login` (src/main.ts)
+// `connect`, `listen`, `login` and `logout`, one implementation for both front doors: a clone's `npm run bringup -- login` (src/main.ts)
 // and an npm install's `npx bringup-mcp login` (bin/bringup-mcp.js). Public, in the engine: never imports
 // src/dashboard or cloud/.
 import { SITE_STUDIO, STUDIO } from "../brand/names.js"
@@ -6,40 +6,39 @@ import { login, logout, openInBrowser, readToken, revokeToken, STUDIO_URL, token
 
 // argv starts at the subcommand: ["login", "--url", "https://..."] or ["logout"]. Returns the exit code.
 // confirm: asks the person a yes/no question on this terminal (tests answer it); none, or no terminal: only --yes says yes.
-export async function connectorCli(argv: string[], say: { out: (m: string) => void; err: (m: string) => void; confirm?: (q: string) => Promise<boolean> } = { out: (m) => console.log(m), err: (m) => console.error(m), confirm: terminalConfirm }): Promise<number> {
-	// connect: listen for Studio's commands for this machine until Ctrl-C (people without an MCP client open).
+// ask/tty: `connect`'s questions (tests answer them); by default this terminal's.
+interface Say { out: (m: string) => void; err: (m: string) => void; confirm?: (q: string) => Promise<boolean>; ask?: (q: string) => Promise<string>; tty?: boolean }
+export async function connectorCli(argv: string[], say: Say = { out: (m) => console.log(m), err: (m) => console.error(m), confirm: terminalConfirm }): Promise<number> {
+	// listen: take Studio's commands for this machine until Ctrl-C, no setup (people without an MCP client open).
+	if (argv[0] === "listen") return listenHere(say)
+	// connect: set up whatever is missing (login, the agents, the board tools; src/connector/connect.ts), then listen
+	// as `listen` does. On a machine that is already set up it is 0.3.0's `connect`: straight to listening.
 	if (argv[0] === "connect") {
-		const token = readToken()
-		if (!token) {
-			say.err(`bringup: not connected to ${STUDIO}: \`npx -y bringup-mcp login --url <Studio address>\` first`)
-			return 1
-		}
-		const { runsRoot, startMachineListener } = await import("./machine.ts")
-		const { startRunProcess } = await import("../runner/spawn-run.ts")
+		const { connectCommand } = await import("./connect.ts")
+		const { realRunner } = await import("../setup/clients.ts")
+		const { installDomain, installedDomains } = await import("../setup/domains.ts")
 		const { bringupHome } = await import("../tools/env.ts")
-		const live = new Set<{ kill(): void }>()
-		const launch = (a: Parameters<typeof startRunProcess>[0]) => {
-			const run = startRunProcess(a)
-			live.add(run)
-			void run.done.then(() => live.delete(run))
-			return run
-		}
-		// The simulation for Studio's page, on this machine (sim-cache.ts): its port goes to Studio with every poll.
-		const { startLocalSim } = await import("./sim-cache.ts")
-		const sim = process.env.BRINGUP_STUDIO_SIM === "off" ? null : await startLocalSim({ url: token.url, token: token.token, account: token.account, outRoot: runsRoot(), log: say.err })
-		const l = startMachineListener({ url: token.url, token: token.token, account: token.account, home: bringupHome(), outRoot: runsRoot(), launch, log: say.err, simPort: sim?.port })
-		if (!l) {
-			await sim?.close()
-			return 1
-		}
-		say.out(`bringup: listening for ${STUDIO}'s commands for this machine (${token.account}); runs go to ${runsRoot()}. Ctrl-C stops.`)
-		await new Promise<void>((done) => {
-			for (const sig of ["SIGINT", "SIGTERM"] as const) process.once(sig, () => done())
+		const { join } = await import("node:path")
+		const ask = say.ask ?? terminalAsk
+		return connectCommand(argv.slice(1), {
+			say,
+			defaultUrl: STUDIO_URL,
+			readToken: () => readToken(),
+			login: (url) => login(url, (u) => openInBrowser(u), { say: say.out }),
+			tty: say.tty ?? Boolean(process.stdin.isTTY && process.stdout.isTTY),
+			ask,
+			env: process.env,
+			run: realRunner(process.env),
+			boardInstalled: () => installedDomains().includes("board"),
+			installBoard: async () => {
+				const t = Date.now()
+				const r = await installDomain("board")
+				say.out(`board: ${r.note}${r.installed ? ` (${Math.round((Date.now() - t) / 1000)} s)` : ""}`)
+				return true
+			},
+			listen: () => listenHere(say),
+			choicesFile: join(bringupHome(), "connect-choices.json"),
 		})
-		for (const run of live) run.kill()
-		await l.stop()
-		await sim?.close()
-		return 0
 	}
 	// What Studio may spend on this machine (spend.ts): `approve <plan id>` says yes to one real run Studio wants to
 	// start here; `studio-runs [ask|allow|never] [--per-day <n>] [--asks-per-day <n>]` shows or sets the setting.
@@ -103,6 +102,60 @@ export async function connectorCli(argv: string[], say: { out: (m: string) => vo
 	} catch (e) {
 		say.err(`bringup: login failed: ${(e as Error).message}`)
 		return 1
+	}
+}
+
+// Listens for Studio's commands for this machine until Ctrl-C (`listen`, and `connect` once set up). When an agent's
+// MCP server (or another listener) already holds this machine's listener lock, the machine is already connected through
+// it: say so and exit 0, rather than a second listener that would fail.
+async function listenHere(say: Say): Promise<number> {
+	const token = readToken()
+	if (!token) {
+		say.err(`bringup: not connected to ${STUDIO}: \`npx -y bringup-mcp login --url <Studio address>\` first`)
+		return 1
+	}
+	const { listenerHolder, runsRoot, startMachineListener } = await import("./machine.ts")
+	const { startRunProcess } = await import("../runner/spawn-run.ts")
+	const { bringupHome } = await import("../tools/env.ts")
+	const holder = listenerHolder(bringupHome())
+	if (holder) {
+		say.out(`bringup: this machine is already connected to ${STUDIO} through a running agent's Oposum server (process ${holder}): it takes ${STUDIO}'s commands while that agent is open. Nothing more to do here.`)
+		return 0
+	}
+	const live = new Set<{ kill(): void }>()
+	const launch = (a: Parameters<typeof startRunProcess>[0]) => {
+		const run = startRunProcess(a)
+		live.add(run)
+		void run.done.then(() => live.delete(run))
+		return run
+	}
+	// The simulation for Studio's page, on this machine (sim-cache.ts): its port goes to Studio with every poll.
+	const { startLocalSim } = await import("./sim-cache.ts")
+	const sim = process.env.BRINGUP_STUDIO_SIM === "off" ? null : await startLocalSim({ url: token.url, token: token.token, account: token.account, outRoot: runsRoot(), log: say.err })
+	const l = startMachineListener({ url: token.url, token: token.token, account: token.account, home: bringupHome(), outRoot: runsRoot(), launch, log: say.err, simPort: sim?.port })
+	if (!l) {
+		await sim?.close()
+		return 1
+	}
+	say.out(`bringup: listening for ${STUDIO}'s commands for this machine (${token.account}); runs go to ${runsRoot()}. Ctrl-C stops.`)
+	await new Promise<void>((done) => {
+		for (const sig of ["SIGINT", "SIGTERM"] as const) process.once(sig, () => done())
+	})
+	for (const run of live) run.kill()
+	await l.stop()
+	await sim?.close()
+	return 0
+}
+
+// A line typed on this terminal ("" without one).
+async function terminalAsk(q: string): Promise<string> {
+	if (!process.stdin.isTTY) return ""
+	const { createInterface } = await import("node:readline/promises")
+	const rl = createInterface({ input: process.stdin, output: process.stdout })
+	try {
+		return await rl.question(q)
+	} finally {
+		rl.close()
 	}
 }
 

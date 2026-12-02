@@ -48,7 +48,7 @@ const isDirectory = (p: string) => {
 	}
 }
 
-const USAGE = "usage: npm run bringup -- status <runDir> | continue <runDir> [--rev N] [--mock] | bench-log <runDir> <serial log> | bench-stream <runDir> <device> | package <contract.json> <outDir> | link <runDir> <dir> | simulate <runDir> | verify-model <modelDir> <contract.json> [--firmware <dir> [--device]] | collect-firmware <runDir> | <brief.md> [--mock] [--no-hardware] [--no-scorecard] [--stub-missing] [--docker-toolchain] [--no-review] [--engineer-approval] [--review-rounds N] [--max-revisions N] [--out <dir>] [--bench [real|fake|replay]] [--bench-replay <bench.jsonl>] [--bench-no-meter] [--bench-no-imu] [--change <request>]... [--change-delay <s>] [--stay] [--link <dir>] [--library <dir>] [--no-cloud] [--offline] | login [--url <studio>] | logout"
+const USAGE = "usage: npm run bringup -- status <runDir> | continue <runDir> [--rev N] [--mock] | bench-log <runDir> <serial log> | bench-stream <runDir> <device> | package <contract.json> <outDir> | link <runDir> <dir> | simulate <runDir> | verify-model <modelDir> <contract.json> [--firmware <dir> [--device]] | collect-firmware <runDir> | <brief.md> [--mock] [--no-hardware] [--no-scorecard] [--stub-missing] [--docker-toolchain] [--no-review] [--engineer-approval] [--review-rounds N] [--max-revisions N] [--out <dir>] [--bench [real|fake|replay]] [--bench-replay <bench.jsonl>] [--bench-no-meter] [--bench-no-imu] [--change <request>]... [--change-delay <s>] [--stay] [--link <dir>] [--library <dir>] [--no-cloud] [--offline] | connect [--url <studio>] | listen | login [--url <studio>] | logout"
 
 const BENCH_SOURCES = ["real", "fake", "replay"] as const
 
@@ -146,7 +146,7 @@ export async function main(argv: string[], deps: { detect?: (root: string) => Pr
 	const offline = argv.includes("--offline")
 	argv = argv.filter((a) => a !== "--offline")
 	// `bringup login [--url <studio>]` / `bringup logout`: pair this machine with a Bringup Studio account (docs/studio.md).
-	if (["login", "logout", "connect", "approve", "studio-runs"].includes(argv[0])) return connectorCli(argv)
+	if (["login", "logout", "connect", "listen", "approve", "studio-runs"].includes(argv[0])) return connectorCli(argv)
 	// `bringup status <runDir>`: the run's drifted files, like git status (runner/drift.ts).
 	// `bringup bench-log <run> <log.txt>`: a real rover's serial log (saved from USB) read as the simulation's is, with what
 	// it shows and the same revision's simulated drive beside it (src/bench/rover-log.ts). Free; no model, no hardware.

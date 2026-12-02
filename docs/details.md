@@ -429,10 +429,10 @@ toolchain. With the four example variants and `--mock`, all four settle with 0 v
 for the four concurrent runs. The 40 mm board ranks first on board area. The BOMs tie, because the scripted models
 pick the same parts for every variant.
 
-## Use from Claude Code
+## Use from your AI agent
 
-Oposum is also an MCP server (stdio), so a coding agent can describe a device, start runs, change one thing and read
-the checks. Install it with `claude mcp add bringup -- npx -y bringup-mcp`. The tools, the safe defaults (mock unless
+Oposum is also an MCP server (stdio), so an AI agent (Claude Code, Cursor, VS Code, Windsurf…) can describe a device, start runs, change one thing and read
+the checks. Install it in Claude Code with `claude mcp add --scope user bringup -- npx -y bringup-mcp`, in other agents as [mcp.md](mcp.md#install) shows. The tools, the safe defaults (mock unless
 asked; a real-model run needs `realModels: true` and a provider) and every client's setup are in [mcp.md](mcp.md). In
 Claude Code, the `bringup` skill (`.claude/skills/bringup/`) tells the agent how to drive it.
 

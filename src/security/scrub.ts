@@ -1,7 +1,7 @@
 // Secret scan: before a design is served publicly, find keys, private keys, .env files and Wi-Fi passwords in its files.
 import { closeSync, openSync, readSync, statSync } from "node:fs"
 import { StringDecoder } from "node:string_decoder"
-import { gunzipSync } from "node:zlib"
+import { gunzipSync, inflateRawSync } from "node:zlib"
 import { basename, extname, join } from "node:path"
 import { isSecretFileName } from "../connector/protocol.ts"
 
@@ -9,6 +9,8 @@ export interface SecretHit {
 	path: string
 	line: number
 	kind: SecretKind
+	// A hit inside a zip or tar member (path `<archive>!<member>`): the synced file it is in, which is what holds the design.
+	file?: string
 }
 
 export type SecretKind =
@@ -64,7 +66,8 @@ const KEYS: [SecretKind, RegExp][] = [
 	["stripe-key", /[rs]k_live_[A-Za-z0-9]{10,}/],
 	["polar-token", /polar_[a-z]{2,4}_[A-Za-z0-9]{20,}/],
 	["npm-token", /npm_[A-Za-z0-9]{36}/],
-	["huggingface-token", /\bhf_[A-Za-z0-9]{34}\b/], // word-bounded: hf_model, hf_token_path are code
+	// hf_ + 34 or more letters or digits (a longer future format too), word-bounded: hf_model, hf_token_path are code.
+	["huggingface-token", /\bhf_[A-Za-z0-9]{34,}\b/],
 	["groq-key", /gsk_[A-Za-z0-9]{52}/],
 	["replicate-token", /r8_[A-Za-z0-9]{37}/],
 	["sendgrid-key", /SG\.[\w-]{22}\.[\w-]{43}/],
@@ -122,6 +125,10 @@ function placeholderShare(v: string): number {
 function looksSecret(name: string, v: string): boolean {
 	if (/keywords?$/i.test(name)) return false // a search term (a shop link's ?keywords=POLOLU-2843…), not a key
 	if (ID_NAME.test(name)) return false // a UUID or hash under keyring_id, key_uuid, token_hash... names an object, it is not the secret
+	// A .NET strong name's PublicKeyToken=<16 hex> (assembly references in .config, .csproj, and SharePoint's customXml in
+	// every .docx that went through it) is public by design, never a secret. Exactly that name and 16 hex characters,
+	// ending the value or followed by a quote or a closing tag (`</Assembly>`); anything else glued on is judged.
+	if (/(?:^|[^A-Za-z])PublicKeyToken$/.test(name) && /^[0-9a-fA-F]{16}(?:$|["']|<\/)/.test(v)) return false
 	if (UUID.test(v)) return HEX_SECRET_NAME.test(name)
 	if (NOT_SECRET_NAME.test(name) && !/[A-Z]/.test(v)) return false // identifier names; a mixed-case value is not an identifier
 	if (TEMPLATE.test(v) || KNOWN_PLACEHOLDERS.has(v) || placeholderShare(v) > 0.5) return false
@@ -406,6 +413,9 @@ function scanLine(path: string, line: number, text: string, hits: SecretHit[], l
 // - gzip (*.gz, or a gzip header): inflated to at most its trailer's size, GZ_MAX_OUT and GZ_RATIO times its own size,
 //   and the result scanned under the name without .gz; past a cap is "too-large", a *.gz that won't inflate
 //   "unreadable" (fail closed, never silently clean); a file that only starts with 1F 8B is read as what it is;
+// - zip and tar (by name or magic; a .tar.gz or .tgz once inflated): each member scanned as its own file,
+//   `<archive>!<member>`, by its own name, within the archive caps (ARCHIVE_MAX_MEMBERS, ARCHIVE_MAX_OUT, GZ_MAX_OUT per
+//   member, GZ_RATIO), and then the whole content as before (its strings, or its text when it isn't a tar after all);
 // - UTF-16 (a byte-order mark, or a NUL in every second byte of the first 4 KB: what PowerShell's `>` writes): decoded
 //   and scanned as text, every rule;
 // - any other file with a NUL in its first 8 KB (firmware images, pictures, models): only the provider rules and the
@@ -422,18 +432,21 @@ function scanFile(path: string, full: string, hits: SecretHit[], firstPerFile = 
 				yield buf.subarray(0, n)
 			}
 		}
-		scanChunks(path, langOf(path), chunks(), hits, firstPerFile, "file")
+		scanChunks(path, langOf(path), chunks(), hits, firstPerFile)
 	} finally {
 		closeSync(fd)
 	}
 }
 
 // A gzip file inflates to at most this much; more is "too-large" (fail closed: the design is held, the owner told why).
+// It also bounds each zip member and each gzip inside an archive (ARCHIVE_MAX_OUT bounds their total).
 export const GZ_MAX_OUT = 16 * 1024 * 1024
 // And to at most GZ_RATIO times its own size, past GZ_RATIO_FLOOR: a small bomb can't cost many times what it is charged.
+// The same holds for each zip member against its compressed size, and each gzip inside an archive.
 export const GZ_RATIO = 100
 const GZ_RATIO_FLOOR = 1024 * 1024
-// The compressed file read whole before inflating it: the sync's own limit (protocol.ts MAX_FILE_BYTES).
+// The compressed file read whole before inflating it: the sync's own limit (protocol.ts MAX_FILE_BYTES). A zip or tar is
+// read whole only below it too, so a worker's memory stays bounded.
 const GZ_MAX_IN = 32 * 1024 * 1024
 const gzName = (path: string) => /\.gz$/i.test(path)
 const isGzip = (b: Buffer) => b.length >= 2 && b[0] === 0x1f && b[1] === 0x8b
@@ -446,13 +459,17 @@ function gzipLimit(size: number, isize: number): number | null {
 	if (isize > GZ_MAX_OUT || isize > Math.max(GZ_RATIO * size, GZ_RATIO_FLOOR)) return null
 	return isize
 }
+// The most a gzip of `size` bytes may inflate to: what an archive is charged for each member that will be inflated.
+const gzipAllowance = (size: number) => Math.min(GZ_MAX_OUT, Math.max(GZ_RATIO * size, GZ_RATIO_FLOOR))
 
 /** A gzip's content within the caps; { held } when it is past them ("too-large") or a *.gz that won't inflate
  * ("unreadable"); null when it isn't a gzip after all (no .gz name, and it won't inflate). Shared with the gallery
- * packer's gate. */
-export function inflateGzip(whole: Buffer, name: string): { out: Buffer } | { held: "too-large" | "unreadable" } | null {
+ * packer's gate. `pool`: inside an archive, what is left of the archive's inflate budget; the trailer's size is taken
+ * from it, and past it is "too-large". */
+export function inflateGzip(whole: Buffer, name: string, pool?: { left: number }): { out: Buffer } | { held: "too-large" | "unreadable" } | null {
 	const limit = whole.length >= 18 ? gzipLimit(whole.length, whole.readUInt32LE(whole.length - 4)) : 0
-	if (limit === null) return { held: "too-large" }
+	if (limit === null || (pool && limit > pool.left)) return { held: "too-large" }
+	if (pool) pool.left -= limit
 	try {
 		return { out: gunzipSync(whole, { maxOutputLength: Math.max(limit, 1) }) }
 	} catch (e) {
@@ -465,20 +482,259 @@ export function inflateGzip(whole: Buffer, name: string): { out: Buffer } | { he
 /** Whether a file's name or first bytes say it is a gzip (as the scan decides). */
 export const looksGzip = (name: string, head: Buffer) => gzName(name) || gzipHeader(head)
 
+// ---- Zip and tar archives -----------------------------------------------------------------------------------------
+// Each member is scanned as its own file, `<archive>!<member>`, by its own name. No dependency: a zip is read by its
+// central directory (stored and deflate members only), a tar by its 512-byte headers (ustar, pax `path`, GNU long
+// names). Anything the reader can't be sure of is "unreadable", anything past a cap "too-large": never silently clean.
+// An archive inside an archive is not opened again (like a gzip inside a gzip); a member that is a gzip is inflated
+// once, unless the archive itself came out of a gzip (a .tar.gz's members were inflated once already). A zip that came
+// out of a gzip is "unreadable": its members would be a second inflate.
+// At most this many members (files, folders and links): each costs a header and a scan's set-up, so a zip of a million
+// empty files can't tie a worker up.
+export const ARCHIVE_MAX_MEMBERS = 2000
+// Tar headers read at most, the pax and long-name headers before each member included: bounds the walk of a tar of
+// nothing but headers.
+const TAR_MAX_HEADERS = 3 * ARCHIVE_MAX_MEMBERS
+// A pax record or GNU long name read at most: a name is never this long, and the record is read whole.
+const TAR_MAX_META = 64 * 1024
+// The total inflated across one archive (zip members and gzip members): the CPU it costs is charged to the scan budget
+// beforehand (scanCost). Members are inflated and scanned one at a time and dropped, but their buffers are external
+// memory V8 frees lazily, so a worker's peak is bounded by about the file plus ARCHIVE_MAX_OUT (measured: +110 MB RSS
+// for a zip of four 16 MB members), outside the worker's heap limit. 64 MB lets a zip of STEP models or a datasheet
+// pack under the 32 MB sync limit through.
+export const ARCHIVE_MAX_OUT = 64 * 1024 * 1024
+// One member inflates to at most GZ_MAX_OUT (as one gzip does). Each zip
+// member's ratio is at most GZ_RATIO past GZ_RATIO_FLOOR, as for a gzip, so a tiny bomb can't cost far more than its bytes.
+
+type ArchiveKind = "zip" | "tar"
+type Held = { held: "too-large" | "unreadable" }
+// Bytes at an offset of the archive (fewer at its end): a slice of a buffer for the scan, file reads for scanCost.
+type Reader = (at: number, len: number) => Buffer
+// A member with data: where its data starts, its stored size, its size once inflated, and whether it will be inflated
+// as a gzip (its name, or its first bytes when they are stored).
+interface Member { name: string; at: number; size: number; usize: number; method: 0 | 8; gz: boolean }
+// budget: the most the scan may inflate inside it (zip members and gzip members), which is what scanCost charges.
+interface Listing { kind: ArchiveKind; members: Member[]; budget: number }
+
+const zipName = (n: string) => /\.zip$/i.test(n)
+const tarName = (n: string) => /\.(?:tar|tgz)$/i.test(n)
+const zipMagic = (b: Buffer) => b.length >= 4 && b.readUInt32LE(0) === 0x04034b50
+const tarMagic = (b: Buffer) => b.length >= 262 && b.toString("latin1", 257, 262) === "ustar"
+/** A zip (by name or the PK\x03\x04 local-header magic) or a tar (by name, or `ustar` at offset 257 of the first header). */
+export function archiveKind(name: string, head: Buffer): ArchiveKind | null {
+	if (zipName(name) || zipMagic(head)) return "zip"
+	if (tarName(name) || tarMagic(head)) return "tar"
+	return null
+}
+// A member name that would land outside the folder it is unpacked into, or can't be a path.
+const badMemberName = (n: string) => n === "" || n.includes("\0") || /^[\\/]/.test(n) || /^[A-Za-z]:/.test(n) || n.split(/[\\/]/).includes("..")
+const gzMember = (name: string, head: Buffer) => gzName(name) || /\.tgz$/i.test(name) || gzipHeader(head)
+
+function zipListing(read: Reader, size: number): Listing | Held {
+	const unreadable: Held = { held: "unreadable" }
+	// The end-of-central-directory record: 22 bytes and a comment of up to 64 KB, which must end the file exactly.
+	const tailLen = Math.min(size, 22 + 0xffff)
+	const tail = read(size - tailLen, tailLen)
+	let eo = -1
+	for (let i = tail.length - 22; i >= 0; i--) if (tail.readUInt32LE(i) === 0x06054b50 && i + 22 + tail.readUInt16LE(i + 20) === tail.length) { eo = i; break }
+	if (eo < 0) return unreadable
+	const disk = tail.readUInt16LE(eo + 4), cdDisk = tail.readUInt16LE(eo + 6)
+	const here = tail.readUInt16LE(eo + 8), count = tail.readUInt16LE(eo + 10)
+	const cdSize = tail.readUInt32LE(eo + 12), cdAt = tail.readUInt32LE(eo + 16)
+	// Split archives and Zip64 (its markers: 0xFFFF entries, 0xFFFFFFFF size or offset) are not read.
+	if (disk || cdDisk || here !== count || count === 0xffff || cdSize === 0xffffffff || cdAt === 0xffffffff) return unreadable
+	if (count > ARCHIVE_MAX_MEMBERS) return { held: "too-large" }
+	const eocdAt = size - tailLen + eo
+	if (cdAt + cdSize > eocdAt) return unreadable
+	const cd = read(cdAt, cdSize)
+	if (cd.length !== cdSize) return unreadable
+	const members: Member[] = []
+	let total = 0, gzAllow = 0
+	for (let i = 0, p = 0; i < count; i++) {
+		if (p + 46 > cd.length || cd.readUInt32LE(p) !== 0x02014b50) return unreadable
+		const flags = cd.readUInt16LE(p + 8), method = cd.readUInt16LE(p + 10)
+		const csize = cd.readUInt32LE(p + 20), usize = cd.readUInt32LE(p + 24)
+		const nl = cd.readUInt16LE(p + 28), xl = cd.readUInt16LE(p + 30), cl = cd.readUInt16LE(p + 32)
+		const lh = cd.readUInt32LE(p + 42)
+		if (p + 46 + nl > cd.length) return unreadable
+		const name = cd.toString(flags & 0x800 ? "utf8" : "latin1", p + 46, p + 46 + nl)
+		p += 46 + nl + xl + cl
+		// Encrypted (bit 0) or strongly encrypted (bit 6); a method other than stored or deflate; Zip64 sizes; a bad name.
+		if (flags & 0x41 || (method !== 0 && method !== 8) || csize === 0xffffffff || usize === 0xffffffff || lh === 0xffffffff) return unreadable
+		if (badMemberName(name)) return unreadable
+		if (method === 0 && csize !== usize) return unreadable
+		if (usize > GZ_MAX_OUT || usize > Math.max(GZ_RATIO * csize, GZ_RATIO_FLOOR)) return { held: "too-large" }
+		// A folder carries no data; one that says it does is not what it claims.
+		if (name.endsWith("/")) { if (usize || csize) return unreadable; continue }
+		const local = read(lh, 30)
+		if (local.length < 30 || local.readUInt32LE(0) !== 0x04034b50) return unreadable
+		const at = lh + 30 + local.readUInt16LE(26) + local.readUInt16LE(28)
+		if (at + csize > cdAt) return unreadable
+		const gz = gzMember(name, method === 0 ? read(at, Math.min(10, csize)) : Buffer.alloc(0))
+		total += usize
+		if (total > ARCHIVE_MAX_OUT) return { held: "too-large" }
+		if (gz) gzAllow += gzipAllowance(usize)
+		members.push({ name, at, size: csize, usize, method: method as 0 | 8, gz })
+	}
+	return { kind: "zip", members, budget: Math.min(ARCHIVE_MAX_OUT, total + gzAllow) }
+}
+
+// A tar number field: octal digits, space- or NUL-ended. Base-256 sizes (files over 8 GB) are not read.
+function tarNumber(h: Buffer, at: number, len: number): number {
+	const s = h.toString("latin1", at, at + len).replace(/[\0 ]+$/, "").replace(/^ +/, "")
+	return /^[0-7]{1,12}$/.test(s) ? parseInt(s, 8) : s === "" ? 0 : NaN
+}
+const cString = (b: Buffer, at: number, len: number) => { const s = b.subarray(at, at + len); const z = s.indexOf(0); return (z < 0 ? s : s.subarray(0, z)).toString("utf8") }
+// A pax header's `path` (records "<len> <key>=<value>\n"); the other keys are skipped. undefined: a malformed record.
+function paxPath(b: Buffer): string | null | undefined {
+	let path: string | null = null
+	for (let p = 0; p < b.length; ) {
+		const sp = b.indexOf(0x20, p)
+		if (sp < 0 || sp - p > 10) return undefined
+		const len = Number(b.toString("latin1", p, sp))
+		if (!Number.isInteger(len) || len <= sp - p + 1 || p + len > b.length || b[p + len - 1] !== 0x0a) return undefined
+		const rec = b.toString("utf8", sp + 1, p + len - 1)
+		const eq = rec.indexOf("=")
+		if (eq < 0) return undefined
+		if (rec.slice(0, eq) === "path") path = rec.slice(eq + 1)
+		p += len
+	}
+	return path
+}
+
+// null: not a tar at all (its first header's checksum fails and it has no ustar magic), read as what it is.
+function tarListing(read: Reader, size: number): Listing | Held | null {
+	const unreadable: Held = { held: "unreadable" }
+	const members: Member[] = []
+	let count = 0, headers = 0, gzAllow = 0
+	let longName: string | null = null
+	for (let off = 0; off + 512 <= size; ) {
+		const h = read(off, 512)
+		if (h.length < 512) return unreadable
+		// A zero block ends a tar (tar writes two), but the walk goes on: `cat a.tar b.tar` is read by GNU tar -i, and
+		// whatever follows the end is read too (the whole-content pass reads every byte anyway).
+		if (h.every((c) => c === 0)) { off += 512; continue }
+		if (++headers > TAR_MAX_HEADERS) return { held: "too-large" }
+		let sum = 0
+		for (let i = 0; i < 512; i++) sum += i >= 148 && i < 156 ? 0x20 : h[i]
+		if (tarNumber(h, 148, 8) !== sum) return headers === 1 && !tarMagic(h) ? null : unreadable
+		const len = tarNumber(h, 124, 12)
+		if (!Number.isFinite(len)) return unreadable
+		const at = off + 512
+		// A declared size past what is there.
+		if (at + len > size) return unreadable
+		off = at + Math.ceil(len / 512) * 512
+		const type = String.fromCharCode(h[156])
+		if (type === "x" || type === "L") {
+			if (len > TAR_MAX_META) return unreadable
+			const meta = read(at, len)
+			const name = type === "L" ? cString(meta, 0, len) : paxPath(meta)
+			if (name === undefined) return unreadable
+			if (name !== null) longName = name
+			continue
+		}
+		if (type === "g" || type === "K") continue
+		// The name's prefix field is POSIX ustar's ("ustar\0"); old GNU tar ("ustar  ") keeps other fields there.
+		const posix = h.toString("latin1", 257, 263) === "ustar\0"
+		const prefix = posix ? cString(h, 345, 155) : ""
+		const name = longName ?? (prefix ? `${prefix}/${cString(h, 0, 100)}` : cString(h, 0, 100))
+		longName = null
+		if (++count > ARCHIVE_MAX_MEMBERS) return { held: "too-large" }
+		if (badMemberName(name)) return unreadable
+		if (type === "0" || type === "\0" || type === "7") {
+			const gz = gzMember(name, read(at, Math.min(10, len)))
+			if (gz) gzAllow += gzipAllowance(len)
+			members.push({ name, at, size: len, usize: len, method: 0, gz })
+		} else if (type === "5" || type === "1" || type === "2" || type === "3" || type === "4" || type === "6") {
+			// Folders, links and devices: nothing to read; one that says it holds data is not what it claims.
+			if (len) return unreadable
+		} else return unreadable
+	}
+	return { kind: "tar", members, budget: Math.min(ARCHIVE_MAX_OUT, gzAllow) }
+}
+
+const listArchive = (kind: ArchiveKind, read: Reader, size: number): Listing | Held | null => (kind === "zip" ? zipListing(read, size) : tarListing(read, size))
+
+// One member's bytes: stored as they are, deflate inflated to exactly its declared size (taken from the archive's
+// budget). Fewer or more bytes than declared: "unreadable".
+function memberBytes(m: Member, whole: Buffer, pool: { left: number }): { out: Buffer } | Held {
+	const raw = whole.subarray(m.at, m.at + m.size)
+	if (raw.length !== m.size) return { held: "unreadable" }
+	if (m.method === 0) return { out: raw }
+	if (m.usize > pool.left) return { held: "too-large" }
+	pool.left -= m.usize
+	try {
+		const out = inflateRawSync(raw, { maxOutputLength: Math.max(m.usize, 1) })
+		return out.length === m.usize ? { out } : { held: "unreadable" }
+	} catch {
+		return { held: "unreadable" }
+	}
+}
+
+/** One file the scan reads inside another: `sub` is "" for the file itself or "!<member>"; `name` decides its language
+ * (a gzip's name without .gz, a member's own name). */
+export type Piece = { sub: string; name: string; data: Buffer; whole?: true } | { sub: string; held: "too-large" | "unreadable" }
+interface Depth { gzipped: boolean; inArchive: boolean; pool?: { left: number } }
+function* unpack(whole: Buffer, name: string, d: Depth, sub: string): Generator<Piece> {
+	// A gzip inside a gzip: not inflated again, and not passed as clean.
+	if (d.gzipped && isGzip(whole)) return yield { sub, held: "unreadable" }
+	if (!d.gzipped && (gzName(name) || gzipHeader(whole))) {
+		const r = inflateGzip(whole, name, d.pool)
+		if (r && "held" in r) return yield { sub, held: r.held }
+		if (r) return yield* unpack(r.out, gzName(name) ? name.slice(0, -3) : name, { ...d, gzipped: true }, sub)
+		// Began with the gzip magic but isn't one: read as what it is.
+		return yield { sub, name, data: whole }
+	}
+	// An empty file is clean whatever its name.
+	const kind = whole.length ? archiveKind(name, whole) : null
+	if (kind) {
+		if (d.inArchive || (kind === "zip" && d.gzipped)) return yield { sub, held: "unreadable" }
+		const list = listArchive(kind, (at, len) => whole.subarray(at, at + len), whole.length)
+		if (list && "held" in list) return yield { sub, held: list.held }
+		if (list) {
+			const pool = { left: list.budget }
+			for (const m of list.members) {
+				const r = memberBytes(m, whole, pool)
+				if ("held" in r) yield { sub: `${sub}!${m.name}`, held: r.held }
+				else yield* unpack(r.out, m.name, { gzipped: d.gzipped, inArchive: true, pool }, `${sub}!${m.name}`)
+			}
+			// Then the archive's whole content, as it was read before members were opened (for a .tar.gz, the inflated
+			// tar): what no member covers (headers, link targets, pax records, padding, bytes past the end) is never read
+			// less than before. whole: the scan may skip it once a member is held.
+			return yield { sub, name, data: whole, whole: true }
+		}
+	}
+	yield { sub, name, data: whole }
+}
+/** Whether the scan opens a file up (a gzip, a zip or a tar, by name or first bytes) instead of reading it as it is. */
+export const opensUp = (name: string, head: Buffer) => looksGzip(name, head) || archiveKind(name, head) !== null
+/** What the scan reads inside a file it opens up (opensUp): a gzip's content, each zip or tar member (a gzip member
+ * inflated once), or { held } past a cap or where it can't be read. Shared with the gallery packer's gate. */
+export const fileContents = (whole: Buffer, name: string): Generator<Piece> => unpack(whole, name, { gzipped: false, inArchive: false }, "")
+
 /** The bytes a file costs the per-account scan budget (cloud/store.ts scanBudget): its size, or for a gzip the size it
- * inflates to (its trailer's ISIZE, which the scan holds it to), when it will be inflated. */
+ * inflates to (its trailer's ISIZE, which the scan holds it to), when it will be inflated; for a zip its members'
+ * declared sizes and for a tar its own size, each plus what its gzip members may inflate to (the archive's budget, which
+ * the scan holds it to). */
 export function scanCost(full: string, size: number): number {
 	if (size < 18) return size
 	let fd: number | null = null
 	try {
 		fd = openSync(full, "r")
-		const head = Buffer.alloc(10)
-		readSync(fd, head, 0, 10, 0)
-		if (!gzName(full) && !gzipHeader(head)) return size
-		const tail = Buffer.alloc(4)
-		readSync(fd, tail, 0, 4, size - 4)
-		const limit = gzipLimit(size, tail.readUInt32LE(0))
-		return limit === null ? size : Math.max(size, limit)
+		const f = fd
+		const read: Reader = (at, len) => { const b = Buffer.alloc(Math.max(0, len)); return b.subarray(0, len > 0 ? readSync(f, b, 0, len, at) : 0) }
+		const head = read(0, 512)
+		if (gzName(full) || gzipHeader(head)) {
+			const limit = gzipLimit(size, read(size - 4, 4).readUInt32LE(0))
+			// A .tar.gz or .tgz is read twice: its members, then its whole content.
+			return limit === null ? size : Math.max(size, limit) * (/\.(?:tar\.gz|tgz)$/i.test(full) ? 2 : 1)
+		}
+		const kind = archiveKind(full, head)
+		if (!kind || size > GZ_MAX_IN) return size
+		const list = listArchive(kind, read, size)
+		if (!list || "held" in list) return size
+		// The whole content is read once, and the members besides: a zip's inflated, a tar's stored in it.
+		return (kind === "zip" ? size : 2 * size) + list.budget
 	} catch {
 		return size
 	} finally {
@@ -509,12 +765,19 @@ function utf16Of(b: Buffer): "le" | "be" | null {
 	return null
 }
 
-// how: "file" (may be a gzip, inflated once), "inflated" (a gzip's content: a gzip inside it is not inflated again and
-// not passed as clean), "raw" (began with the gzip magic but isn't one: read as what it is).
-function scanChunks(path: string, lang: Lang, chunks: Iterator<Buffer>, hits: SecretHit[], firstPerFile: boolean, how: "file" | "inflated" | "raw"): void {
+// A member's own name as a synced file's would be judged: a .env, or a credential file (gzip'd too).
+function nameHits(path: string, name: string, hits: SecretHit[]): void {
+	const base = basename(name)
+	if (base === ".env" || base.startsWith(".env.")) hits.push({ path, line: 1, kind: "env-file" })
+	if (isSecretFileName(base) || (gzName(base) && isSecretFileName(base.slice(0, -3)))) hits.push({ path, line: 1, kind: "secret-file" })
+}
+
+// A gzip, zip or tar (opensUp) is read whole (up to GZ_MAX_IN) and each piece in it scanned as its own file; any other
+// file is streamed.
+function scanChunks(path: string, lang: Lang, chunks: Iterator<Buffer>, hits: SecretHit[], firstPerFile: boolean): void {
 	const head = chunks.next()
 	const first = head.done ? Buffer.alloc(0) : head.value
-	if (how === "file" && (gzName(path) || gzipHeader(first))) {
+	if (opensUp(path, first)) {
 		const parts = [Buffer.from(first)]
 		let size = first.length
 		for (let c = chunks.next(); !c.done; c = chunks.next()) {
@@ -523,13 +786,26 @@ function scanChunks(path: string, lang: Lang, chunks: Iterator<Buffer>, hits: Se
 			parts.push(Buffer.from(c.value))
 		}
 		const whole = Buffer.concat(parts)
-		const r = inflateGzip(whole, path)
-		if (r && "held" in r) return void hits.push({ path, line: 0, kind: r.held })
-		const out = r?.out
-		if (out) return scanChunks(path, gzName(path) ? langOf(path.slice(0, -3)) : lang, bufferChunks(out), hits, firstPerFile, "inflated")
-		return scanChunks(path, lang, bufferChunks(whole), hits, firstPerFile, "raw")
+		const before = hits.length
+		for (const p of fileContents(whole, path)) {
+			const at = path + p.sub
+			if (p.sub) nameHits(at, p.sub.slice(1), hits)
+			if ("held" in p) hits.push({ path: at, line: 0, kind: p.held })
+			else if (p.whole && hits.length > before) break // already held by a member
+			else {
+				const it = bufferChunks(p.data)
+				const f = it.next()
+				scanLeaf(at, langOf(p.name), f.done ? Buffer.alloc(0) : f.value, it, hits, firstPerFile)
+			}
+			if (firstPerFile && hits.length > before) return
+		}
+		return
 	}
-	if (how === "inflated" && isGzip(first)) return void hits.push({ path, line: 0, kind: "unreadable" })
+	scanLeaf(path, lang, first, chunks, hits, firstPerFile)
+}
+
+// One file's bytes as they are: UTF-16 text, a binary's strings, or text.
+function scanLeaf(path: string, lang: Lang, first: Buffer, chunks: Iterator<Buffer>, hits: SecretHit[], firstPerFile: boolean): void {
 	const utf16 = utf16Of(first)
 	const rest = function* (): Generator<Buffer> {
 		yield first
@@ -657,11 +933,14 @@ export function findSecrets(root: string, files: string[], opts: { firstPerFile?
 		if (base === ".env" || base.startsWith(".env.")) own.push({ path, line: 1, kind: "env-file" })
 		// Credential files (secrets.h, *.pem, id_rsa...) are never synced; an older row that has one is held. Gzip'd too.
 		if (isSecretFileName(base) || (gzName(base) && isSecretFileName(base.slice(0, -3)))) own.push({ path, line: 1, kind: "secret-file" })
+		const mark = own.length
 		try {
 			if (!opts.firstPerFile || !own.length) scanFile(path, full, own, opts.firstPerFile)
 		} catch (e) {
 			if ((e as NodeJS.ErrnoException).code !== "ENOENT") own.push({ path, line: 0, kind: "unreadable" })
 		}
+		// A member's hit names the synced file too: the store keeps hits per file.
+		for (const h of own.slice(mark)) if (h.path !== path && h.path.startsWith(`${path}!`)) h.file = path
 		if (own !== hits) hits.push(...own.slice(0, 1))
 	}
 	return hits.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : a.line - b.line))

@@ -1,14 +1,22 @@
 # Oposum as an MCP server
 
-Use Oposum from a coding agent (Claude Code, Claude Desktop, Cursor, or any MCP client). Describe a device or a robot,
+Use Oposum from your AI agent (Claude Code, Cursor, VS Code, Windsurf, Claude Desktop, Codex CLI, Gemini CLI, or any MCP client). Describe a device or a robot,
 let the agents design it, change one thing, and read what every check said. The server speaks MCP over stdio.
 
 ## Install
 
-Claude Code:
+One command adds it to every AI agent it finds on this machine (it asks which) and connects the machine to Studio:
 
 ```bash
-claude mcp add bringup -- npx -y bringup-mcp
+npx -y bringup-mcp connect --url https://studio.oposum.dev
+```
+
+Or one agent at a time. On Windows, Claude Code, Codex and Gemini start npx through cmd: put `cmd /c` before `npx`
+(Gemini: `... bringup cmd -- /c npx -y bringup-mcp`); `connect` and `add` do that themselves. Claude Code (`--scope user`:
+in every folder):
+
+```bash
+claude mcp add --scope user bringup -- npx -y bringup-mcp
 ```
 
 Claude Desktop, Cursor, VS Code and Windsurf (from 0.2.4), one command writes it into that client's config (the
@@ -16,6 +24,13 @@ servers already there are kept, the old file saved beside it as `.bak`; `--print
 
 ```bash
 npx -y bringup-mcp add claude-desktop   # or: cursor, vscode, windsurf
+```
+
+Codex CLI and Gemini CLI add servers with their own command:
+
+```bash
+codex mcp add bringup -- npx -y bringup-mcp
+gemini mcp add --scope user bringup npx -- -y bringup-mcp
 ```
 
 Or by hand. Restart the app (VS Code: "MCP: List Servers") afterwards.

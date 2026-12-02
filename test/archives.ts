@@ -1,0 +1,69 @@
+// Zip and tar writers for the secret scan's tests: archives are built at run time, so no archive (and no token in one)
+// is checked in. Only what the scan reads is written: a zip's local headers, central directory and end record; a tar's
+// ustar headers, pax `path` records and the end blocks.
+import { crc32, deflateRawSync } from "node:zlib"
+
+// usize: a declared inflated size other than the real one (in the central directory only).
+export interface ZipEntry { name: string; data: Buffer | string; method?: 0 | 8; flags?: number; usize?: number }
+
+export function zip(entries: ZipEntry[]): Buffer {
+	const locals: Buffer[] = [], central: Buffer[] = []
+	let at = 0
+	for (const e of entries) {
+		const data = Buffer.from(e.data), name = Buffer.from(e.name), method = e.method ?? 8
+		const body = method === 8 ? deflateRawSync(data) : data
+		const lh = Buffer.alloc(30)
+		lh.writeUInt32LE(0x04034b50, 0); lh.writeUInt16LE(20, 4); lh.writeUInt16LE(e.flags ?? 0x800, 6); lh.writeUInt16LE(method, 8)
+		lh.writeUInt32LE(crc32(data), 14); lh.writeUInt32LE(body.length, 18); lh.writeUInt32LE(data.length, 22); lh.writeUInt16LE(name.length, 26)
+		const ch = Buffer.alloc(46)
+		ch.writeUInt32LE(0x02014b50, 0); ch.writeUInt16LE(20, 4); ch.writeUInt16LE(20, 6); ch.writeUInt16LE(e.flags ?? 0x800, 8); ch.writeUInt16LE(method, 10)
+		ch.writeUInt32LE(crc32(data), 16); ch.writeUInt32LE(body.length, 20); ch.writeUInt32LE(e.usize ?? data.length, 24); ch.writeUInt16LE(name.length, 28); ch.writeUInt32LE(at, 42)
+		locals.push(lh, name, body)
+		central.push(ch, name)
+		at += 30 + name.length + body.length
+	}
+	const cd = Buffer.concat(central)
+	const end = Buffer.alloc(22)
+	end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(entries.length, 8); end.writeUInt16LE(entries.length, 10); end.writeUInt32LE(cd.length, 12); end.writeUInt32LE(at, 16)
+	return Buffer.concat([...locals, cd, end])
+}
+
+function tarHeader(name: string, size: number, type: string, o: { link?: string; uname?: string } = {}): Buffer {
+	const h = Buffer.alloc(512)
+	h.write(name.slice(0, 100), 0, "utf8")
+	h.write("0000644\0", 100); h.write("0000000\0", 108); h.write("0000000\0", 116)
+	h.write(size.toString(8).padStart(11, "0") + "\0", 124); h.write("00000000000\0", 136)
+	h.write(type, 156); h.write("ustar\0" + "00", 257)
+	if (o.link) h.write(o.link.slice(0, 100), 157)
+	if (o.uname) { h.write(o.uname.slice(0, 31), 265); h.write(o.uname.slice(0, 31), 297) }
+	h.fill(0x20, 148, 156)
+	let sum = 0
+	for (const c of h) sum += c
+	h.write(sum.toString(8).padStart(6, "0") + "\0 ", 148)
+	return h
+}
+const pad = (b: Buffer) => Buffer.concat([b, Buffer.alloc((512 - (b.length % 512)) % 512)])
+
+const paxRecord = (key: string, value: string) => {
+	const rec = ` ${key}=${value}\n`
+	let len = rec.length + 2
+	while (String(len).length + rec.length !== len) len = String(len).length + rec.length
+	return `${len}${rec}`
+}
+
+/** A tar; a name longer than 100 characters gets a pax header with its `path` (and a cut name in the ustar header).
+ * link: a symlink to that target (no data); pax: more pax records before it; uname: its user and group names. */
+export function tar(entries: { name: string; data?: Buffer | string; link?: string; pax?: Record<string, string>; uname?: string }[]): Buffer {
+	const out: Buffer[] = []
+	for (const e of entries) {
+		const data = Buffer.from(e.data ?? "")
+		const recs = Object.entries(e.pax ?? {}).map(([k, v]) => paxRecord(k, v))
+		if (Buffer.byteLength(e.name) > 100) recs.push(paxRecord("path", e.name))
+		if (recs.length) {
+			const pax = Buffer.from(recs.join(""))
+			out.push(tarHeader("PaxHeaders/x", pax.length, "x"), pad(pax))
+		}
+		out.push(e.link ? tarHeader(e.name, 0, "2", { link: e.link, uname: e.uname }) : tarHeader(e.name, data.length, "0", { uname: e.uname }), pad(data))
+	}
+	return Buffer.concat([...out, Buffer.alloc(1024)])
+}

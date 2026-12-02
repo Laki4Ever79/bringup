@@ -7,13 +7,28 @@ free and on your machine; Studio only shows what your machine sends it.
 ## Connect this machine
 
 ```bash
-claude mcp add bringup -- npx -y bringup-mcp                  # use it: Oposum in Claude Code
-npx -y bringup-mcp login --url https://studio.oposum.dev      # connect this machine to Studio
+npx -y bringup-mcp connect --url https://studio.oposum.dev
 ```
+
+One command, each step skipped when it is already done: it connects this machine to Studio (the login below), adds
+Oposum to your AI agents (Claude Code, Cursor, VS Code, Windsurf, Claude Desktop, Codex CLI, Gemini CLI; it asks
+which, or `--clients=cursor,codex`), offers the board tools (about 1 GB, once; `--no-tools` skips them), then keeps
+this machine listening for Studio's commands until Ctrl-C (`--no-listen` stops after the setup; `--yes` answers every
+question with yes). An AI agent with Oposum open listens too; `npx -y bringup-mcp listen` only listens. A "no" you
+type (the board tools, an agent you leave out) is remembered in `~/.bringup/connect-choices.json` and not asked
+again; `--yes` or `--clients=` undo it, and installing the board tools clears theirs.
+
+Run by a service or a script (no terminal to ask on), `connect` adds Oposum to every AI agent it finds that lacks it,
+each time it starts, so an agent you removed Oposum from gets it back: pass `--clients=` with the agents you want (or
+use `npx -y bringup-mcp listen`, which sets up nothing). When an AI agent's Oposum server is already listening for this
+machine, `connect` and `listen` say so and exit 0 (not a failure; a service that restarts on failure won't restart).
+
+By hand, the same steps: `npx -y bringup-mcp login --url https://studio.oposum.dev`, then Oposum in your agent
+([mcp.md](mcp.md#install)) and `npx -y bringup-mcp setup board`.
 
 The login prints a code and opens the approval page in your browser; approve it while signed in to Studio. The token is
 saved in `~/.bringup/studio.json` (readable only by you, mode 0600) and is never printed. `npx -y bringup-mcp logout`
-removes it. Runs started through the MCP server (Claude Code, Cursor) stream too. A self-hosted Studio: its own address
+removes it. Runs started through the MCP server (from Claude Code, Cursor or any other AI agent) stream too. A self-hosted Studio: its own address
 after `--url`, or set `BRINGUP_STUDIO_URL`.
 
 <details><summary>From source</summary>

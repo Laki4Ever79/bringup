@@ -56,17 +56,24 @@ Mozaik Cloud.
 
 Needs Node 22 or later. Nothing else to install first.
 
-1. **Add Oposum to your AI client and ask for a design.** In Claude Code:
+1. **One command: connect your machine and your AI agent, then ask for a design.**
 
    ```bash
-   claude mcp add bringup -- npx -y bringup-mcp
+   npx -y bringup-mcp connect --url https://studio.oposum.dev
    ```
+
+   It opens Studio's approval page (approve it, signed in with GitHub), adds Oposum to the AI agents it finds (Claude
+   Code, Cursor, VS Code, Windsurf, Claude Desktop, Codex CLI, Gemini CLI; it asks which), offers the board tools, then
+   keeps this machine listening for Studio until Ctrl-C (`--no-listen` stops after the setup; run it again any time,
+   it only does what's missing). Without Studio, add Oposum to your agent by hand: in Claude Code
+   `claude mcp add --scope user bringup -- npx -y bringup-mcp`.
 
    Then ask, for example, "design a BLE temperature logger, USB-C, 50x30 mm". The first `npx` downloads about 185 MB
    (about 15 s). Without the hardware tools, the agents still design the whole contract (parts, pins, outline) and run
    every check, and the reply says what one command would add. Claude Desktop, Cursor, VS Code or Windsurf:
    `npx -y bringup-mcp add <claude-desktop|cursor|vscode|windsurf>` (from 0.2.4) writes it into that app's config; the
-   snippets by hand: [docs/mcp.md](docs/mcp.md#install).
+   snippets by hand: [docs/mcp.md](docs/mcp.md#install). Codex CLI: `codex mcp add bringup -- npx -y bringup-mcp`;
+   Gemini CLI: `gemini mcp add --scope user bringup npx -- -y bringup-mcp`.
 
 2. **Real boards with pictures** (from 0.2.3): `npx -y bringup-mcp setup board`, about 923 MB and 30 s, once. The next
    design builds a routed board, its JLCPCB fab files (Gerbers, BOM, pick-and-place) and pictures of it: a 3D view,
@@ -149,7 +156,7 @@ so a prototype order is next.
 
 - [docs/overview.md](docs/overview.md): robots in detail, every feature, the architecture, the honest status
 - [docs/details.md](docs/details.md): every command, the run folder, the tests, the manual install
-- MCP server (use Oposum from Claude Code, Cursor or any MCP client): `claude mcp add bringup -- npx -y bringup-mcp`, see [docs/mcp.md](docs/mcp.md)
+- MCP server (use Oposum from Claude Code, Cursor or any MCP client): `npx -y bringup-mcp connect --url https://studio.oposum.dev`, or one agent: `claude mcp add --scope user bringup -- npx -y bringup-mcp`, see [docs/mcp.md](docs/mcp.md)
 - [CONTRIBUTING.md](CONTRIBUTING.md)
 
 ## License

@@ -128,8 +128,14 @@ test("a CAD kernel that can't load libGL is explained, not shown as a Python Imp
 test("bringup-mcp --help prints the commands and exits, instead of starting the server", async () => {
 	const { execFileSync } = await import("node:child_process")
 	const out = execFileSync(process.execPath, [join(import.meta.dirname, "..", "bin", "bringup-mcp.js"), "--help"], { encoding: "utf8", timeout: 60_000, input: "" })
-	assert.match(out, /claude mcp add bringup -- npx -y bringup-mcp/)
+	// connect is the way to start, named first; listen is listen-only; no single agent is required.
+	assert.match(out, /^\s+npx -y bringup-mcp connect --url <studio>\s+start here/m)
+	assert.ok(out.indexOf("connect --url") < out.indexOf("bringup-mcp listen"))
+	assert.match(out, /listen only/)
 	assert.match(out, /setup \[domain\.\.\.\]/)
+	const help = execFileSync(process.execPath, [join(import.meta.dirname, "..", "bin", "bringup-mcp.js"), "connect", "--help"], { encoding: "utf8", timeout: 60_000, input: "" })
+	assert.match(help, /--no-listen/)
+	assert.match(help, /adds Oposum to your AI agents/)
 })
 
 test("the sim domain counts as installed with MuJoCo in the venv and QEMU in tools/qemu; Windows' venv layout too", () => {

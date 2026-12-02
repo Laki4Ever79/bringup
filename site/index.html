@@ -1,0 +1,188 @@
+<!doctype html>
+<!--
+  oposum.dev: the open engine's front page. Static: no server, no build step. Caddy serves this folder (Caddyfile.snippet
+  holds its headers). Same look as Studio's own landing page (cloud/onboarding.ts landingPage, PAGE_CSS, PLANS_CSS).
+  Names: src/brand/names.js is the one place they live (PRODUCT "Oposum", STUDIO "Oposum Studio", SITE, SITE_STUDIO).
+  A static page can't import it, so the names below are written out: change them there, then here.
+  Plans: the names, prices and items follow cloud/onboarding.ts planCards / PLAN_ITEMS and FREE_INCLUDES in
+  src/dashboard/studio-plan.js. Commands: src/dashboard/connect.js (CONNECT_COMMAND, USE_COMMAND). test/site.test.ts
+  checks the commands, the assets and the names.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Oposum · Change one thing, and the whole hardware design follows</title>
+<meta name="description" content="Open-source hardware design agents: describe a robot or a device in a sentence, and Oposum designs its circuit board, printed parts, firmware and parts list together, checks them against each other and drives it in simulation.">
+<link rel="canonical" href="https://oposum.dev/">
+<meta name="theme-color" content="#efe9dc">
+<meta name="color-scheme" content="light">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Oposum">
+<meta property="og:title" content="Oposum: Change one thing, and the whole hardware design follows">
+<meta property="og:description" content="Describe a robot or a device in a sentence: Oposum designs its circuit board, printed parts, firmware and parts list together, checks them against each other and drives it in simulation.">
+<meta property="og:image" content="https://oposum.dev/img/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="One design: its circuit board, the robot assembled, and its simulated test drive (pass)">
+<meta property="og:url" content="https://oposum.dev/">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="preload" href="fonts/BigShouldersDisplay.woff" as="font" type="font/woff" crossorigin>
+<link rel="preload" href="fonts/InstrumentSans.woff" as="font" type="font/woff" crossorigin>
+<link rel="stylesheet" href="site.css">
+<script src="copy.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<header class="nv">
+  <div class="nv-top">
+    <a class="nv-logo" href="/" aria-label="Oposum, home"><img class="brand-mark" src="img/mark.svg" alt="" width="34" height="34"><span class="brand-word"><b>oposum</b></span></a>
+    <nav class="nv-places" aria-label="Sections">
+      <a href="#engine">Engine</a>
+      <a href="#studio">Studio</a>
+      <a href="#plans">Plans</a>
+      <a href="#gallery">Gallery</a>
+      <a href="https://studio.oposum.dev/docs">Docs</a>
+    </nav>
+    <a class="nv-acct" href="https://studio.oposum.dev">Open Studio</a>
+  </div>
+</header>
+
+<main id="main">
+  <section class="seg hero" aria-labelledby="hero-h">
+    <h1 id="hero-h">Change “one thing”, and the whole hardware design follows</h1>
+    <p class="lead">Describe a robot or a device in a sentence. Oposum's agents design its circuit board, its 3D-printed parts, its firmware and its parts list together, check them against each other, and drive it in simulation. Change one thing and everything it touches follows.</p>
+    <p class="lead lead-2">The engine is open source (Apache-2.0) and runs on your machine: every file it makes is yours. Oposum Studio is where you watch a design happen, change it and share it.</p>
+    <p class="acts"><a class="btn go" href="#engine">Get the free engine</a> <a class="btn" href="https://studio.oposum.dev">Open Studio</a></p>
+    <figure class="hero-stage" aria-label="One design from a sentence: the sentence, its circuit board, the robot built from it, and its test drive in the simulation (passed)">
+      <ol class="hero-steps" aria-hidden="true"><li>Describe it</li><li>Its board</li><li>Built</li><li>Test drive</li></ol>
+      <div class="frames">
+        <div class="frame f1"><p class="prompt"><span class="who">you:</span> <span class="typed">a small rover that avoids walls</span></p></div>
+        <img class="frame f2" src="img/hero-1-board.jpg" alt="" width="960" height="640">
+        <img class="frame f3" src="img/hero-2-built.jpg" alt="" width="960" height="640">
+        <img class="frame f4" src="img/hero-3-drive.gif" alt="" width="640" height="480">
+        <img class="still" src="img/hero-overview.jpg" alt="One design, start to finish: its circuit board, the robot assembled, and its test drive in the simulation (passed)" width="1600" height="457">
+      </div>
+      <figcaption>One recorded design: the sentence, its board, the robot built, its simulated test drive (passed).</figcaption>
+    </figure>
+  </section>
+
+  <section class="seg alt" id="engine" aria-labelledby="engine-h">
+    <div class="engine">
+      <h2 id="engine-h">Free, on your machine</h2>
+      <p>The engine is open source (Apache-2.0): the agents, every check, the MCP server and the CLI, and every file a design makes (boards, Gerbers, STL and STEP, firmware, URDF and ROS). Needs Node 22 or later; nothing else to install first.</p>
+      <ol class="steps">
+        <li>
+          <h3>Connect your machine, in one command</h3>
+          <p>Approve it in the browser page it opens, signed in to Studio with GitHub. It then adds Oposum to your AI agents (Claude Code, Cursor, VS Code, Windsurf, Codex, Gemini…) and offers the board tools (about 1 GB, once).</p>
+          <div class="cmdrow"><code class="cmd" id="cmd-connect">npx <span class="tok">-y</span> <span class="tok">bringup-mcp</span> connect <span class="tok">--url</span> https://studio.oposum.dev</code><button class="btn copy" type="button" data-copy="cmd-connect" hidden>Copy</button></div>
+        </li>
+        <li>
+          <h3>Ask your AI agent for a design</h3>
+          <p>Say what you want built: “a small rover that avoids walls”. Every design it starts shows up in Studio as it goes.</p>
+        </li>
+      </ol>
+      <p class="small">Without Studio, or by hand: <code>claude mcp add --scope user bringup -- npx -y bringup-mcp</code> in Claude Code, <code>npx -y bringup-mcp add cursor</code> (or vscode, windsurf, claude-desktop) for the others.</p>
+      <p class="small">The package and the commands are still named <code>bringup</code> (Oposum was called Bringup until 30 Nov 2026). The board, case and firmware tools come one command each when you want them: see the <a href="https://github.com/Laki4Ever79/bringup#quick-start">Quick start</a>.</p>
+      <p class="acts"><a class="btn" href="https://github.com/Laki4Ever79/bringup">The repository on GitHub</a></p>
+      <p class="sr-only" id="copy-status" role="status" aria-live="polite"></p>
+    </div>
+  </section>
+
+  <section class="seg" id="studio" aria-labelledby="studio-h">
+    <h2 id="studio-h">What Studio adds</h2>
+    <p class="lead">Studio is where you watch a design happen, look inside it, change it by clicking and typing, drive it in 3D, and share it. Your designs stream there from your machine as they go.</p>
+    <div class="gallery">
+      <figure><img src="img/editing.jpg" alt="" width="960" height="564" loading="lazy"><figcaption><b>Editing</b> (Free on public designs): Change a design by clicking and typing, and see what a change does before you send it.</figcaption></figure>
+      <figure><img src="img/simulation.jpg" alt="" width="960" height="600" loading="lazy"><figcaption><b>The 3D simulation</b> (Free on public designs): Your robot's own program drives it in a physics simulation after every change.</figcaption></figure>
+      <figure><img src="img/history.jpg" alt="" width="960" height="579" loading="lazy"><figcaption><b>History</b> (Free on public designs): Every revision: who asked, why, what it changed. Compare any two, roll back, plan an upgrade.</figcaption></figure>
+      <figure><img src="img/debugging.jpg" alt="" width="960" height="551" loading="lazy"><figcaption><b>Logs and debugging</b> (Free on public designs): See what every agent did and why, and every check, file and build log.</figcaption></figure>
+      <figure><img src="img/watch.jpg" alt="" width="960" height="600" loading="lazy"><figcaption><b>Parts watch</b> (Private and Team): Your robot's parts checked for price and stock every week, with a swap ready when one runs out.</figcaption></figure>
+      <figure><img src="img/comments.jpg" alt="" width="960" height="645" loading="lazy"><figcaption><b>Team review</b> (Team): Comment on a part in 3D, mention a teammate, approve changes before they reach the design.</figcaption></figure>
+    </div>
+    <p class="acts"><a class="btn go" href="https://studio.oposum.dev">Open Studio</a></p>
+  </section>
+
+  <section class="seg alt" id="plans" aria-labelledby="plans-h">
+    <h2 id="plans-h">Plans</h2>
+    <p class="lead">The engine is free. Studio's Free plan keeps every design public, with everything on it; Private keeps them private. Private and Team start with 14 days free.</p>
+    <div class="plans">
+      <div class="plan">
+        <h3>Free</h3><p class="price"><b>$0</b></p>
+        <ul>
+          <li>Public designs, with everything: editing, logs, history, the 3D simulation and Ask, on your machine first</li>
+          <li>Readers see the files, 3D, simulation and revision history; your brief, change requests and agent logs stay private; the design's title (which you can edit) is public</li>
+          <li>The step-by-step build guide and every change's ripple</li>
+          <li>Change designs from the CLI or MCP</li>
+        </ul>
+        <a class="btn" href="https://studio.oposum.dev">Open Studio</a>
+      </div>
+      <div class="plan">
+        <h3>Private</h3><p class="price"><b>$12</b> a month</p>
+        <ul>
+          <li>Your designs, brief and logs seen only by you</li>
+          <li>Everything in Free</li>
+          <li>Parts watch</li>
+          <li>Share read-only links</li>
+        </ul>
+        <a class="btn" href="https://studio.oposum.dev/pricing">Start a 14-day trial</a>
+      </div>
+      <div class="plan best">
+        <span class="tag">Best value: 5 people</span>
+        <h3>Team</h3><p class="price"><b>$39</b> a month, up to 5 people</p>
+        <ul>
+          <li>Everything in Private</li>
+          <li>Collaborators on private designs</li>
+          <li>Comments on parts, @mentions</li>
+          <li>Approve changes before they land</li>
+          <li>Shared designs and an inbox</li>
+          <li>Private for each member's own designs</li>
+          <li>Design history for the team</li>
+          <li>Order review before you buy</li>
+          <li>Part library and admin roles</li>
+        </ul>
+        <a class="btn go" href="https://studio.oposum.dev/pricing">Start a 14-day team trial</a>
+      </div>
+      <div class="plan">
+        <h3>30-day pass</h3><p class="price"><b>$15</b> once</p>
+        <ul>
+          <li>30 days of Private</li>
+          <li>No subscription: it ends by itself</li>
+        </ul>
+        <a class="btn" href="https://studio.oposum.dev/pricing">Buy a pass</a>
+      </div>
+    </div>
+    <p class="aicost"><b>AI isn't part of any plan.</b> A design built with real AI models uses your own AI key or subscription, on your machine, and shows its cost before it starts; a free draft by scripted agents costs nothing.</p>
+    <p class="small">Prices in US dollars. You choose and pay on <a href="https://studio.oposum.dev/pricing">Studio's plans page</a> (payments by Polar); cancel any time from your account.</p>
+  </section>
+
+  <section class="seg" id="gallery" aria-labelledby="gallery-h">
+    <h2 id="gallery-h">Designed by Oposum</h2>
+    <p class="lead">Look inside real designs, and take their files, in the <a href="https://studio.oposum.dev/gallery">gallery</a>.</p>
+    <div class="robots">
+      <figure><img src="img/robots/rover.png" alt="Indoor rover, designed by Oposum: its board, printed parts and wheels" width="883" height="460" loading="lazy"><figcaption><b>Indoor rover</b>: Drives a home on its own, turns before it touches a wall, maps a room's climate.</figcaption></figure>
+      <figure><img src="img/robots/arm.png" alt="Desktop robot arm, designed by Oposum: its board, printed parts and links" width="883" height="460" loading="lazy"><figcaption><b>Desktop robot arm</b>: Picks a 50 g cube and drops it in a cup 250 mm away, five times in a row.</figcaption></figure>
+      <figure><img src="img/robots/cnc.png" alt="Desktop CNC engraver, designed by Oposum: its controller board and a simulated toolpath" width="883" height="460" loading="lazy"><figcaption><b>Desktop CNC engraver</b>: A three-axis engraver on grblHAL: its controller board, and a simulated cut checked step by step.</figcaption></figure>
+    </div>
+    <p class="acts"><a class="btn" href="https://studio.oposum.dev/gallery">Open the gallery</a></p>
+  </section>
+</main>
+
+<footer class="foot">
+  <div class="foot-in">
+    <a class="nv-logo" href="/" aria-label="Oposum, home"><img class="brand-mark" src="img/mark.svg" alt="" width="34" height="34"><span class="brand-word"><b>oposum</b></span></a>
+    <nav class="foot-links" aria-label="More">
+      <a href="https://github.com/Laki4Ever79/bringup">GitHub</a>
+      <a href="https://studio.oposum.dev/docs">Docs</a>
+      <a href="https://studio.oposum.dev">Oposum Studio</a>
+      <a href="https://studio.oposum.dev/terms">Terms</a>
+      <a href="https://studio.oposum.dev/privacy">Privacy</a>
+    </nav>
+    <p class="small">The engine is open source under the <a href="https://github.com/Laki4Ever79/bringup/blob/main/LICENSE">Apache License 2.0</a>. Oposum Studio is the hosted part, with a free plan. Fonts under the SIL Open Font License (in <a href="fonts/OFL-InstrumentSans.txt">fonts/</a>). Terms and privacy are drafts.</p>
+  </div>
+</footer>
+</body>
+</html>

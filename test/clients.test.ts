@@ -54,7 +54,7 @@ test("add: merged beside the other servers, the old file kept, twice is once, co
 	// --print only shows; Claude Code gets its own command.
 	assert.equal(addClient("cursor", { platform: "linux", env, printOnly: true }).written, false)
 	assert.ok(!existsSync(configPath("cursor", "linux", env).path))
-	assert.match(addClient("claude-code").message, /claude mcp add bringup -- npx -y bringup-mcp/)
+	assert.match(addClient("claude-code").message, /claude mcp add --scope user bringup -- npx -y bringup-mcp/)
 })
 
 test("the sandbox: every client's config inside the isolated env's dir on every OS; a path outside it is refused, nothing written", () => {

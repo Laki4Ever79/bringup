@@ -298,6 +298,15 @@ export function takeListenerLock(home: string, pid = process.pid): boolean {
 	writeFileSync(lock, String(pid))
 	return true
 }
+// The live process holding the listener lock (an agent's MCP server, or another `listen`), or null.
+export function listenerHolder(home: string): number | null {
+	try {
+		const other = Number(readFileSync(join(home, "studio-listener.lock"), "utf8").trim())
+		return other && other !== process.pid && alive(other) ? other : null
+	} catch {
+		return null
+	}
+}
 export function releaseListenerLock(home: string, pid = process.pid): void {
 	const lock = join(home, "studio-listener.lock")
 	if (existsSync(lock) && Number(readFileSync(lock, "utf8").trim()) === pid) rmSync(lock, { force: true })

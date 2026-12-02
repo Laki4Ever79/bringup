@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 // `npx bringup-mcp`: Oposum's MCP server on stdio (docs/mcp.md). The sources are TypeScript, run through tsx.
 // `npx bringup-mcp setup <board|case|firmware|sim|all>`: installs one domain's tools into ~/.bringup (src/setup/domains.ts).
-// `npx bringup-mcp login --url <studio>` / `logout`: connects this machine to Oposum Studio (src/connector/cli.ts).
+// `npx bringup-mcp connect [--url <studio>]`: sets up what's missing (login, Oposum in your AI agents, the board tools),
+// then keeps this machine listening for Studio (src/connector/connect.ts); `listen` only listens. `login` / `logout`:
+// the login step alone (src/connector/cli.ts).
 // `npx bringup-mcp bench-stream <design folder> <device>` / `bench-log <design folder> <log>`: the real robot's serial
 // log, saved in the design and read for what it shows (src/bench/cli.ts).
 import { register } from "tsx/esm/api"
@@ -11,25 +13,29 @@ register()
 if (["--help", "-h", "help"].includes(process.argv[2])) {
 	// A person typing it, not an MCP client (which starts it with no arguments): without this it started the server and
 	// waited silently on stdin.
-	console.log(`bringup-mcp: ${PRODUCT} for Claude Code and other MCP clients.
+	console.log(`bringup-mcp: ${PRODUCT} for your AI agent (Claude Code, Cursor, VS Code, Windsurf, Codex, Gemini…), over MCP.
 
-  npx bringup-mcp                      the MCP server on stdio (add it: claude mcp add bringup -- npx -y bringup-mcp)
-  npx bringup-mcp add <client>         put Oposum in claude-desktop, cursor, vscode or windsurf's config (--print: show it)
+  npx -y bringup-mcp connect --url <studio>   start here: sets up what's missing (connects this machine to ${STUDIO},
+                                       adds Oposum to your AI agents, offers the board tools), then keeps this machine
+                                       listening for ${STUDIO} until Ctrl-C (--yes, --clients=a,b, --no-tools, --no-listen)
+  npx bringup-mcp listen               listen only: take ${STUDIO}'s commands for this machine until Ctrl-C, no setup
+  npx bringup-mcp                      the MCP server on stdio (what your AI agent starts)
+  npx bringup-mcp add <client>         put Oposum in one agent: claude-code, cursor, vscode, windsurf, claude-desktop,
+                                       codex or gemini (--print: show it instead)
   npx bringup-mcp setup [domain...]    list the hardware tools, or install board, case, firmware, sim or all
-  npx bringup-mcp login --url <studio> connect this machine to ${STUDIO}; logout disconnects
-  npx bringup-mcp connect              take ${STUDIO}'s commands for this machine (continue a design, start one) until Ctrl-C
+  npx bringup-mcp login --url <studio> connect this machine to ${STUDIO} only; logout disconnects
   npx bringup-mcp bench-log <design> <log>   read a real board's serial log into its design
 
 Docs: https://github.com/Laki4Ever79/bringup/blob/main/docs/mcp.md`)
 	process.exit(0)
 } else if (process.argv[2] === "add") {
-	// Oposum's server in another MCP client's config: Claude Desktop, Cursor, VS Code, Windsurf (src/setup/clients.ts).
+	// Oposum's server in an MCP client: a config file, or the client's own `mcp add` (src/setup/clients.ts).
 	const { addCli } = await import("../src/setup/clients.ts")
-	process.exit(addCli(process.argv.slice(3)))
+	process.exit(await addCli(process.argv.slice(3)))
 } else if (process.argv[2] === "setup") {
 	const { setupCli } = await import("../src/setup/domains.ts")
 	process.exit(await setupCli(process.argv.slice(3)))
-} else if (["login", "logout", "connect", "approve", "studio-runs"].includes(process.argv[2])) {
+} else if (["login", "logout", "connect", "listen", "approve", "studio-runs"].includes(process.argv[2])) {
 	// Connect this machine to Oposum Studio (docs/studio.md): every run, the MCP's included, then streams there.
 	const { connectorCli } = await import("../src/connector/cli.ts")
 	process.exit(await connectorCli(process.argv.slice(2)))

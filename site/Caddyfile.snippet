@@ -1,0 +1,44 @@
+# oposum.dev: the static landing page (site/ in the repo). For lead-2 to paste into the droplet's Caddyfile in place of
+# today's redirect to Studio. Copy site/ (without this file) to the root below, e.g.:
+#   rsync -a --delete --exclude Caddyfile.snippet site/ oposum-studio:/srv/oposum-site/
+# Keep the access `log { ... }` block the other sites use (cloud/OPS.md, "Access log"): the privacy page names oposum.dev.
+
+www.oposum.dev {
+	redir https://oposum.dev{uri} permanent
+}
+
+oposum.dev {
+	root * /srv/oposum-site
+	encode zstd gzip
+
+	# Never serve this file or dotfiles, if they reach the root by accident.
+	@hidden path /Caddyfile.snippet /.*
+	respond @hidden 404
+
+	header {
+		# The page has no inline scripts or styles: copy.js and site.css are files of their own. img data: is for the
+		# browser's own use (nothing in the page needs it today).
+		Content-Security-Policy "default-src 'self'; img-src 'self' data:; style-src 'self'; font-src 'self'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		# Two years once it has run clean for a while; start lower (max-age=300) if oposum.dev's HTTPS is new.
+		# includeSubDomains covers studio.oposum.dev too, which is HTTPS only already.
+		Strict-Transport-Security "max-age=63072000; includeSubDomains"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		Cross-Origin-Opener-Policy "same-origin"
+		-Server
+	}
+
+	# Caching. The file names carry no hash, so the page and its CSS/JS revalidate (an ETag round trip, a 304 when
+	# unchanged) and a deploy shows at once; pictures and fonts change rarely and keep a day.
+	@page path / /index.html
+	header @page Cache-Control "no-cache"
+	@code path *.css *.js
+	header @code Cache-Control "public, max-age=300, must-revalidate"
+	@static path *.jpg *.png *.gif *.svg *.woff *.woff2
+	header @static Cache-Control "public, max-age=86400"
+	@licences path /fonts/*.txt
+	header @licences Content-Type "text/plain; charset=utf-8"
+
+	file_server
+}

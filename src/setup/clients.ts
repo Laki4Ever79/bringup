@@ -1,15 +1,24 @@
 // `npx bringup-mcp add <client>`: Bringup's MCP server in another client's config (Claude Desktop, Cursor, VS Code,
-// Windsurf), the way that client reads it. Claude Code has its own command (`claude mcp add`), printed rather than
-// written. The entry is merged into the client's user config: other servers are kept, the old file is saved beside it
-// as .bak, and a file that isn't plain JSON (VS Code allows comments) is left alone, the snippet printed instead.
+// Windsurf), the way that client reads it. Clients with their own `mcp add` (Claude Code, Codex CLI, Gemini CLI) are
+// added by running that command, at user scope so it works in every folder (--print shows it instead). The entry is
+// merged into the client's user config: other servers are kept, the old file is saved beside it as .bak, and a file
+// that isn't plain JSON (VS Code allows comments) is left alone, the snippet printed instead.
 //
 // Public, in the engine.
-import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import { spawn } from "node:child_process"
+import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs"
 import { homedir } from "node:os"
-import { dirname, isAbsolute, join, relative, resolve } from "node:path"
+import { delimiter, dirname, isAbsolute, join, relative, resolve } from "node:path"
 
-export const CLIENTS = ["claude-desktop", "cursor", "vscode", "windsurf", "claude-code"] as const
+// The order a person is offered them in (`connect`'s question).
+export const CLIENTS = ["claude-code", "cursor", "vscode", "windsurf", "claude-desktop", "codex", "gemini"] as const
 export type Client = (typeof CLIENTS)[number]
+// Clients that add servers with their own command; the others read a JSON file we write.
+export const CLI_CLIENTS = ["claude-code", "codex", "gemini"] as const
+export type CliClient = (typeof CLI_CLIENTS)[number]
+export type JsonClient = Exclude<Client, CliClient>
+export const isCliClient = (c: Client): c is CliClient => (CLI_CLIENTS as readonly string[]).includes(c)
+export const CLIENT_NAMES: Record<Client, string> = { "claude-code": "Claude Code", cursor: "Cursor", vscode: "VS Code", windsurf: "Windsurf", "claude-desktop": "Claude Desktop", codex: "Codex CLI", gemini: "Gemini CLI" }
 
 export const SERVER_NAME = "bringup"
 
@@ -23,7 +32,7 @@ export function entry(client: Client, platform: NodeJS.Platform = process.platfo
 
 // Each client's user config file and the key its servers sit under. env: HOME, USERPROFILE and APPDATA as the OS gives
 // them (tests point them at a temp folder).
-export function configPath(client: Exclude<Client, "claude-code">, platform: NodeJS.Platform = process.platform, env: NodeJS.ProcessEnv = process.env): { path: string; key: "mcpServers" | "servers" } {
+export function configPath(client: JsonClient, platform: NodeJS.Platform = process.platform, env: NodeJS.ProcessEnv = process.env): { path: string; key: "mcpServers" | "servers" } {
 	const home = (platform === "win32" ? env.USERPROFILE : env.HOME) || homedir()
 	const appData = env.APPDATA || join(home, "AppData", "Roaming")
 	const support = join(home, "Library", "Application Support")
@@ -42,7 +51,7 @@ export function configPath(client: Exclude<Client, "claude-code">, platform: Nod
 }
 
 // The snippet as the client's file would hold it (for the docs and for a file that can't be merged).
-export function snippet(client: Exclude<Client, "claude-code">, platform: NodeJS.Platform = process.platform): string {
+export function snippet(client: JsonClient, platform: NodeJS.Platform = process.platform): string {
 	return JSON.stringify({ [configPath(client, platform).key]: { [SERVER_NAME]: entry(client, platform) } }, null, 2)
 }
 
@@ -50,7 +59,7 @@ export function snippet(client: Exclude<Client, "claude-code">, platform: NodeJS
 // dir, with BRINGUP_CONFIG_SANDBOX=dir so add refuses any path outside it (27 Nov 2026: a check that set only HOME wrote
 // into the user's real Claude Desktop and VS Code configs through XDG_CONFIG_HOME).
 export function isolatedClientEnv(dir: string, base: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
-	return { ...base, HOME: dir, USERPROFILE: dir, APPDATA: join(dir, "AppData", "Roaming"), XDG_CONFIG_HOME: join(dir, ".config"), BRINGUP_CONFIG_SANDBOX: dir }
+	return { ...base, HOME: dir, USERPROFILE: dir, APPDATA: join(dir, "AppData", "Roaming"), XDG_CONFIG_HOME: join(dir, ".config"), CODEX_HOME: join(dir, ".codex"), CLAUDE_CONFIG_DIR: dir, BRINGUP_CONFIG_SANDBOX: dir }
 }
 
 // With BRINGUP_CONFIG_SANDBOX set, a config path outside it is refused before anything is read or written.
@@ -63,13 +72,15 @@ export function sandboxProblem(path: string, env: NodeJS.ProcessEnv): string | n
 
 export interface AddResult {
 	written: boolean
+	// Oposum was there already (nothing to write): counts as done, like written.
+	already?: boolean
 	path?: string
 	message: string
 }
 
 export function addClient(client: Client, opts: { platform?: NodeJS.Platform; env?: NodeJS.ProcessEnv; printOnly?: boolean } = {}): AddResult {
 	const platform = opts.platform ?? process.platform
-	if (client === "claude-code") return { written: false, message: "Claude Code adds servers itself:\n\n  claude mcp add bringup -- npx -y bringup-mcp\n" }
+	if (isCliClient(client)) return { written: false, message: `${CLIENT_NAMES[client]} adds servers itself:\n\n  ${cliAddLine(client, platform)}\n` }
 	const env = opts.env ?? process.env
 	const { path, key } = configPath(client, platform, env)
 	const outside = sandboxProblem(path, env)
@@ -88,7 +99,7 @@ export function addClient(client: Client, opts: { platform?: NodeJS.Platform; en
 	}
 	const servers = (config[key] && typeof config[key] === "object" ? config[key] : {}) as Record<string, unknown>
 	const want = entry(client, platform)
-	if (JSON.stringify(servers[SERVER_NAME]) === JSON.stringify(want)) return { written: false, path, message: `${client}: Bringup is already in ${path}` }
+	if (JSON.stringify(servers[SERVER_NAME]) === JSON.stringify(want)) return { written: false, already: true, path, message: `${client}: Bringup is already in ${path}` }
 	const replaced = SERVER_NAME in servers
 	const backedUp = existsSync(path)
 	if (backedUp) copyFileSync(path, `${path}.bak`)
@@ -97,15 +108,176 @@ export function addClient(client: Client, opts: { platform?: NodeJS.Platform; en
 	return { written: true, path, message: `${client}: Bringup ${replaced ? "updated" : "added"} in ${path}${backedUp ? ` (the previous file is ${path}.bak)` : ""}; restart ${client === "vscode" ? "VS Code's MCP servers (MCP: List Servers)" : "the app"} to load it` }
 }
 
-// argv after "add": a client and --print.
-export function addCli(argv: string[], say: { out: (m: string) => void; err: (m: string) => void } = { out: (m) => console.log(m), err: (m) => console.error(m) }): number {
+// A client CLI's run: its exit code and what it printed. Injectable, so tests never start a real client.
+export interface RunResult { code: number; stdout: string; stderr: string }
+export type Runner = (cmd: string, args: string[]) => Promise<RunResult>
+
+// The real runner: the program found on PATH (its absolute path, so a same-named file in the current folder never runs
+// instead), stopped after timeoutMs. With BRINGUP_CONFIG_SANDBOX set it refuses, the way addClient refuses a path
+// outside the sandbox: a real `claude mcp add` would write the person's own ~/.claude.json whatever HOME says.
+export function realRunner(env: NodeJS.ProcessEnv = process.env, o: { platform?: NodeJS.Platform; timeoutMs?: number } = {}): Runner {
+	const platform = o.platform ?? process.platform
+	return (cmd, args) => {
+		if (env.BRINGUP_CONFIG_SANDBOX) return Promise.reject(new Error(`BRINGUP_CONFIG_SANDBOX is set: refused to start the real ${cmd} (${cmd} ${args.join(" ")})`))
+		const exe = whichPath(cmd, env, platform)
+		if (!exe) return Promise.resolve({ code: 127, stdout: "", stderr: `${cmd} isn't on PATH` })
+		return new Promise((done) => {
+			let stdout = "", stderr = ""
+			// Windows: the CLIs are .cmd shims, which only start through cmd.exe; one command line of the quoted absolute
+			// path and our own constant arguments (no spaces, no shell characters).
+			const p = platform === "win32"
+				? spawn(`"${exe}" ${args.join(" ")}`, { env, shell: true, stdio: ["ignore", "pipe", "pipe"] })
+				: spawn(exe, args, { env, stdio: ["ignore", "pipe", "pipe"] })
+			// The timeout stops the whole tree: on Windows the shell's child (the agent CLI) too, which killing cmd.exe alone
+			// would leave running.
+			const ms = o.timeoutMs ?? 60_000
+			let timedOut = false
+			const timer = setTimeout(() => {
+				timedOut = true
+				if (platform === "win32" && p.pid) spawn("taskkill", ["/T", "/F", "/PID", String(p.pid)], { stdio: "ignore" }).on("error", () => p.kill())
+				else p.kill("SIGKILL")
+			}, ms)
+			p.stdout.on("data", (c) => (stdout += c))
+			p.stderr.on("data", (c) => (stderr += c))
+			p.on("error", (e) => (clearTimeout(timer), done({ code: 127, stdout, stderr: stderr + e.message })))
+			p.on("close", (code) => (clearTimeout(timer), done({ code: timedOut ? 124 : (code ?? 1), stdout, stderr: timedOut ? `${stderr}${cmd} didn't finish within ${Math.round(ms / 1000)} s, stopped` : stderr })))
+		})
+	}
+}
+
+// What a CLI client starts: npx, or on Windows `cmd /c npx` (as entry() does for the JSON clients: a client that
+// starts programs without a shell can't start npx.cmd).
+const serverArgv = (platform: NodeJS.Platform) => (platform === "win32" ? ["cmd", "/c", "npx", "-y", "bringup-mcp"] : ["npx", "-y", "bringup-mcp"])
+
+// Each CLI client's own command, at user scope (every folder, not just the one it was run in). Checked against each
+// CLI's docs (2 Dec 2026): Claude Code `claude mcp add [options] <name> -- <command> [args...]`, --scope user;
+// Codex `codex mcp add <name> -- <command>` (writes ~/.codex/config.toml, its only scope); Gemini
+// `gemini mcp add [options] <name> <commandOrUrl> [args...]`, --scope user, args after -- (its -y is --yolo).
+export function cliAddCommand(client: CliClient, platform: NodeJS.Platform = process.platform): { cmd: string; args: string[] } {
+	const [run, ...rest] = serverArgv(platform)
+	switch (client) {
+		case "claude-code":
+			return { cmd: "claude", args: ["mcp", "add", "--scope", "user", SERVER_NAME, "--", run, ...rest] }
+		case "codex":
+			return { cmd: "codex", args: ["mcp", "add", SERVER_NAME, "--", run, ...rest] }
+		case "gemini":
+			return { cmd: "gemini", args: ["mcp", "add", "--scope", "user", SERVER_NAME, run, "--", ...rest] }
+	}
+}
+export const cliAddLine = (client: CliClient, platform: NodeJS.Platform = process.platform): string => { const c = cliAddCommand(client, platform); return [c.cmd, ...c.args].join(" ") }
+
+// A program's absolute path on PATH, or null (no spawn: the PATH folders are looked in).
+export function whichPath(cmd: string, env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): string | null {
+	const exts = platform === "win32" ? (env.PATHEXT || ".EXE;.CMD;.BAT").split(";").filter(Boolean) : [""]
+	for (const dir of (env.PATH || env.Path || "").split(platform === "win32" ? ";" : delimiter)) {
+		if (!dir) continue
+		for (const ext of exts) {
+			try {
+				if (statSync(join(dir, cmd + ext)).isFile()) return join(dir, cmd + ext)
+			} catch {}
+		}
+	}
+	return null
+}
+export const onPath = (cmd: string, env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): boolean => whichPath(cmd, env, platform) !== null
+
+const homeOf = (env: NodeJS.ProcessEnv, platform: NodeJS.Platform) => (platform === "win32" ? env.USERPROFILE : env.HOME) || homedir()
+
+// The MCP clients installed here: a CLI on PATH, or the app's config folder.
+export function detectClients(o: { env?: NodeJS.ProcessEnv; platform?: NodeJS.Platform; onPath?: (cmd: string) => boolean } = {}): Client[] {
+	const env = o.env ?? process.env, platform = o.platform ?? process.platform
+	const has = o.onPath ?? ((c: string) => onPath(c, env, platform))
+	const home = homeOf(env, platform)
+	const dirOf = (c: JsonClient) => dirname(configPath(c, platform, env).path)
+	const found: Record<Client, boolean> = {
+		"claude-code": has("claude"),
+		codex: has("codex"),
+		gemini: has("gemini"),
+		cursor: existsSync(join(home, ".cursor")) || has("cursor"),
+		vscode: existsSync(dirOf("vscode")) || has("code"),
+		windsurf: existsSync(dirOf("windsurf")),
+		"claude-desktop": existsSync(dirOf("claude-desktop")),
+	}
+	return CLIENTS.filter((c) => found[c])
+}
+
+// Whether a client already has the bringup entry, read from its files only (never by starting the client: `claude mcp
+// get` health-checks, which starts Oposum's own server). Claude Code: the user-scope entry, the top-level mcpServers of
+// ~/.claude.json (or $CLAUDE_CONFIG_DIR/.claude.json); a local- or project-scope entry is tied to one folder, so it
+// doesn't count. Codex: ~/.codex/config.toml. Gemini: ~/.gemini/settings.json. The JSON clients: their config. A file
+// that isn't plain JSON (VS Code allows comments) is read as text: "bringup" as a key counts.
+export function hasBringup(client: Client, o: { env?: NodeJS.ProcessEnv; platform?: NodeJS.Platform } = {}): boolean {
+	const env = o.env ?? process.env, platform = o.platform ?? process.platform
+	const home = homeOf(env, platform)
+	const read = (p: string) => { try { return readFileSync(p, "utf8") } catch { return null } }
+	// textFallback: a file with comments (VS Code allows them) is read again without its comments; without it, a file
+	// that doesn't parse is "unknown", so the agent is offered (adding is idempotent).
+	const jsonHas = (p: string, key: string, textFallback = true) => {
+		const text = read(p)
+		if (text === null) return false
+		const has = (t: string) => {
+			const servers = (JSON.parse(t) as Record<string, Record<string, unknown>>)[key]
+			return Boolean(servers && typeof servers === "object" && SERVER_NAME in servers)
+		}
+		try {
+			return has(text)
+		} catch {
+			if (!textFallback) return false
+			try {
+				return has(withoutComments(text).replace(/,(\s*[}\]])/g, "$1"))
+			} catch {
+				return false
+			}
+		}
+	}
+	// Claude Code: never the text fallback (a read mid-write could match a local-scope entry under projects[…]).
+	if (client === "claude-code") return jsonHas(join(env.CLAUDE_CONFIG_DIR || home, ".claude.json"), "mcpServers", false)
+	if (client === "codex") return /^\s*\[mcp_servers\.(?:bringup|"bringup")\]/m.test(read(join(env.CODEX_HOME || join(home, ".codex"), "config.toml")) ?? "")
+	if (client === "gemini") return jsonHas(join(home, ".gemini", "settings.json"), "mcpServers")
+	const { path, key } = configPath(client, platform, env)
+	return jsonHas(path, key)
+}
+
+// JSON with // and /* */ comments removed (outside strings: "https://…" stays), for a config file that allows them.
+export function withoutComments(text: string): string {
+	let out = ""
+	for (let i = 0; i < text.length; i++) {
+		const c = text[i]
+		if (c === '"') {
+			let j = i + 1
+			while (j < text.length && text[j] !== '"') j += text[j] === "\\" ? 2 : 1
+			out += text.slice(i, j + 1)
+			i = j
+		} else if (c === "/" && text[i + 1] === "/") {
+			while (i < text.length && text[i] !== "\n") i++
+			out += "\n"
+		} else if (c === "/" && text[i + 1] === "*") {
+			const end = text.indexOf("*/", i + 2)
+			i = end < 0 ? text.length : end + 1
+		} else out += c
+	}
+	return out
+}
+
+// Adds a CLI client through its own command. "Already exists" (Claude Code's answer for a name it has) is success.
+export async function addCliClient(client: CliClient, run: Runner, platform: NodeJS.Platform = process.platform): Promise<AddResult> {
+	const { cmd, args } = cliAddCommand(client, platform)
+	const r = await run(cmd, args)
+	if (r.code === 0) return { written: true, message: `${client}: Bringup added (${cliAddLine(client, platform)})` }
+	if (/already exists|already configured/i.test(r.stdout + r.stderr)) return { written: false, already: true, message: `${client}: Bringup is already there` }
+	throw new Error(`${cliAddLine(client, platform)} exited ${r.code}: ${(r.stderr || r.stdout).trim().split("\n").slice(-1)[0] ?? ""}`)
+}
+
+// argv after "add": a client and --print. CLI clients run their own command (--print shows it).
+export async function addCli(argv: string[], say: { out: (m: string) => void; err: (m: string) => void } = { out: (m) => console.log(m), err: (m) => console.error(m) }, run: Runner = realRunner()): Promise<number> {
 	const client = argv.find((a) => !a.startsWith("-"))
 	if (!client || !(CLIENTS as readonly string[]).includes(client)) {
-		say.err(`usage: npx bringup-mcp add <${CLIENTS.join("|")}> [--print]\n  writes Bringup's MCP server into that client's config (the old file kept as .bak); --print only shows it`)
+		say.err(`usage: npx bringup-mcp add <${CLIENTS.join("|")}> [--print]\n  puts Bringup's MCP server in that client (a config file is kept as .bak; Claude Code, Codex and Gemini through their own mcp add); --print only shows it`)
 		return client ? 2 : 0
 	}
 	try {
-		const r = addClient(client as Client, { printOnly: argv.includes("--print") })
+		const c = client as Client
+		const r = isCliClient(c) && !argv.includes("--print") ? await addCliClient(c, run) : addClient(c, { printOnly: argv.includes("--print") })
 		say.out(r.message)
 		return 0
 	} catch (e) {

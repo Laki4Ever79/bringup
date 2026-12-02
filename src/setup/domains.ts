@@ -53,6 +53,9 @@ export const DOMAINS: Record<Domain, DomainInfo> = {
 	fluidnc: { what: "FluidNC, pinned, and its ESP32 platform (pioarduino 55.03.39)", sizeMb: 2900, seconds: 180 /* measured on a dev laptop */, gives: "a FluidNC CNC's own firmware with the board's config.yaml in its flash image", needs: "the firmware domain first (npx bringup-mcp setup firmware)" },
 }
 
+// A domain's install time for people (the MCP notes, connect, the welcome page): rounded, so the copy doesn't drift
+// with each measurement (the seconds above stay the measured data).
+export const aboutTime = (s: number): string => (s <= 45 ? "about half a minute" : s <= 90 ? "about a minute" : `about ${Math.round(s / 60)} minutes`)
 export const describeDomain = (d: Domain): string => `${d}: about ${DOMAINS[d].sizeMb >= 1000 ? `${(DOMAINS[d].sizeMb / 1000).toFixed(1)} GB` : `${DOMAINS[d].sizeMb} MB`} and ${DOMAINS[d].seconds} s, once, for ${DOMAINS[d].what}; gives ${DOMAINS[d].gives}`
 
 // uv, pinned by release and checksum: it brings its own Python, so the case and firmware domains need nothing from the

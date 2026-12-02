@@ -11,7 +11,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync,
 import { readFile, realpath, stat } from "node:fs/promises"
 import { basename, join, sep } from "node:path"
 import { fileURLToPath } from "node:url"
-import { describeDomain, installDomain, type Domain } from "../setup/domains.ts"
+import { aboutTime, describeDomain, DOMAINS, installDomain, type Domain } from "../setup/domains.ts"
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 import { z } from "zod"
 import { dockerUsable } from "../tools/toolchain.ts"
@@ -221,7 +221,12 @@ Usual flow: start_design with the user's brief (it returns a runId at once), pol
 
 Cost: runs are scripted mocks by default, free and offline. Real models cost money: they need mock: false, realModels: true and a plan from plan_design that the user approved through approve_plan. Never start one without the user asking for it.
 
-Tools: without the hardware tools installed, the design is complete but the board, case and firmware are stubbed; start_design and run_summary say which command installs each. Installing downloads hundreds of MB, so ask the user first, then run \`npx bringup-mcp setup <board|case|firmware|sim>\` or start again with installTools: true.`
+Tools: without the hardware tools installed, the design is complete but the board, case and firmware are stubbed; start_design and run_summary say which command installs each. Installing downloads up to ~1 GB per domain, so never stop at a stubbed design: ask the user whether to download the missing tools (start_design says how big and how long), and on a yes run \`npx -y bringup-mcp setup <board|case|firmware|sim>\` or start again with installTools: true, then continue.`
+
+// A missing-tools note is never a dead end: the agent asks its user whether to download them (how big, how long), and on
+// a yes installs them and carries on with the design.
+const sizeOf = (d: Domain) => `${DOMAINS[d].sizeMb >= 1000 ? `~${(DOMAINS[d].sizeMb / 1000).toFixed(1)} GB` : DOMAINS[d].sizeMb >= 800 ? "~1 GB" : `~${DOMAINS[d].sizeMb} MB`}, ${aboutTime(DOMAINS[d].seconds)}`
+export const askToInstall = (...ds: Domain[]): string => `ask your user whether to download the ${ds.join(" and ")} tools now (${ds.map((d) => `${d}: ${sizeOf(d)}`).join("; ")}, once); on a yes run \`npx -y bringup-mcp setup ${ds.join(" ")}\` (or start_design again with installTools: true) and continue with the design`
 
 export function createBringupMcpServer(deps: BringupMcpDeps): McpServer {
 	const runs = new Map<string, RunState>()
@@ -241,7 +246,7 @@ export function createBringupMcpServer(deps: BringupMcpDeps): McpServer {
 		// Without Docker: build what is installed, stub the rest, and say per domain what one command would add and what it
 		// downloads, so the calling agent can ask its user (an agent never says yes to ~1 GB on a person's behalf).
 		const lacking = domainsLacking(env)
-		const offer = lacking.length ? ` To build ${lacking.length > 1 ? "them" : "it"} for real, ask your user first, then either run \`npx bringup-mcp setup ${lacking.join(" ")}\` or start the design again with installTools: true: ${lacking.map(describeDomain).join("; ")}.` : ""
+		const offer = lacking.length ? ` To build ${lacking.length > 1 ? "them" : "it"} for real, ask your user first, then either run \`npx -y bringup-mcp setup ${lacking.join(" ")}\` or start the design again with installTools: true: ${lacking.map(describeDomain).join("; ")}. Ask whether to download now; on a yes install, then continue with the design.` : ""
 		if (hardware === "build") return { flags: ["--stub-missing"], said: `built where the tools are (asked), stubbed where this machine lacks ${missing.join(", ")} (no Docker).${offer}` }
 		return { flags: ["--stub-missing"], said: `${lacking.length === 3 ? "stubbed" : `partly stubbed (${lacking.join(", ")})`}: this machine lacks ${missing.join(", ")} and Docker.${offer}` }
 	}
@@ -667,7 +672,7 @@ export function createBringupMcpServer(deps: BringupMcpDeps): McpServer {
 				const env = await (deps.detect ?? (() => detectEnvironment(root)))()
 				if (!env.python) {
 					const c = compareDesigns(designAt(b.dir, span.before), designAt(b.dir, span.after))
-					return ok({ runId, compare: { before: span.before, after: span.after, request: span.text, ...c }, notes: ["no comparison picture: it is drawn with the case tools (`npx bringup-mcp setup case`, after your user says yes)"] })
+					return ok({ runId, compare: { before: span.before, after: span.after, request: span.text, ...c }, notes: [`no comparison picture: it is drawn with the case tools (${askToInstall("case")})`] })
 				}
 				const p = await comparePictures(env.python, root, b.dir, span.before, span.after, span.text)
 				const text = JSON.stringify({ runId, compare: { before: span.before, after: span.after, ...(span.text ? { request: span.text } : {}), summary: p.comparison.summary, changed: p.comparison.changed, details: p.comparison.details }, ...(p.file ? { file: p.file } : {}), ...(p.note ? { notes: [p.note] } : {}) }, null, 2)
@@ -688,7 +693,7 @@ export function createBringupMcpServer(deps: BringupMcpDeps): McpServer {
 			if (boardRev) {
 				for (const [f, what] of [["board.png", "board, 3D"], ["board-pcb.svg", "PCB layout"], ["board-schematic.svg", "schematic"]] as const)
 					if (existsSync(join(boardRev, f))) files.push({ what, path: join(boardRev, f) })
-			} else notes.push("no board pictures: the board wasn't built (`npx bringup-mcp setup board`, after your user says yes)")
+			} else notes.push(`no board pictures: the board wasn't built (${askToInstall("board")})`)
 			const caseRev = newest(join(b.dir, "enclosure"), "case.stl")
 			if (caseRev) files.push({ what: "case (STL, open in a 3D viewer or slicer)", path: join(caseRev, "case.stl") })
 			if (stills) {
@@ -696,7 +701,7 @@ export function createBringupMcpServer(deps: BringupMcpDeps): McpServer {
 				const chassis = newest(join(b.dir, "chassis"), "chassis.stl")
 				const arm = newest(join(b.dir, "arm"), join("arm", "posed", "groups.json"))
 				const out = join(b.dir, "pictures")
-				if (!env.python) notes.push("no 3D stills: they need the case tools (`npx bringup-mcp setup case`, after your user says yes)")
+				if (!env.python) notes.push(`no 3D stills: they need the case tools (${askToInstall("case")})`)
 				else if (!chassis && !arm && !caseRev) notes.push("no 3D stills: stills are drawn for a case, a robot's chassis or an arm, and this design has none of them built")
 				else {
 					const p = chassis ? await assemblyPictures(env.python, root, chassis, out) : arm ? await armPictures(env.python, root, join(arm, "arm", "posed"), out) : await casePictures(env.python, root, caseRev!, out)
@@ -746,7 +751,7 @@ export function createBringupMcpServer(deps: BringupMcpDeps): McpServer {
 			if (drive && (cncRev || cncTool)) {
 				const env = await (deps.detect ?? (() => detectEnvironment(root)))()
 				if (!cncTool) notes.push("no toolpath pictures: the simulated machine recorded no toolpath (it runs grblHAL on an STM32F4 in Renode; a run from before toolpaths were recorded has none)")
-				else if (!env.python) notes.push("no toolpath pictures: they need the case tools (`npx bringup-mcp setup case`, after your user says yes)")
+				else if (!env.python) notes.push(`no toolpath pictures: they need the case tools (${askToInstall("case")})`)
 				else {
 					const out = join(b.dir, "pictures")
 					const p = await cncSimPictures(env.python, root, cncTool, out)
@@ -759,8 +764,8 @@ export function createBringupMcpServer(deps: BringupMcpDeps): McpServer {
 				}
 			} else if (drive && (armPosed || armsimRev) && !newest(join(b.dir, "chassis"), "chassis.stl")) {
 				const env = await (deps.detect ?? (() => detectEnvironment(root)))()
-				if (!armPosed || !armTraj) notes.push(!armPosed ? "no pick-and-place pictures: the arm's parts weren't built" : "no pick-and-place pictures: the arm's simulation didn't run (it needs `npx bringup-mcp setup firmware sim`, after your user says yes)")
-				else if (!env.python) notes.push("no pick-and-place pictures: they need the case tools (`npx bringup-mcp setup case`, after your user says yes)")
+				if (!armPosed || !armTraj) notes.push(!armPosed ? "no pick-and-place pictures: the arm's parts weren't built" : `no pick-and-place pictures: the arm's simulation didn't run (it needs the firmware and sim tools: ${askToInstall("firmware", "sim")})`)
+				else if (!env.python) notes.push(`no pick-and-place pictures: they need the case tools (${askToInstall("case")})`)
 				else {
 					const out = join(b.dir, "pictures")
 					const p = await armSimPictures(env.python, root, join(armPosed, "arm", "posed"), armTraj, out)
@@ -775,8 +780,8 @@ export function createBringupMcpServer(deps: BringupMcpDeps): McpServer {
 				const env = await (deps.detect ?? (() => detectEnvironment(root)))()
 				const chassis = newest(join(b.dir, "chassis"), "chassis.stl")
 				const trajRev = newest(join(b.dir, "drive"), "trajectory.json")
-				if (!chassis || !trajRev) notes.push(!chassis ? "no drive pictures: this design has no robot chassis built" : "no drive pictures: the robot's drive didn't run (it needs `npx bringup-mcp setup firmware sim`, after your user says yes)")
-				else if (!env.python) notes.push("no drive pictures: they need the case tools (`npx bringup-mcp setup case`, after your user says yes)")
+				if (!chassis || !trajRev) notes.push(!chassis ? "no drive pictures: this design has no robot chassis built" : `no drive pictures: the robot's drive didn't run (it needs the firmware and sim tools: ${askToInstall("firmware", "sim")})`)
+				else if (!env.python) notes.push(`no drive pictures: they need the case tools (${askToInstall("case")})`)
 				else {
 					const out = join(b.dir, "pictures")
 					const p = await drivePictures(env.python, root, chassis, trajRev, out)
@@ -806,7 +811,7 @@ export function createBringupMcpServer(deps: BringupMcpDeps): McpServer {
 					// The motion's panel says its verdict too: the one picture tells whether the simulation passed.
 					drivePngs[0] && { label: /cnc-/.test(drivePngs[0].path) ? `the toolpath grblHAL ran: ${cncVerdict?.result ?? "not run"}` : /arm-/.test(drivePngs[0].path) ? `pick-and-place (simulated): ${armVerdict?.result ?? "not run"}` : `its drive (simulated): ${driveVerdict?.result ?? "not run"}`, path: drivePngs[0].path },
 				].filter((x): x is { label: string; path: string } => Boolean(x))
-				if (!env.python) notes.push("no overview: it is drawn with the case tools (`npx bringup-mcp setup case`, after your user says yes)")
+				if (!env.python) notes.push(`no overview: it is drawn with the case tools (${askToInstall("case")})`)
 				else {
 					const o = await overviewPicture(env.python, root, join(b.dir, "pictures", "overview.png"), panels)
 					if (o.note) notes.push(o.note)

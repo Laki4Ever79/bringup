@@ -130,7 +130,7 @@ export function historyTree(outDir: string, revision: number): HistoryTree {
 			else if (isSource(domain, f)) consider(path)
 		}
 	}
-	const secret = new Set(findSecrets(outDir, candidates, { firstPerFile: true }).map((h) => h.path))
+	const secret = new Set(findSecrets(outDir, candidates, { firstPerFile: true }).map((h) => h.file ?? h.path))
 	for (const p of candidates) if (secret.has(p)) skipped.push({ path: p, why: "secret" })
 	return { files: candidates.filter((p) => !secret.has(p)), skipped }
 }
