@@ -1,4 +1,5 @@
 // Secret scan: before a design is served publicly, find keys, private keys, .env files and Wi-Fi passwords in its files.
+import { createHash } from "node:crypto"
 import { closeSync, openSync, readSync, statSync } from "node:fs"
 import { StringDecoder } from "node:string_decoder"
 import * as zlib from "node:zlib"
@@ -738,12 +739,15 @@ function zlibStream(head: Buffer, all: boolean): boolean {
 	}
 }
 /** A brotli file's content within the caps, or { held }. */
+// Inside an archive each is decoded to at most what is left of the pool, and takes what it made (round 4: reserving the
+// whole allowance beforehand held a small .br once a git pack had used part of the pool).
 export function inflateBrotli(whole: Buffer, pool?: { left: number }): { out: Buffer } | { held: "too-large" | "unreadable" } {
-	const limit = gzipAllowance(whole.length)
-	if (pool && limit > pool.left) return { held: "too-large" }
-	if (pool) pool.left -= limit
+	const limit = Math.min(gzipAllowance(whole.length), pool?.left ?? Infinity)
+	if (limit <= 0) return { held: "too-large" }
 	try {
-		return { out: zlib.brotliDecompressSync(whole, { maxOutputLength: limit }) }
+		const out = zlib.brotliDecompressSync(whole, { maxOutputLength: limit })
+		if (pool) pool.left -= out.length
+		return { out }
 	} catch (e) {
 		return { held: e instanceof RangeError ? "too-large" : "unreadable" }
 	}
@@ -751,11 +755,12 @@ export function inflateBrotli(whole: Buffer, pool?: { left: number }): { out: Bu
 /** A zlib stream's content within the caps, { held }, or null when it isn't one after all (read as what it is). */
 export function inflateZlib(whole: Buffer, name: string, pool?: { left: number }): { out: Buffer } | { held: "too-large" | "unreadable" } | null {
 	if (!zzName(name) && !zlibStream(whole, true)) return null
-	const limit = gzipAllowance(whole.length)
-	if (pool && limit > pool.left) return { held: "too-large" }
-	if (pool) pool.left -= limit
+	const limit = Math.min(gzipAllowance(whole.length), pool?.left ?? Infinity)
+	if (limit <= 0) return { held: "too-large" }
 	try {
-		return { out: zlib.inflateSync(whole, { maxOutputLength: limit }) }
+		const out = zlib.inflateSync(whole, { maxOutputLength: limit })
+		if (pool) pool.left -= out.length
+		return { out }
 	} catch (e) {
 		if (e instanceof RangeError) return { held: "too-large" }
 		// Its first 4 KB inflated, so it is zlib; cut or broken further on: its content can't be cleared.
@@ -780,6 +785,256 @@ export function inflatedEstimate(head: Buffer, size: number, brotli: boolean): n
 /** Whether the scan reads a file as brotli or zlib (by name, or a zlib stream by its first bytes; `all`: `head` is the
  * whole file). */
 const looksBrotliOrZlib = (name: string, head: Buffer, all: boolean) => brName(name) || zzName(name) || zlibStream(head, all)
+
+// ---- Git objects --------------------------------------------------------------------------------------------------
+// A project folder packed with its .git (lead-2's ruling on S33-R2): the sync never uploads .git from disk, but an
+// archive is served whole, and git history is where old keys stay. So .git inside an archive is read, never skipped:
+// - a loose object (.git/objects/xx/…) is a zlib stream of "<type> <size>\0<content>": inflated as any zlib stream, and
+//   its content read without that header (gitObjectBody), so a blob is read as the text it is;
+// - a pack (.git/objects/pack/*.pack, found by its "PACK" magic and version) is walked entry by entry, each entry
+//   inflated to exactly its declared size; then every delta is resolved against its base (OFS_DELTA: an earlier entry
+//   of the same pack; REF_DELTA: an object of the same pack by its id), chains at most GIT_MAX_CHAIN deep, every copy
+//   checked against the base and the result against its declared size. Every object, whole or resolved, is read; a
+//   blob under each name its trees give it (one per kind of file), so a committed .ini is read as an .ini. Held "unreadable": a cut or corrupt pack (its trailing SHA-1 doesn't match), a delta whose base isn't in
+//   the pack (a thin pack), a chain too deep, a copy out of range, a size that doesn't match; "too-large": past a cap.
+//   Every inflated entry and every resolved object counts against the caps (GZ_MAX_OUT each; in all, what a gzip of the
+//   pack's size may inflate to and the archive's pool), which also bounds what is kept in memory while resolving. The
+//   owner is told to take the .git folder out of the archive (cloud/onboarding.ts GIT_IN_ARCHIVE);
+// - the rest (.idx, config, packed-refs, hooks) is read as any file: config can hold credentials in its remote URLs.
+// Besides its bytes (charged as they are scanned), each entry costs an inflate call and a scan of its own (measured,
+// review M1: about 15 µs an object in a pack of 4,000 tiny blobs, some 1,300 bytes of plain prose at the same moment),
+// and each delta's resolve about 4 µs more: charged GIT_OBJECT_BYTES and GIT_DELTA_BYTES of scan work, so a pack of many
+// tiny objects or deltas is charged about what it costs (test/scrub-cost.test.ts).
+const GIT_PACK_MAX_OBJECTS = 20_000
+const GIT_OBJECT_BYTES = 1536
+const GIT_DELTA_BYTES = 384
+// git's largest depth in common use (`git repack --depth=250`; its default is 50, review M2). Depth costs only memory
+// along a chain, already bounded by the caps: each entry is resolved once, from its base's cached result.
+const GIT_MAX_CHAIN = 250
+const GIT_TYPES = ["", "commit", "tree", "blob", "tag"]
+const gitPackMagic = (b: Buffer) => b.length >= 12 && b.readUInt32BE(0) === 0x5041434b && (b.readUInt32BE(4) === 2 || b.readUInt32BE(4) === 3)
+/** A git object's content without its "<type> <size>\0" header, when `out` is exactly one (a loose object inflated);
+ * otherwise `out` as it is. */
+function gitObjectBody(out: Buffer): Buffer {
+	const m = /^(?:blob|commit|tree|tag) (\d{1,10})\0/.exec(out.toString("latin1", 0, 20))
+	return m && out.length - m[0].length === Number(m[1]) ? out.subarray(m[0].length) : out
+}
+// Blob ids to their file names, one per kind of file (langOf).
+type TreeNames = Map<string, Map<Lang, string>>
+/** A tree's entries ("<mode> <name>\0" and a 20-byte id) added to `names`: each file's name (not a folder, 40000, or a
+ * submodule, 160000) under its blob's id, one per kind of file. A tree that doesn't parse adds what it had so far. */
+function treeNames(t: Buffer, names: TreeNames): void {
+	for (let q = 0; q < t.length; ) {
+		const sp = t.indexOf(0x20, q), nul = sp < 0 ? -1 : t.indexOf(0, sp)
+		if (sp < 0 || nul < 0 || nul + 21 > t.length) return
+		const mode = t.toString("latin1", q, sp), leafName = t.toString("utf8", sp + 1, nul)
+		if (mode !== "40000" && mode !== "160000") {
+			const id = t.toString("hex", nul + 1, nul + 21)
+			let m = names.get(id)
+			if (!m) names.set(id, (m = new Map()))
+			const lang = langOf(leafName)
+			if (!m.has(lang)) m.set(lang, leafName)
+		}
+		q = nul + 21
+	}
+}
+// A loose object's id, from its path in an archive (.git/objects/xx/<38 hex digits>).
+const looseId = (path: string) => { const m = /(?:^|\/)\.git\/objects\/([0-9a-f]{2})\/([0-9a-f]{38})$/.exec(path); return m ? m[1] + m[2] : null }
+// What an archive's walk for loose trees may read and inflate in all (looseTreeNames): bounded like a listing's peeks.
+const LOOSE_TREES_TOTAL = 8 * 1024 * 1024
+/** The file names an archive's loose trees give its loose blobs, by blob id, so a loose blob is read as the file it is
+ * (round 4). Each loose object's first bytes are inflated to see its type; a tree is inflated whole and walked. Within
+ * LOOSE_TREES_TOTAL read and inflated (charged as scan work); past it, or for an object that won't inflate, nothing is
+ * named (those blobs are read as files of no type, and the object is still read and held as before). */
+function looseTreeNames(members: Member[], whole: Buffer): Map<string, string[]> {
+	const names: TreeNames = new Map()
+	let left = LOOSE_TREES_TOTAL
+	for (const m of members) {
+		if (!looseId(m.name) || m.size > left) continue
+		const raw = whole.subarray(m.at, m.at + m.size)
+		left -= raw.length
+		try {
+			const z = m.method === 0 ? raw : inflateRawSync(raw, { maxOutputLength: Math.max(1, Math.min(m.usize, left)) })
+			left -= m.method === 0 ? 0 : z.length
+			const head = zlib.inflateSync(z.subarray(0, 64), { finishFlush: zc.Z_SYNC_FLUSH, maxOutputLength: 64 * 1024 })
+			if (head.toString("latin1", 0, 5) !== "tree ") continue
+			const t = zlib.inflateSync(z, { maxOutputLength: Math.max(1, Math.min(GZ_MAX_OUT, left)) })
+			left -= t.length
+			WORK.bytes += raw.length + t.length
+			const body = gitObjectBody(t)
+			if (body !== t) treeNames(body, names)
+		} catch {
+			// Won't inflate, or past what is left: names nothing.
+		}
+	}
+	return new Map([...names].map(([id, m]) => [id, [...m.values()]]))
+}
+const gitId = (type: number, content: Buffer) => createHash("sha1").update(`${GIT_TYPES[type]} ${content.length}\0`).update(content).digest("hex")
+/** A delta applied to its base (git's pack format: the base's and the result's sizes, then copy and insert ops), or
+ * null when it doesn't fit: a base of another size, a copy out of the base's range, a reserved op, a result of another
+ * size. `room`: the most the result may be (the caps). */
+function applyGitDelta(base: Buffer, delta: Buffer, room: number): Buffer | "too-large" | null {
+	let p = 0
+	const varint = (): number | null => {
+		let n = 0
+		for (let shift = 0; ; shift += 7) {
+			if (p >= delta.length || shift > 28) return null
+			const c = delta[p++]
+			n += (c & 0x7f) * 2 ** shift
+			if (!(c & 0x80)) return n
+		}
+	}
+	const from = varint(), size = varint()
+	if (from === null || size === null || from !== base.length) return null
+	if (size > room) return "too-large"
+	const out = Buffer.allocUnsafe(size)
+	let o = 0
+	while (p < delta.length) {
+		const c = delta[p++]
+		if (c & 0x80) {
+			let off = 0, len = 0
+			for (let i = 0; i < 4; i++) if (c & (1 << i)) { if (p >= delta.length) return null; off += delta[p++] * 2 ** (8 * i) }
+			for (let i = 0; i < 3; i++) if (c & (0x10 << i)) { if (p >= delta.length) return null; len += delta[p++] * 2 ** (8 * i) }
+			if (len === 0) len = 0x10000
+			if (off + len > base.length || o + len > size) return null
+			base.copy(out, o, off, off + len)
+			o += len
+		} else if (c) {
+			if (p + c > delta.length || o + c > size) return null
+			delta.copy(out, o, p, p + c)
+			p += c
+			o += c
+		} else return null
+	}
+	return o === size ? out : null
+}
+/** A git pack's objects within the caps, deltas resolved (see above), or { held }: "unreadable" for what can't be
+ * checked (a cut or corrupt pack, a thin pack, a chain too deep, a delta that doesn't fit its base), "too-large" past a
+ * cap. `pool`: inside an archive, what is left of its inflate budget. */
+export function gitPackObjects(whole: Buffer, pool?: { left: number }): { objects: { data: Buffer; names: string[] }[] } | { held: "too-large" | "unreadable" } {
+	const unreadable = { held: "unreadable" as const }, tooLarge = { held: "too-large" as const }
+	const count = whole.readUInt32BE(8)
+	if (count > GIT_PACK_MAX_OBJECTS) return tooLarge
+	// The trailer: a SHA-1 of everything before it (SHA-256 repositories' packs are not read: unreadable).
+	const end = whole.length - 20
+	if (end < 12 || !createHash("sha1").update(whole.subarray(0, end)).digest().equals(whole.subarray(end))) return unreadable
+	let left = Math.min(gzipAllowance(whole.length), pool?.left ?? Infinity)
+	const take = (n: number) => {
+		if (n > GZ_MAX_OUT || n > left) return false
+		left -= n
+		if (pool) pool.left -= n
+		return true
+	}
+	// Each entry: its type (a delta takes its base's), its content (a delta's until resolved), its chain depth, and a
+	// delta's base: an entry's index (OFS_DELTA) or an object id (REF_DELTA).
+	interface Entry { type: number; data: Buffer; depth: number; baseIndex?: number; baseId?: string }
+	const entries: Entry[] = []
+	const indexAt = new Map<number, number>()
+	let p = 12
+	for (let i = 0; i < count; i++) {
+		if (p >= end) return unreadable
+		const at = p
+		let c = whole[p++]
+		const type = (c >> 4) & 7
+		let size = c & 15
+		for (let shift = 4; c & 0x80; shift += 7) {
+			if (p >= end || shift > 32) return unreadable
+			c = whole[p++]
+			size += (c & 0x7f) * 2 ** shift
+		}
+		const e: Entry = { type, data: Buffer.alloc(0), depth: 0 }
+		if (type === 6) {
+			// OFS_DELTA: the base's distance back, in git's offset encoding; an earlier entry's start.
+			if (p >= end) return unreadable
+			c = whole[p++]
+			let back = c & 0x7f
+			while (c & 0x80) {
+				if (p >= end || back > 2 ** 40) return unreadable
+				c = whole[p++]
+				back = (back + 1) * 128 + (c & 0x7f)
+			}
+			const b = indexAt.get(at - back)
+			if (b === undefined) return unreadable
+			e.baseIndex = b
+		} else if (type === 7) {
+			if (p + 20 > end) return unreadable
+			e.baseId = whole.toString("hex", p, p + 20)
+			p += 20
+		} else if (type < 1 || type > 4) return unreadable
+		if (!take(size)) return tooLarge
+		WORK.bytes += GIT_OBJECT_BYTES
+		try {
+			const r = zlib.inflateSync(whole.subarray(p, end), { info: true, maxOutputLength: Math.max(size, 1) }) as unknown as { buffer: Buffer; engine: { bytesWritten: number } }
+			if (r.buffer.length !== size) return unreadable
+			e.data = r.buffer
+			p += r.engine.bytesWritten
+		} catch {
+			// Past its declared size, or a broken stream.
+			return unreadable
+		}
+		indexAt.set(at, entries.length)
+		entries.push(e)
+	}
+	if (p !== end) return unreadable
+	// Resolved in waves from the whole objects: each object resolved wakes the deltas waiting on it (by index and by id),
+	// so every entry is resolved once, in any order the pack keeps them. A delta left waiting has no base in the pack.
+	const byIndex = new Map<number, number[]>(), byId = new Map<string, number[]>()
+	const wait = <K>(m: Map<K, number[]>, k: K, i: number) => { const l = m.get(k); if (l) l.push(i); else m.set(k, [i]) }
+	const ready: number[] = []
+	let waiting = 0
+	entries.forEach((e, i) => {
+		if (e.baseIndex !== undefined) wait(byIndex, e.baseIndex, i)
+		else if (e.baseId !== undefined) wait(byId, e.baseId, i)
+		else return void ready.push(i)
+		waiting++
+	})
+	// An id's waiting list is taken once, by the first object with that id (review I1: a list kept and walked again for
+	// every later object with the same id made duplicates quadratic); a later duplicate costs one hash and wakes nothing.
+	const wake = (base: Entry, list: number[] | undefined): Held | null => {
+		if (!list) return null
+		for (const d of list) {
+			const e = entries[d]
+			if (base.depth + 1 > GIT_MAX_CHAIN) return unreadable
+			WORK.bytes += GIT_DELTA_BYTES
+			const out = applyGitDelta(base.data, e.data, Math.min(GZ_MAX_OUT, left))
+			if (out === null) return unreadable
+			if (out === "too-large" || !take(out.length)) return tooLarge
+			Object.assign(e, { type: base.type, data: out, depth: base.depth + 1, baseIndex: undefined, baseId: undefined })
+			waiting--
+			ready.push(d)
+		}
+		return null
+	}
+	const ids = new Map<number, string>()
+	while (ready.length) {
+		const i = ready.pop()!
+		const base = entries[i]
+		const byOffset = byIndex.get(i)
+		byIndex.delete(i)
+		const held = wake(base, byOffset)
+		if (held) return held
+		if (!waiting || !byId.size) continue
+		const id = gitId(base.type, base.data)
+		ids.set(i, id)
+		const list = byId.get(id)
+		byId.delete(id)
+		const held2 = wake(base, list)
+		if (held2) return held2
+	}
+	if (waiting) return unreadable
+	// Each blob read under the names its trees give it (review M3: history read as a file of no type missed the rules
+	// that need one, a password in a committed .ini), one name per kind of file the scan tells apart (langOf), so a
+	// blob is read at most once per kind. Trees are walked entry by entry ("<mode> <name>\0" and a 20-byte id); one that
+	// doesn't parse names nothing (it is still read as a binary). A blob no tree names is read under the pack's name.
+	const names: TreeNames = new Map()
+	for (const e of entries) if (e.type === 2) treeNames(e.data, names)
+	return {
+		objects: entries.map((e, i) => {
+			const named = e.type === 3 && names.size ? names.get(ids.get(i) ?? gitId(e.type, e.data)) : undefined
+			return { data: e.data, names: named ? [...named.values()] : [] }
+		}),
+	}
+}
 
 // What a listing may inflate only to see deflated streams' first bytes (inflateHead): PEEK_OUT per stream, PEEK_TOTAL in
 // all (input read and output made both count), and at most PEEK_CALLS inflate calls (review M1: streams of empty blocks
@@ -1079,7 +1334,7 @@ export function archiveKind(name: string, head: Buffer): ArchiveKind | null {
 // A member name that would land outside the folder it is unpacked into, or can't be a path.
 const badMemberName = (n: string) => n === "" || n.includes("\0") || /^[\\/]/.test(n) || /^[A-Za-z]:/.test(n) || n.split(/[\\/]/).includes("..")
 // A member the scan will inflate again (and charge for): a gzip, or a zstd where Node reads it.
-const gzMember = (name: string, head: Buffer) => gzName(name) || /\.tgz$/i.test(name) || gzipHeader(head) || brName(name) || zzName(name) || zlibHeader(head) || (!!ZSTD.decompress && (zstdName(name) || zstdMagic(head)))
+const gzMember = (name: string, head: Buffer) => gzName(name) || /\.tgz$/i.test(name) || gzipHeader(head) || brName(name) || zzName(name) || zlibHeader(head) || gitPackMagic(head) || (!!ZSTD.decompress && (zstdName(name) || zstdMagic(head)))
 
 function zipListing(read: Reader, size: number): Listing | Held {
 	const unreadable: Held = { held: "unreadable" }
@@ -1125,7 +1380,7 @@ function zipListing(read: Reader, size: number): Listing | Held {
 		// Whether it will be inflated again as a gzip: by its name, or by its first bytes, stored or (audit S32: a .docx's
 		// image1.emz, a logo.svgz) inflated from the start of its deflate stream. Bytes that can't be seen cheaply are
 		// charged as if they were a gzip; the scan holds it to that.
-		const head = method === 0 ? read(at, Math.min(10, csize)) : usize < 10 ? Buffer.alloc(0) : inflateHead(read(at, Math.min(csize, PEEK_IN)), csize, false, 10, peek)
+		const head = method === 0 ? read(at, Math.min(12, csize)) : usize < 12 ? Buffer.alloc(0) : inflateHead(read(at, Math.min(csize, PEEK_IN)), csize, false, 12, peek)
 		const gz = head === null || gzMember(name, head)
 		total += usize
 		if (total > ARCHIVE_MAX_OUT) return { held: "too-large" }
@@ -1215,7 +1470,7 @@ function tarListing(read: Reader, size: number, name: string): Listing | Held | 
 		if (++count > ARCHIVE_MAX_MEMBERS) return { held: "too-large" }
 		if (badMemberName(member)) return unreadable
 		if (type === "0" || type === "\0" || type === "7") {
-			const gz = gzMember(member, read(at, Math.min(10, len)))
+			const gz = gzMember(member, read(at, Math.min(12, len)))
 			if (gz) gzAllow += gzipAllowance(len)
 			members.push({ name: member, at, size: len, usize: len, method: 0, gz })
 		} else if (type === "5" || type === "1" || type === "2" || type === "3" || type === "4" || type === "6") {
@@ -1252,34 +1507,60 @@ export type Piece =
 	| { sub: string; held: "too-large" | "unreadable" }
 	// A zstd .blend's content, one frame's output at a time (blendFrames); `ended.held` once read to the end: a hold.
 	| { sub: string; name: string; frames: Generator<Buffer>; ended: { held?: "too-large" | "unreadable" } }
-interface Depth { gzipped: boolean; inArchive: boolean; pool?: { left: number } }
+// outer: a member of an archive that came out of a gzip (gzipped is then the archive's, not its own): a brotli or zlib
+// member, or a git pack, is still inflated once, from the archive's pool. What comes out of that is not inflated again.
+// git: what came out of git's own storage (a loose object, a pack entry, a resolved delta) is being read. That storage is
+// not a compression the user added (S33-R2, round 4): a blob from it is read as the same file on its own would be (a
+// committed .br, .gz, .zip or .tar opened once), within the archive's pool, and the nesting rule applies from there. Once
+// only: git storage inside that is a compression layer like any other.
+// names: a loose object's file names, from a tree that is another loose object of the same archive (looseTreeNames).
+interface Depth { gzipped: boolean; inArchive: boolean; pool?: { left: number }; outer?: boolean; git?: true; names?: string[] }
+/** Where a blob out of git storage is read from: as a file on its own, within the archive's pool (a top-level pack or
+ * loose object gets an archive's). Inside storage already read once, as any member out of a compression. */
+const gitDepth = (d: Depth): Depth => (d.git ? { ...d, gzipped: true, outer: false, names: undefined } : { gzipped: false, inArchive: false, pool: d.pool ?? { left: ARCHIVE_MAX_OUT }, git: true })
 function* unpack(whole: Buffer, name: string, d: Depth, sub: string): Generator<Piece> {
 	// A gzip inside a gzip: not inflated again, and not passed as clean.
 	if (d.gzipped && isGzip(whole)) return yield { sub, held: "unreadable" }
 	if (!d.gzipped && (gzName(name) || gzipHeader(whole))) {
 		const r = inflateGzip(whole, name, d.pool)
 		if (r && "held" in r) return yield { sub, held: r.held }
-		if (r) return yield* unpack(r.out, gzName(name) ? name.slice(0, -3) : name, { ...d, gzipped: true }, sub)
+		if (r) return yield* unpack(r.out, gzName(name) ? name.slice(0, -3) : name, { ...d, gzipped: true, outer: false }, sub)
 		// Began with the gzip magic but isn't one: read as what it is.
 		return yield { sub, name, data: whole }
 	}
 	// Brotli and zlib: inflated once, as a gzip is (a second inflate is not done, and not passed as clean).
 	if (whole.length && looksBrotliOrZlib(name, whole, true)) {
-		// Out of a gzip: held, as a gzip in a gzip is, except a .br member of a .tar.gz (a web bundle's precompressed
-		// assets), which is read from the archive's pool like any member (fix round 1, M1).
-		if (d.gzipped && !(d.inArchive && brName(name) && d.pool)) return yield { sub, held: "unreadable" }
+		// Out of a gzip: held, as a gzip in a gzip is, except a member of a .tar.gz (a web bundle's precompressed .br
+		// assets, fix round 1, M1; a project's .git objects, S33-R2), read from the archive's pool like any member.
+		if (d.gzipped && !(d.outer && d.pool)) return yield { sub, held: "unreadable" }
 		if (brName(name)) {
 			const r = inflateBrotli(whole, d.pool)
 			if ("held" in r) return yield { sub, held: r.held }
-			return yield* unpack(r.out, name.slice(0, -3), { ...d, gzipped: true }, sub)
+			return yield* unpack(r.out, name.slice(0, -3), { ...d, gzipped: true, outer: false }, sub)
 		}
 		const r = inflateZlib(whole, name, d.pool)
 		if (r && "held" in r) return yield { sub, held: r.held }
 		if (r) {
-			yield* unpack(r.out, zzName(name) ? name.slice(0, -3) : name, { ...d, gzipped: true }, sub)
+			// A git loose object: its content, without the object header, read as a file on its own (gitDepth), under the
+			// names its tree gives it when the archive has that tree.
+			const body = gitObjectBody(r.out)
+			if (body !== r.out) {
+				const inner = gitDepth(d)
+				for (const n of d.names?.length ? d.names : [name]) yield* unpack(body, n, inner, sub)
+			} else yield* unpack(body, zzName(name) ? name.slice(0, -3) : name, { ...d, gzipped: true, outer: false, names: undefined }, sub)
 			// Then its own bytes as a binary's strings: zlib ignores what follows its stream, yet it is in the served file.
 			return yield { sub, name, data: whole, whole: true, strings: true }
 		}
+	}
+	// A git pack: its whole objects, each inflated once (as a zlib member is), then its own bytes as a binary's strings.
+	if (gitPackMagic(whole)) {
+		if (d.gzipped && !(d.outer && d.pool)) return yield { sub, held: "unreadable" }
+		const inner = gitDepth(d)
+		const r = gitPackObjects(whole, inner.pool)
+		if ("held" in r) return yield { sub, held: r.held }
+		// A blob under each name its trees give it (one per kind of file), else under the pack's.
+		for (const o of r.objects) for (const n of o.names.length ? o.names : [name]) yield* unpack(o.data, n, inner, sub)
+		return yield { sub, name, data: whole, whole: true, strings: true }
 	}
 	// An empty file is clean whatever its name.
 	const packed = whole.length ? packedKind(name, whole) : null
@@ -1289,7 +1570,7 @@ function* unpack(whole: Buffer, name: string, d: Depth, sub: string): Generator<
 		if (d.gzipped) return yield { sub, held: "unreadable" }
 		// A .blend synced as itself gets its own cap and is read frame by frame; one inside an archive takes the archive's
 		// pool and a gzip's caps, as any zstd member.
-		const blend = blendName(name) && !d.inArchive ? blendFrames(whole) : null
+		const blend = blendName(name) && !d.inArchive && !d.pool ? blendFrames(whole) : null
 		if (blend && "held" in blend) return yield { sub, held: blend.held }
 		if (blend) {
 			yield { sub, name, frames: blend.frames, ended: blend.ended }
@@ -1297,7 +1578,7 @@ function* unpack(whole: Buffer, name: string, d: Depth, sub: string): Generator<
 		}
 		const r = inflateZstd(whole, d.pool)
 		if ("held" in r) return yield { sub, held: r.held }
-		yield* unpack(r.out, zstdInner(name), { ...d, gzipped: true }, sub)
+		yield* unpack(r.out, zstdInner(name), { ...d, gzipped: true, outer: false }, sub)
 		// Then its own bytes, as a binary's strings (review I1): a skippable frame's payload is never inflated, yet it is in
 		// the served file in the clear.
 		return yield { sub, name, data: whole, whole: true, strings: true }
@@ -1308,12 +1589,16 @@ function* unpack(whole: Buffer, name: string, d: Depth, sub: string): Generator<
 		const list = listArchive(kind, (at, len) => whole.subarray(at, at + len), whole.length, name)
 		if (list && "held" in list) return yield { sub, held: list.held }
 		if (list) {
-			const pool = { left: list.budget }
+			// An archive out of git storage (a committed zip) takes its budget from the outer archive's pool.
+			const start = Math.min(list.budget, d.pool?.left ?? Infinity)
+			const pool = { left: start }
+			const loose = looseTreeNames(list.members, whole)
 			for (const m of list.members) {
 				const r = memberBytes(m, whole, pool)
 				if ("held" in r) yield { sub: `${sub}!${m.name}`, held: r.held }
-				else yield* unpack(r.out, m.name, { gzipped: d.gzipped, inArchive: true, pool }, `${sub}!${m.name}`)
+				else yield* unpack(r.out, m.name, { gzipped: d.gzipped, inArchive: true, pool, outer: d.gzipped, git: d.git, names: loose.get(looseId(m.name) ?? "") }, `${sub}!${m.name}`)
 			}
+			if (d.pool) d.pool.left -= start - pool.left
 			// Then the archive's whole content, as it was read before members were opened (for a .tar.gz, the inflated
 			// tar): what no member covers (headers, link targets, pax records, padding, bytes past the end) is never read
 			// less than before. whole: the scan may skip it once a member is held.
@@ -1324,7 +1609,7 @@ function* unpack(whole: Buffer, name: string, d: Depth, sub: string): Generator<
 }
 /** Whether the scan opens a file up (a gzip, a zstd, a zip or a tar, by name or first bytes; or a compressed format it
  * holds) instead of reading it as it is. */
-export const opensUp = (name: string, head: Buffer, all = false) => looksGzip(name, head) || looksBrotliOrZlib(name, head, all) || packedKind(name, head) !== null || archiveKind(name, head) !== null
+export const opensUp = (name: string, head: Buffer, all = false) => looksGzip(name, head) || looksBrotliOrZlib(name, head, all) || gitPackMagic(head) || packedKind(name, head) !== null || archiveKind(name, head) !== null
 /** What the scan reads inside a file it opens up (opensUp): a gzip's content, each zip or tar member (a gzip member
  * inflated once), or { held } past a cap or where it can't be read. Shared with the gallery packer's gate. */
 export const fileContents = (whole: Buffer, name: string): Generator<Piece> => unpack(whole, name, { gzipped: false, inArchive: false }, "")
