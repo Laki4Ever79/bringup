@@ -4,16 +4,16 @@
 	"kind": "chip",
 	"package": {
 		"name": "LQFP64",
-		"footprint": "lqfp64_w10.05mm_h10.05mm_p0.5mm_pl1.475mm_pw0.3mm",
+		"footprint": "lqfp64_w10.5mm_h10.5mm_p0.5mm_pl1.2mm_pw0.3mm",
 		"bodyMm": {
 			"w": 10,
 			"h": 10
 		},
 		"extentMm": {
-			"w": 12.8,
-			"h": 12.8
+			"w": 12.7,
+			"h": 12.7
 		},
-		"ringMm": 5.6625
+		"ringMm": 5.75
 	},
 	"board": {
 		"supported": true

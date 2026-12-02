@@ -32,7 +32,7 @@ test("pad labels follow ST's LQFP32 pinout, one per pad", () => {
 
 test("the STM32 board uses the package footprint, its labels and the chip's pin names", () => {
 	const src = circuitFromContract(stmContract())
-	assert.match(src, /<chip name="U1" pinLabels=\{\{"pin1":"PB9"[^}]*\}\}[^>]*footprint="lqfp32_w7\.05mm_h7\.05mm_p0\.8mm_pl1\.475mm_pw0\.55mm"/)
+	assert.match(src, /<chip name="U1" pinLabels=\{\{"pin1":"PB9"[^}]*\}\}[^>]*footprint="lqfp32_w7\.6mm_h7\.6mm_p0\.8mm_pl1\.2mm_pw0\.45mm"/) // ST DS12992 Fig 44, the G031's own land
 	assert.match(src, /from="\.U1 > \.PB7" to="net\.I2C_SDA"/)
 	assert.match(src, /from="\.U1 > \.PA5" to="net\.STATUS_LED"/)
 	assert.doesNotMatch(src, /GPIO/)

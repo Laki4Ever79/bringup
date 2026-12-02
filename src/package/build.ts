@@ -10,7 +10,7 @@ import { PRODUCT } from "../brand/names.js"
 import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs"
 import { basename, dirname, join, resolve } from "node:path"
 import { enclosureMode, type ContractSnapshot } from "../contract/types.ts"
-import { checkConsistency } from "../contract/consistency.ts"
+import { blocking, checkConsistency } from "../contract/consistency.ts"
 import type { Env } from "../tools/env.ts"
 import { buildBoard } from "../tools/board.ts"
 import { exportFab } from "../tools/fab.ts"
@@ -73,7 +73,7 @@ export async function buildPackage(env: Env, s: ContractSnapshot, outDir: string
 	// the package holds what a person needs.
 	const work = join(dirname(resolve(outDir)), ".package-work")
 	const missing: string[] = [], outOfStock: string[] = [], unpriced: string[] = []
-	const findings = checkConsistency(s, {}).map((v) => `${v.kind}: ${v.message}`)
+	const findings = blocking(checkConsistency(s, {})).map((v) => `${v.kind}: ${v.message}`)
 
 	// 1. The board and its JLCPCB files, checked complete: every contract part with an LCSC number in the BOM and placed in the CPL.
 	log("board: building")

@@ -7,7 +7,7 @@ import { createGroundingCheck } from "../agents/grounding-check.ts"
 import { createArchitectAgent, createFirmwareReviewer, createPartsAgent } from "../agents/roles.ts"
 import { createEngineer } from "../agents/engineer.ts"
 import { createChangeDesk } from "../change-control.ts"
-import { checkConsistency, type Artifacts, type Violation } from "../contract/consistency.ts"
+import { blocking, checkConsistency, type Artifacts, type Violation } from "../contract/consistency.ts"
 import type { ContractSnapshot } from "../contract/types.ts"
 import { makeEvent } from "../events.ts"
 import { inferenceConfig } from "../inference/models.ts"
@@ -119,7 +119,7 @@ export async function runTrial(opts: { change: ExperimentChange; arm: "A" | "C";
 		ms,
 		baseMs,
 		woken,
-		violations: checkConsistency(truth, state.artifacts),
+		violations: blocking(checkConsistency(truth, state.artifacts)),
 		changeRevisions: changeRevision - baseRevision,
 		laterRevisions: truth.revision - changeRevision,
 		truth,

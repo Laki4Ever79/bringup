@@ -1,4 +1,4 @@
-import { checkConsistency, type Violation } from "./consistency.ts"
+import { blocking, checkConsistency, type Violation } from "./consistency.ts"
 import type { ContractSnapshot, FieldName } from "./types.ts"
 
 // What a proposed change would raise, by the quick checks (no artifacts): the violations of the proposed contract
@@ -8,7 +8,8 @@ import type { ContractSnapshot, FieldName } from "./types.ts"
 // on parts that didn't exist), and the run spent its 40 revisions putting them back.
 export function predictedViolations(s: ContractSnapshot, field: FieldName, value: unknown, brief: string): Violation[] {
 	const key = (v: Violation) => `${v.kind}\u0000${v.message}`
-	const before = new Set(checkConsistency(s, {}, brief, { quick: true }).map(key))
-	const after = checkConsistency({ ...s, values: { ...s.values, [field]: value } } as ContractSnapshot, {}, brief, { quick: true })
+	// Warnings (a part reason that quotes the brief, a team library's off-library part) never refuse a change.
+	const before = new Set(blocking(checkConsistency(s, {}, brief, { quick: true })).map(key))
+	const after = blocking(checkConsistency({ ...s, values: { ...s.values, [field]: value } } as ContractSnapshot, {}, brief, { quick: true }))
 	return after.filter((v) => !before.has(key(v)))
 }

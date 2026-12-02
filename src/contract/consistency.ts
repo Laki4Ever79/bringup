@@ -28,6 +28,7 @@ import type { TestPoint } from "../codegen/circuit.ts"
 import { mcuPinName } from "../mcu/pins.ts"
 import { libraryFindings, type LibraryContext } from "./library-check.ts"
 import { openViolations } from "./violations.js"
+import { briefQuoteChecks, type BriefQuoteViolation } from "./brief-quote.ts"
 
 export interface BoardArtifact {
 	revision: number
@@ -212,6 +213,7 @@ export type ViolationKind =
 	| ConnectivityViolation["kind"]
 	| LinkViolation["kind"]
 	| MechViolation["kind"]
+	| BriefQuoteViolation["kind"]
 
 export interface Violation {
 	kind: ViolationKind
@@ -259,6 +261,8 @@ const MOUNTING_PAIR_MM = 5
 export function checkConsistency(c: ContractSnapshot, a: Artifacts, brief = "", opts: { quick?: boolean; boardStale?: boolean; boardFailed?: boolean; chassisStale?: boolean; armStale?: boolean; armsimStale?: boolean; cncsimStale?: boolean; machinefwStale?: boolean; library?: LibraryContext | null } = {}): Violation[] {
 	const v: Violation[] = []
 	v.push(...libraryFindings(c.values.parts ?? [], opts.library))
+	// A part reason that quotes the brief (a warning: the reason should say what the part does; brief-quote.ts).
+	v.push(...briefQuoteChecks(c, brief))
 	// A failed firmware-in-the-loop drive (docs/mechanics.md): the mechanics must change. "not run" (no QEMU, a stubbed
 	// run) wakes nobody: the report says "not proven in simulation". Not the firmware reviewer: the rover's firmware is
 	// generated from the contract, so its only lever was the pin map (real rover run 8, 15 Nov: it rewired pins on a

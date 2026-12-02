@@ -4,7 +4,7 @@
 	"kind": "chip",
 	"package": {
 		"name": "LQFP32",
-		"footprint": "lqfp32_w7.05mm_h7.05mm_p0.8mm_pl1.475mm_pw0.55mm",
+		"footprint": "lqfp32_w7.6mm_h7.6mm_p0.8mm_pl1.2mm_pw0.45mm",
 		"bodyMm": {
 			"w": 7,
 			"h": 7
@@ -13,7 +13,7 @@
 			"w": 9.8,
 			"h": 9.8
 		},
-		"ringMm": 4.1625
+		"ringMm": 4.3
 	},
 	"board": {
 		"supported": true

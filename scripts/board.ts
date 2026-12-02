@@ -10,7 +10,7 @@
 import { mkdtempSync, readFileSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
-import { checkConsistency, connectorsOntoEdges } from "../src/contract/consistency.ts"
+import { blocking, checkConsistency, connectorsOntoEdges } from "../src/contract/consistency.ts"
 import { compactOutline, connectorsAt, minimumBoard, sizeOf } from "../src/contract/space.ts"
 import type { ContractSnapshot } from "../src/contract/types.ts"
 import { buildBoard, routerOrder } from "../src/tools/board.ts"
@@ -54,7 +54,7 @@ const dir = mkdtempSync(join(tmpdir(), "bringup-board-cli-"))
 const t0 = Date.now()
 try {
 	const board = await buildBoard(env, dir, s, s.revision ?? 1)
-	const v = checkConsistency(s, { board }).filter((x) => !x.kind.startsWith("space"))
+	const v = blocking(checkConsistency(s, { board })).filter((x) => !x.kind.startsWith("space"))
 	const drc = board.drc
 	const errs = drc ? Object.entries(drc.byType).filter(([k]) => !/lib_footprint|text_height|silk/.test(k)) : []
 	console.log(`ROUTED${board.routedBy ? ` by ${board.routedBy}` : ""} in ${Math.round((Date.now() - t0) / 1000)} s after ${board.layoutsTried ?? "?"} layout(s) · DRC ${drc ? `${drc.errors} errors, ${drc.unconnected} unconnected${drc.firstError ? ` (first: ${drc.firstError})` : ""}` : "not run"} · ${routerOrder()}`)

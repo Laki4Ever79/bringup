@@ -9,6 +9,9 @@ import { createChangeDesk } from "../src/change-control.ts"
 import { createArchitectAgent, createFirmwareReviewer, createPartsAgent } from "../src/agents/roles.ts"
 import { CORE_FIELDS } from "../src/contract/types.ts"
 import { recorder, tempDir, waitFor } from "./helpers.ts"
+import { createConsistencyParticipant } from "../src/agents/consistency.ts"
+import { loadCatalog } from "../src/tools/parts-search.ts"
+import { resolve } from "node:path"
 
 // Let the previous test's agent loops finish before the next runtime starts (one runtime per process).
 afterEach(() => new Promise((r) => setTimeout(r, 300)))
@@ -145,4 +148,20 @@ test("with a team library, the scripted parts agent puts why a part is off-libra
 		assert.doesNotMatch(p.reason ?? "", /librar/i, p.ref)
 	}
 	assert.equal(parts.find((p) => p.mpn === "ESP32-C3-MINI-1")!.libraryReason, undefined, "a preferred part needs none")
+})
+
+// The live GitHub smoke's library (2 Dec 2026, Oposum-Studio/library-smoke): SHTC3 preferred, SHT40 banned. A scripted
+// design starts with the SHT40, the check reports the ban, and the parts agent swaps in the team's part: the pick a real
+// run makes, end to end in the mock (the catalog layer alone is tested in library-check.test.ts).
+test("with a library that bans the SHT40 and prefers the SHTC3, a scripted logger ends with the SHTC3", async () => {
+	const t = setup()
+	const library = { dir: "/lib", preferred: [{ role: "sensor", mpn: "SHTC3-TR-2.5KS", lcsc: "C194656", footprint: "shtc3_dfn4ep", pins: ["VDD", "SCL", "SDA", "VSS"] }], banned: [{ mpn: "SHT40-AD1B-R2", why: "banned to see the preferred part picked" }], rules: { offLibrary: "warn" as const }, problems: [], commit: null, dirty: false }
+	t.state.library = { library, catalog: loadCatalog(resolve(import.meta.dirname, ".."), library) }
+	join(createConsistencyParticipant({ quietMs: 50, keepRunning: true, onSettled: () => {} }))
+	sendMessage("Battery BLE temperature logger with USB-C and a status LED.", t.engineer.getId())
+	const sensor = () => (t.state.contract.get("parts") ?? []).find((p) => p.role === "sensor")
+	await waitFor(() => sensor()?.mpn === "SHTC3-TR-2.5KS", 20_000)
+	const parts = t.state.contract.get("parts")!
+	assert.ok(!parts.some((p) => p.mpn === "SHT40-AD1B-R2"), "the banned part is gone")
+	assert.match(sensor()!.libraryReason ?? "", /bans the SHT40-AD1B-R2/)
 })

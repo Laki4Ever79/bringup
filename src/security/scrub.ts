@@ -1,8 +1,9 @@
 // Secret scan: before a design is served publicly, find keys, private keys, .env files and Wi-Fi passwords in its files.
 import { closeSync, openSync, readSync, statSync } from "node:fs"
 import { StringDecoder } from "node:string_decoder"
-import { gunzipSync, inflateRawSync } from "node:zlib"
-import { basename, extname, join } from "node:path"
+import * as zlib from "node:zlib"
+import { constants as zc, gunzipSync, inflateRawSync } from "node:zlib"
+import { extname, join } from "node:path"
 import { isSecretFileName } from "../connector/protocol.ts"
 
 export interface SecretHit {
@@ -52,34 +53,99 @@ export type SecretKind =
 // token formats of each provider and the gitleaks rule set (https://github.com/gitleaks/gitleaks, MIT licence,
 // Copyright (c) 2019 Zachary Rice; permission notice: the MIT licence's "Software is provided as is" terms apply to the ported ideas); the patterns here are re-written for line scanning, not copied verbatim.
 // Wokwi CLI tokens have no documented format in this repo (the tests use a made-up value), so they rely on the generic rule.
-const KEYS: [SecretKind, RegExp][] = [
-	["anthropic-admin-key", /sk-ant-admin[\w-]{10,}/],
-	["api-key", /sk-ant-[\w-]{20,}/],
-	["openai-key", /sk-(?:proj|svcacct)-[\w-]{20,}/],
-	["api-key", /sk-[A-Za-z0-9]{20,}/],
-	["api-key", /gh[pousr]_[A-Za-z0-9]{30,}/],
-	["api-key", /AKIA[0-9A-Z]{16}/],
-	["api-key", /xox[bpas]-[\w-]{10,}/],
-	["digitalocean-token", /do[por]_v1_[a-f0-9]{64}/],
-	["github-pat", /github_pat_[A-Za-z0-9_]{82}/],
-	["google-api-key", /AIza[\w-]{35}/],
-	["stripe-key", /[rs]k_live_[A-Za-z0-9]{10,}/],
-	["polar-token", /polar_[a-z]{2,4}_[A-Za-z0-9]{20,}/],
-	["npm-token", /npm_[A-Za-z0-9]{36}/],
-	// hf_ + 34 or more letters or digits (a longer future format too), word-bounded: hf_model, hf_token_path are code.
-	["huggingface-token", /\bhf_[A-Za-z0-9]{34,}\b/],
-	["groq-key", /gsk_[A-Za-z0-9]{52}/],
-	["replicate-token", /r8_[A-Za-z0-9]{37}/],
-	["sendgrid-key", /SG\.[\w-]{22}\.[\w-]{43}/],
-	["gitlab-pat", /glpat-[\w-]{20}/],
-	["tailscale-key", /tskey-[a-z]{3,10}-[A-Za-z0-9]{8,}(?:-[A-Za-z0-9]{16,})?/],
-	["openrouter-key", /sk-or-v1-[a-f0-9]{64}/],
-	["telegram-bot-token", /\d{8,10}:[A-Za-z0-9_-]{35}(?![\w-])/],
-	["discord-bot-token", /[MNO][A-Za-z\d_-]{23,25}\.[A-Za-z\d_-]{6}\.[A-Za-z\d_-]{27,38}/],
-	["jwt", /(?<![\w-])eyJ[A-Za-z0-9_-]{10,500}\.eyJ[A-Za-z0-9_-]{10,500}\.[A-Za-z0-9_-]{10,500}/],
-	["putty-key", /PuTTY-User-Key-File-\d:/],
-	["slack-webhook", /hooks\.slack\.com\/services\/[A-Z0-9]+\/[A-Z0-9]+\/[A-Za-z0-9]+/],
+// Next to an underscore (re-review R-M1), hf_ and its tail must look random, not like an identifier: a lower-case letter,
+// and either a digit with an upper-case letter or two places where two upper-case letters meet. A random 34-character
+// token fails that about once in 400,000; CamelCase (load_hf_AutoModel…Weights), all lower case and lower-case hex
+// with digits (cache/hf_<hex>_model) pass. An acronym run (hf_HTTPConnection…) is held.
+function hfToken(m: RegExpMatchArray, text: string): boolean {
+	const at = m.index ?? 0
+	if (text[at - 1] !== "_" && text[at + m[0].length] !== "_") return true
+	const t = m[0].slice(3)
+	if (!/[a-z]/.test(t)) return false
+	if (/\d/.test(t) && /[A-Z]/.test(t)) return true
+	return (t.match(/[A-Z](?=[A-Z])/g)?.length ?? 0) >= 2
+}
+// The provider rules, most specific first, each with its gate: where every match of the rule can be found, its prefix
+// and as many token characters as the rule needs at least (a key has a minimum length), in the rule's own classes, so a
+// gate tried inside a run of other text fails at the first character the rule couldn't take (fix round 1, C1). A gate is
+// a necessary condition, never a filter of its own: a line with no gate position can't match a rule.
+// Two rules are found by the separator their tokens need instead, so a run of digits or of M, N, O isn't tried at every
+// character: a Telegram token by its ":" (8 to 10 digits before it), a Discord token by its first "." (24 to 26 characters
+// after the token's start); `back` lists where the rule can start, counted back from the gate's position.
+type Judge = (m: RegExpMatchArray, text: string) => boolean
+const KEYS: [kind: SecretKind, re: RegExp, gate: string, judge?: Judge, back?: number[]][] = [
+	["anthropic-admin-key", /sk-ant-admin[\w-]{10,}/, String.raw`sk-ant-[\w-]{15}`],
+	["api-key", /sk-ant-[\w-]{20,}/, String.raw`sk-ant-[\w-]{15}`],
+	["openai-key", /sk-(?:proj|svcacct)-[\w-]{20,}/, String.raw`sk-(?:proj|svcacct)-[\w-]{20}`],
+	["api-key", /sk-[A-Za-z0-9]{20,}/, String.raw`sk-[A-Za-z0-9]{20}`],
+	["api-key", /gh[pousr]_[A-Za-z0-9]{30,}/, String.raw`gh[pousr]_[A-Za-z0-9]{30}`],
+	["api-key", /AKIA[0-9A-Z]{16}/, String.raw`AKIA[0-9A-Z]{16}`],
+	["api-key", /xox[bpas]-[\w-]{10,}/, String.raw`xox[bpas]-[\w-]{10}`],
+	["digitalocean-token", /do[por]_v1_[a-f0-9]{64}/, String.raw`do[por]_v1_[a-f0-9]{64}`],
+	["github-pat", /github_pat_[A-Za-z0-9_]{82}/, String.raw`github_pat_[A-Za-z0-9_]{82}`],
+	["google-api-key", /AIza[\w-]{35}/, String.raw`AIza[\w-]{35}`],
+	["stripe-key", /[rs]k_live_[A-Za-z0-9]{10,}/, String.raw`[rs]k_live_[A-Za-z0-9]{10}`],
+	["polar-token", /polar_[a-z]{2,4}_[A-Za-z0-9]{20,}/, String.raw`polar_[a-z]{2,4}_[A-Za-z0-9]{20}`],
+	["npm-token", /npm_[A-Za-z0-9]{36}/, String.raw`npm_[A-Za-z0-9]{36}`],
+	// hf_ + 34 or more letters or digits (a longer future format too), bounded by anything but a letter or digit (an
+	// underscore counts as a boundary: TOKEN_hf_<34>, hf_<34>_old): hf_model, hf_token_path are code. Next to an
+	// underscore, hfToken judges the tail (review M5, re-review R-M1).
+	["huggingface-token", /(?<![A-Za-z0-9])hf_[A-Za-z0-9]{34,}(?![A-Za-z0-9])/, String.raw`(?<![A-Za-z0-9])hf_[A-Za-z0-9]{34}`, hfToken],
+	["groq-key", /gsk_[A-Za-z0-9]{52}/, String.raw`gsk_[A-Za-z0-9]{52}`],
+	["replicate-token", /r8_[A-Za-z0-9]{37}/, String.raw`r8_[A-Za-z0-9]{37}`],
+	["sendgrid-key", /SG\.[\w-]{22}\.[\w-]{43}/, String.raw`SG\.[\w-]{22}\.`],
+	["gitlab-pat", /glpat-[\w-]{20}/, String.raw`glpat-[\w-]{20}`],
+	["tailscale-key", /tskey-[a-z]{3,10}-[A-Za-z0-9]{8,}(?:-[A-Za-z0-9]{16,})?/, String.raw`tskey-[a-z]{3,10}-[A-Za-z0-9]{8}`],
+	["openrouter-key", /sk-or-v1-[a-f0-9]{64}/, String.raw`sk-or-v1-[a-f0-9]{64}`],
+	["telegram-bot-token", /\d{8,10}:[A-Za-z0-9_-]{35}(?![\w-])/, String.raw`(?<=\d{8}):[A-Za-z0-9_-]{35}`, undefined, [8, 9, 10]],
+	["discord-bot-token", /[MNO][A-Za-z\d_-]{23,25}\.[A-Za-z\d_-]{6}\.[A-Za-z\d_-]{27,38}/, String.raw`(?<=[MNO][A-Za-z\d_-]{23,25})\.[A-Za-z\d_-]{6}\.`, undefined, [24, 25, 26]],
+	["jwt", /(?<![\w-])eyJ[A-Za-z0-9_-]{10,500}\.eyJ[A-Za-z0-9_-]{10,500}\.[A-Za-z0-9_-]{10,500}/, String.raw`(?<![\w-])eyJ[A-Za-z0-9_-]{10}`],
+	["putty-key", /PuTTY-User-Key-File-\d:/, String.raw`PuTTY-User-Key-File-\d:`],
+	["slack-webhook", /hooks\.slack\.com\/services\/[A-Z0-9]+\/[A-Z0-9]+\/[A-Za-z0-9]+/, String.raw`hooks\.slack\.com\/services\/[A-Z0-9]+\/[A-Z0-9]+\/[A-Za-z0-9]`],
 ]
+// Audit S33: a line of just "sk-" or "eyJ" passed the hint and then ran every rule (and the hf_ rule built a global
+// pattern per line): 270-390 ms per MB, ten times anything else. Now the rules are compiled once, as sticky patterns,
+// and one pass of GATE finds the positions where some rule could start (each gate zero-width, so no position is
+// skipped, a gsk_ hiding an sk_live_ included). At each, only the rules whose gate matched there run, anchored there.
+// No two gates can match at one position (they differ in their first characters, or, for the sk- rules, in what
+// follows "sk-"), so the first alternative never hides another. The kind is still the first rule in KEYS order that
+// matches anywhere in the line.
+const STICKY = KEYS.map(([, re]) => new RegExp(re.source, "y"))
+const GATES = [...new Set(KEYS.map((k) => k[2]))]
+const GATE_RULES = GATES.map((g) => KEYS.flatMap((k, i) => (k[2] === g ? [i] : [])))
+const [P_BIT, G_BIT, W_BIT, K_BIT, U_BIT, A_BIT] = [1, 2, 4, 8, 16, 32]
+const GATE = new RegExp(`(?=${GATES.map((g) => `(${g})`).join("|")})`, "g")
+// Whether a line has any gate position (the provider family's hint).
+const GATE_ANY = new RegExp(GATES.join("|"))
+// The first provider rule a line matches; a rule with a judge is held only for a match the judge accepts.
+function providerKey(text: string): SecretKind | undefined {
+	let best = KEYS.length
+	GATE.lastIndex = 0
+	for (let m = GATE.exec(text); m && best > 0; m = GATE.exec(text)) {
+		GATE.lastIndex = m.index + 1
+		WORK.hits++
+		let g = 0
+		while (m[g + 1] === undefined) g++
+		best = rulesAt(text, m.index, g, best)
+	}
+	return best < KEYS.length ? KEYS[best][0] : undefined
+}
+// The first of gate g's rules (before `best`, in KEYS order) that matches at `pos` (or, for a rule found by its
+// separator, at one of the starts `back` lists), or `best`.
+function rulesAt(text: string, pos: number, g: number, best: number): number {
+	for (const i of GATE_RULES[g]) {
+		if (i >= best) break
+		const re = STICKY[i]
+		const judge = KEYS[i][3]
+		for (const back of KEYS[i][4] ?? [0]) {
+			if (pos - back < 0) continue
+			re.lastIndex = pos - back
+			const hit = re.exec(text)
+			if (hit && (!judge || judge(hit, text))) return i
+		}
+	}
+	return best
+}
 // A secret-looking name assigned a long value: env, JSON, YAML or a C #define. Every quantifier is bounded and the rule runs
 // only in a window of about 350 characters after each name hit, so no input can make it slow.
 const NAME_HIT = /key|token|secret|password/gi
@@ -91,7 +157,24 @@ const MAX_VALUES = 500
 export const MAX_FILE_VALUES = 10_000
 // After the name: up to 40 more name characters, an optional quote, then `=` or `:` (or whitespace before a QUOTED value,
 // for `#define API_KEY "..."`; a bare `#define A B` is code). The value stops at whitespace or a quote.
-const TAIL = /([\w.-]{0,40})["']?\s{0,20}(?:[:=]\s{0,20}["']?|\s{1,20}["'])([^\s"'`]{20,300})/y
+// The assignment after a name (TAIL): up to where its value starts, the value's 20 characters only looked at (fix round
+// 2, R-I2): reading the value in the pattern (`([^\s"'`]{20,300})`) read up to 300 characters at every name, so a line
+// dense in names read each stretch again for every name in it. That group was greedy and only needed 20 characters to
+// succeed, so this matches exactly where it did, and the value is then cut from the line: to its first space, quote or
+// backtick (found once per stretch), at most 300.
+const TAIL_HEAD = /([\w.-]{0,40})["']?\s{0,20}(?:[:=]\s{0,20}["']?|\s{1,20}["'])(?=[^\s"'`]{20})/y
+const VALUE_END = /[\s"'`]/g
+// A value plausible() or HEX32 can take has a digit, or is 32 or more hex characters: found once per stretch too.
+const DIGIT_G = /\d/g
+// A name character ([\w.-]) and a hex digit, by code: the generic rule looks at a few per name.
+const isNameCode = (c: number) => (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c === 95 || c === 46 || c === 45
+const isHexCode = (c: number) => (c >= 48 && c <= 57) || (c >= 65 && c <= 70) || (c >= 97 && c <= 102)
+// Whether text[from, to) is 32 or more hex digits (HEX32): stops at the first that isn't.
+function hexRun(text: string, from: number, to: number): boolean {
+	if (to - from < 32) return false
+	for (let i = from; i < to; i++) if (!isHexCode(text.charCodeAt(i))) return false
+	return true
+}
 const DOTTED_PATH = /^[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+){2,}$/
 // Template and code forms, anchored at the start of the value (a real password may contain $ ( < anywhere else).
 const TEMPLATE = /^(?:\$\{[^}]*\}$|\$\([^)]*\)$|\$(?:[A-Z_][A-Z0-9_]*|[a-z_][a-z0-9_]*)$|<.*>$|process\.env|os\.environ|import\.meta\.env|\.\.\.)/
@@ -152,25 +235,76 @@ function looksSecret(name: string, v: string): boolean {
 }
 
 // Cheap pre-judgment: only values that could pass (a digit and 3 classes) count toward the per-line cap, so decoys cannot use it up.
+const DIGIT = /\d/, LOWER = /[a-z]/, UPPER = /[A-Z]/, NON_ALNUM = /[^A-Za-z0-9]/, DIGITS = /\d/g
 function plausible(v: string): boolean {
-	if (BASE36.test(v)) return (v.match(/\d/g)?.length ?? 0) >= 4
-	return /\d/.test(v) && +/[a-z]/.test(v) + +/[A-Z]/.test(v) + +/\d/.test(v) + +/[^A-Za-z0-9]/.test(v) >= 3
+	if (BASE36.test(v)) return (v.match(DIGITS)?.length ?? 0) >= 4
+	return DIGIT.test(v) && +LOWER.test(v) + +UPPER.test(v) + +DIGIT.test(v) + +NON_ALNUM.test(v) >= 3
 }
 
 // file: what is left of the file's MAX_FILE_VALUES, counted down here.
+const NAME_CHAR = /[\w.-]/
+const NOT_NAME_CHAR = /[^\w.-]/g
+const G_STOP = /[:="']/g
+// TAIL's ':', '=' or quote: 40 name characters, a quote, then 20 and 20 spaces.
+const TAIL_REACH = 40 + 1 + 40
+const HEX32 = /^[0-9a-fA-F]{32,}$/
 function genericSecret(text: string, file: { values: number }): boolean {
 	NAME_HIT.lastIndex = 0
 	let hits = 0
+	// Where TAIL can match (fix round 1, C1: a line of key_key_key… or "password password … =" tried TAIL at every name):
+	// its ':', '=' or quote is at most TAIL_REACH characters after the name, and it takes at most 40 name characters, so a
+	// name with no such character within reach, or more than 40 name characters after it, can't match. Then the names
+	// up to where one could are skipped at once, so a stretch of the line costs one search, whatever its names.
+	let runEnd = -1, stop = -1, valueEnd = -1, digitAt = -1
 	for (let m = NAME_HIT.exec(text); m && hits < MAX_VALUES && file.values > 0; m = NAME_HIT.exec(text)) {
-		let start = m.index
-		while (start > 0 && m.index - start < 40 && /[\w.-]/.test(text[start - 1])) start--
-		TAIL.lastIndex = m.index + m[0].length
-		const t = TAIL.exec(text)
+		WORK.hits++
+		const p = m.index + m[0].length
+		if (p > stop) {
+			G_STOP.lastIndex = p
+			stop = G_STOP.exec(text)?.index ?? Infinity
+		}
+		if (stop - p > TAIL_REACH) {
+			if (stop === Infinity) break
+			NAME_HIT.lastIndex = Math.max(NAME_HIT.lastIndex, stop - TAIL_REACH - 8)
+			continue
+		}
+		if (p >= runEnd) {
+			// Mostly the next character ends the run ("key=…"): looked at directly before a search.
+			let e = p
+			while (e < text.length && e - p <= 40 && isNameCode(text.charCodeAt(e))) e++
+			if (e - p <= 40) runEnd = e
+			else {
+				NOT_NAME_CHAR.lastIndex = e
+				runEnd = NOT_NAME_CHAR.exec(text)?.index ?? text.length
+			}
+		}
+		if (runEnd - p > 40) {
+			NAME_HIT.lastIndex = Math.max(NAME_HIT.lastIndex, runEnd - 40 - 8)
+			continue
+		}
+		TAIL_HEAD.lastIndex = p
+		const t = TAIL_HEAD.exec(text)
 		if (!t) continue
-		if (!plausible(t[2]) && !/^[0-9a-fA-F]{32,}$/.test(t[2])) continue
+		const v0 = TAIL_HEAD.lastIndex
+		if (v0 >= valueEnd) {
+			VALUE_END.lastIndex = v0
+			valueEnd = VALUE_END.exec(text)?.index ?? text.length
+		}
+		const v1 = Math.min(valueEnd, v0 + 300)
+		// No digit in the value and not 32 hex characters: plausible() and HEX32 both refuse it, unread.
+		if (v0 >= digitAt) {
+			DIGIT_G.lastIndex = v0
+			digitAt = DIGIT_G.exec(text)?.index ?? Infinity
+		}
+		if (digitAt >= v1 && !hexRun(text, v0, v1)) continue
+		const value = text.slice(v0, v1)
+		WORK.judged += value.length
+		let start = m.index
+		while (start > 0 && m.index - start < 40 && NAME_CHAR.test(text[start - 1])) start--
+		if (!plausible(value) && !HEX32.test(value)) continue
 		hits++
 		file.values--
-		if (looksSecret(text.slice(start, m.index + m[0].length) + t[1], t[2])) return true
+		if (looksSecret(text.slice(start, m.index + m[0].length) + t[1], value)) return true
 	}
 	return false
 }
@@ -184,8 +318,10 @@ const CODE_EXT = new Set([".c", ".h", ".cpp", ".hpp", ".cc", ".cxx", ".hh", ".in
 const SCRIPT_EXT = new Set([".json", ".js", ".mjs", ".cjs", ".ts"])
 const CONFIG_EXT = new Set([".ini", ".yaml", ".yml", ".properties", ".env", ".cfg", ".conf", ".toml"])
 type Lang = "code" | "script" | "py" | "config" | "other"
+// A name's last part over both separators: an archive member written on Windows is `src\\.env`.
+const leaf = (path: string) => path.slice(Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\")) + 1)
 function langOf(path: string): Lang {
-	const base = basename(path).toLowerCase()
+	const base = leaf(path).toLowerCase()
 	const ext = extname(base)
 	if (CODE_EXT.has(ext)) return "code"
 	if (ext === ".py") return "py"
@@ -193,10 +329,18 @@ function langOf(path: string): Lang {
 	if (CONFIG_EXT.has(ext) || base === ".env" || base.startsWith(".env.")) return "config"
 	return "other"
 }
-const PW_NAME = /pass(?:word|wd|phrase)?|psk/gi
+// A password word where wholeWord can accept it: not after a letter, or (camelCase, wifiPassword) a capital after a
+// lower-case letter, so a run like "pskpskpsk" isn't a hit at every word (fix round 1, C1). Case-insensitive by hand:
+// the camelCase test needs the real case.
+const ci = (w: string) => [...w].map((c) => `[${c.toUpperCase()}${c}]`).join("")
+const PW_NAME = new RegExp(`(?:(?<![A-Za-z])|(?<=[a-z])(?=[A-Z]))(?:${ci("pass")}(?:${ci("word")}|${ci("wd")}|${ci("phrase")})?|${ci("psk")})`, "g")
 // After the name: more identifier, an optional `[]`, up to two words (`PROGMEM`, `const`), then `=` or `:`; or (group 2, only
 // valid for `#define NAME "value"`) whitespace before a quote.
 const PW_TAIL = /([A-Za-z0-9_.]{0,40})["']?(?:\[\w{0,10}\])?(?:\s{1,20}\w{1,12}){0,2}\s{0,20}(?:[:=]{1,2}\s{0,20}|(\s{1,20})(?=\\?["']))/y
+// How far after the name PW_TAIL's ':', '=' or quote can be: 40 name characters, a quote, "[" and 10 and "]", two words
+// of 20 spaces and 12 characters, 20 spaces, 20 more before a quote, a backslash.
+const PW_TAIL_REACH = 40 + 1 + 12 + 2 * 32 + 20 + 20 + 1
+const PW_STOP = /[:="']/g
 // A block-comment continuation or a config comment is prose, not an assignment.
 const COMMENT_LINE = /^\s{0,200}(?:\*(?![\w(])|#(?!\s*define)|;)/
 const DEFINE_BEFORE = /(?:^|\s)#\s{0,5}define\s{1,5}\w{0,40}$/
@@ -221,7 +365,8 @@ function pwPlaceholder(v: string, quoted: boolean): boolean {
 // Comments removed, so code after `/* x */` is judged and a commented-out assignment is not. A `/*` that never closes
 // takes the rest of the line (a multi-line comment starts there).
 function stripComments(text: string, lang: Lang): string {
-	if (lang === "config") return text
+	// Nothing to strip without a comment's first character (the loop below would copy the line as it is).
+	if (lang === "config" || (!text.includes("/") && !(lang === "py" && text.includes("#")))) return text
 	let out = ""
 	let i = 0
 	let q = ""
@@ -252,13 +397,16 @@ function stripComments(text: string, lang: Lang): string {
 }
 // The value after `=`/`:`: a quoted string (also C-escaped `\"..\"` from -D flags), or, in config files, the rest of the
 // line minus a ` #` / ` ;` comment.
+const PW_QUOTED = /^\\?(["'])([^"'\n]{0,200}?)\\?\1/
+const PW_REST = /^([^\s"'#;].{0,199})/
+const PW_COMMENT = /\s[#;]/
 function pwValue(text: string, from: number, lang: Lang): { v: string; quoted: boolean } | undefined {
-	const q = /^\\?(["'])([^"'\n]{0,200}?)\\?\1/.exec(text.slice(from, from + 220))
+	const q = PW_QUOTED.exec(text.slice(from, from + 220))
 	if (q) return { v: q[2], quoted: true }
 	if (lang !== "config") return undefined
-	const rest = /^([^\s"'#;].{0,199})/.exec(text.slice(from, from + 220))
+	const rest = PW_REST.exec(text.slice(from, from + 220))
 	if (!rest) return undefined
-	const cut = rest[1].search(/\s[#;]/) // a comment needs a space before it, so `hun#ter22` stays whole
+	const cut = rest[1].search(PW_COMMENT) // a comment needs a space before it, so `hun#ter22` stays whole
 	return { v: (cut < 0 ? rest[1] : rest[1].slice(0, cut)).trim(), quoted: false }
 }
 // Whether an identifier holds a password word (WIFI_PASS, wifiPassword, password; not compass, bypass, passed).
@@ -267,12 +415,15 @@ function hasPwWord(id: string): boolean {
 	for (let m = PW_NAME.exec(id); m; m = PW_NAME.exec(id)) if (wholeWord(id, m.index, m[0])) return true
 	return false
 }
+// The hot paths' small patterns, compiled once (audit S33: a regex literal in a function is a new object each call).
+const LETTER = /[A-Za-z]/
+const LOWER_OR_DIGIT = /[a-z0-9]/
 function wholeWord(text: string, index: number, word: string): boolean {
 	const prev = index > 0 ? text[index - 1] : ""
 	const next = text[index + word.length] ?? ""
 	const upper = word === word.toUpperCase()
-	if (/[A-Za-z]/.test(prev) && !(word[0] === word[0].toUpperCase() && /[a-z0-9]/.test(prev) && !upper)) return false
-	if (/[A-Za-z]/.test(next) && !(!upper && next === next.toUpperCase())) return false
+	if (LETTER.test(prev) && !(word[0] === word[0].toUpperCase() && LOWER_OR_DIGIT.test(prev) && !upper)) return false
+	if (LETTER.test(next) && !(!upper && next === next.toUpperCase())) return false
 	return true
 }
 const WIFI_CALL = /WiFi\.(?:begin|softAP)\(\s{0,10}(?:"[^"]{0,64}"|[\w.>-]{1,64}(?:\(\))?)\s{0,10},\s{0,10}"([^"]{0,200})"/
@@ -280,6 +431,10 @@ const WIFI_CALL = /WiFi\.(?:begin|softAP)\(\s{0,10}(?:"[^"]{0,64}"|[\w.>-]{1,64}
 const INDEX_ASSIGN = /\[\s{0,5}["']([\w.-]{1,40})["']\s{0,5}\]\s{0,5}=\s{0,5}["']([^"']{0,200})["']/
 const PUT_CALL = /\.put(?:String|Bytes|Chars)?\(\s{0,5}"([\w.-]{1,40})"\s{0,5},\s{0,5}"([^"]{0,200})"/
 const COPY_CALL = /\b(?:strcpy|strncpy|strlcpy|memcpy|sprintf|snprintf)\(\s{0,10}(?:\(\s{0,5}[\w\s*]{1,20}\)\s{0,5})?&?([\w.>[\]-]{1,60})\s{0,10},\s{0,10}(?:\d{1,5}\s{0,10},\s{0,10})?"([^"]{0,200})"/
+const QUOTE_CHAR = /["']/
+const LAST_WORD = /[A-Za-z][a-z]*$|[A-Z]+$/
+const PW_WORD_END = /^(?:word|wd|phrase)$/
+const PW_FLAG = /--(?:auth|authorization|pass|passwd|password|psk|passphrase)=\\?["']?([^\s"'\\]{4,200})/
 function isScript(lang: Lang): boolean {
 	return lang === "script" || lang === "py"
 }
@@ -296,29 +451,45 @@ function passwordRule(raw: string, lang: Lang): boolean {
 	if (lang === "other" || COMMENT_LINE.test(raw)) return false
 	const text = stripComments(raw, lang)
 	// WiFi.begin("ssid", "password"), WiFi.begin(ssid, "password"), WiFi.softAP("ap", "password"): the second literal.
-	const wb = WIFI_CALL.exec(text)
+	// Each pattern below only where its literal part is (a cheap includes): a hinted line pays for the ones it can match.
+	const wb = text.includes("WiFi.") ? WIFI_CALL.exec(text) : null
 	if (wb && !pwPlaceholder(wb[1], true)) return true
 	// strcpy(password, "..."), memcpy(psk, "...", n): a literal copied into a password-named variable.
-	const cp = COPY_CALL.exec(text)
+	const cp = text.includes("(") ? COPY_CALL.exec(text) : null
 	if (cp && hasPwWord(cp[1]) && !pwPlaceholder(cp[2], true)) return true
-	for (const re of [INDEX_ASSIGN, PUT_CALL]) {
-		const st = re.exec(text)
+	for (const [re, lit] of [[INDEX_ASSIGN, "["], [PUT_CALL, ".put"]] as const) {
+		const st = text.includes(lit) ? re.exec(text) : null
 		if (st && hasPwWord(st[1]) && !pwPlaceholder(st[2], true)) return true
 	}
-	const au = /--(?:auth|authorization|pass|passwd|password|psk|passphrase)=\\?["']?([^\s"'\\]{4,200})/.exec(text)
+	const au = text.includes("--") ? PW_FLAG.exec(text) : null
 	if (au && !pwPlaceholder(au[1], false)) return true
 	PW_NAME.lastIndex = 0
+	// PW_TAIL reaches its ':', '=' or quote within PW_TAIL_REACH characters of the name, so a name whose next such
+	// character is farther can't match (fix round 1, C1: a line of "psk psk … =" ran PW_TAIL at every word). The next
+	// one is found once per stretch of the line, not once per name.
+	let next = -1
 	for (let m = PW_NAME.exec(text); m; m = PW_NAME.exec(text)) {
+		WORK.hits++
+		const p = m.index + m[0].length
+		if (p > next) {
+			PW_STOP.lastIndex = p
+			next = PW_STOP.exec(text)?.index ?? Infinity
+		}
+		if (next - p > PW_TAIL_REACH) {
+			if (next === Infinity) break
+			PW_NAME.lastIndex = Math.max(PW_NAME.lastIndex, next - PW_TAIL_REACH - 10)
+			continue
+		}
 		if (!wholeWord(text, m.index, m[0])) continue
-		PW_TAIL.lastIndex = m.index + m[0].length
+		PW_TAIL.lastIndex = p
 		const t = PW_TAIL.exec(text)
 		if (!t) continue
 		// `name "value"` (no = or :) is an assignment only in `#define NAME "value"`; elsewhere it is prose or a call.
 		// C has no quoted names: `ok ? "PASS" : "FAIL"` is a ternary of strings.
-		if (lang === "code" && /["']/.test(text[m.index + m[0].length + t[1].length] ?? "")) continue
+		if (lang === "code" && QUOTE_CHAR.test(text[m.index + m[0].length + t[1].length] ?? "")) continue
 		if (t[2] && !DEFINE_BEFORE.test(text.slice(Math.max(0, m.index - 80), m.index))) continue
-		const lastWord = (t[1].match(/[A-Za-z][a-z]*$|[A-Z]+$/)?.[0] ?? "").toLowerCase()
-		if (t[1] && PW_NOT_VALUE.test(lastWord) && !/^(?:word|wd|phrase)$/.test(lastWord)) continue
+		const lastWord = t[1] ? (t[1].match(LAST_WORD)?.[0] ?? "").toLowerCase() : ""
+		if (t[1] && PW_NOT_VALUE.test(lastWord) && !PW_WORD_END.test(lastWord)) continue
 		const val = pwValue(text, PW_TAIL.lastIndex, lang)
 		if (val && !(isScript(lang) && prose(val.v, m[0], t[1], text, m.index)) && !pwPlaceholder(val.v, val.quoted)) return true
 	}
@@ -384,26 +555,90 @@ export const KNOWN_PLACEHOLDERS = new Set(["grblHALpwd"])
 
 const CHUNK = 1024 * 1024
 
-// One cheap test that almost every ordinary line fails, so the provider and generic rules only run on candidates.
-const PROVIDER_HINT = /hf_|gsk_|r8_|SG\.|glpat-|tskey-|eyJ|PuTTY|\d{8}:|[MNO][\w-]{23}\.|sk-|[rs]k_live_|gh[pousr]_|github_pat_|AKIA|xox[bpas]-|do[por]_v1_|AIza|polar_|npm_|hooks\.slack\.com/
-const ANY_HINT = /WiFi\.(?:begin|softAP)|hf_|gsk_|r8_|SG\.|glpat-|tskey-|eyJ|PuTTY|\d{8}:|[MNO][\w-]{23}\.|:\/\/|--auth|psk|sk-|_live_|gh[pousr]_|github_pat_|AKIA|xox|_v1_|AIza|polar_|npm_|hooks\.slack|key|token|secret|password|PRIVATE|pass|PASS|authorization/i
+// Which families of rules a line can reach (audit S33: a line of just "sk-" or "key" passed a hint of bare words and
+// then ran every rule, ten times the cost of plain text). Each check is a necessary condition of its rules, in a superset
+// of their classes and case, never a filter of its own, and each costs one pass over the line at most, however dense the
+// line is in the words it looks for (fix round 1, C1: a hint with a 160-character tail restarted at every "psk" of a
+// line of them cost 49 times plain text):
+// P a provider rule's gate (GATE_ANY);
+// G a generic name (key, token, secret, password) with one of `: = " '` somewhere after it: TAIL needs one;
+// W a password name (pass, psk), --auth or WiFi.begin/softAP with one of `= : , " '` somewhere after it: every password
+//   rule needs one. No distance limit, so a comment between the name and its value doesn't hide it (round 1, I1);
+// K the header PRIVATE_KEY needs; U a URL with a user and a ':' (urlCreds); A an Authorization header with its scheme,
+//   or setAuthorization( (authHeader).
+// The first name in a line tells: a name followed by such a character anywhere means the first name is too.
+const G_WORD = /key|token|secret|password/i
+const W_WORD = /pass|psk|--auth|WiFi\.(?:begin|softAP)/i
+const G_AFTER = /[:="']/g
+const W_AFTER = /[=:,"']/g
+const U_HINT = new RegExp(String.raw`:\/\/[^\s:/@"'` + "`" + String.raw`<>]{1,64}:`)
+const A_HINT = new RegExp(String.raw`authorization(?:["'` + "`" + String.raw`]?\s{0,5}[:=]|["'` + "`" + String.raw`]\s{0,5},)[\s"'` + "`" + String.raw`(]{0,12}(?:bearer|basic|token)\s|setAuthorization\(`, "i")
+// One cheap test that almost every ordinary line fails: the gates (group 1) and the families' words (group 2), each a
+// literal or a gate that fails at the first character its rule couldn't take.
+const WORDS = String.raw`key|token|secret|pass|psk|--auth|WiFi\.(?:begin|softAP)|PRIVATE KEY|:\/\/|authorization`
+const ANY_HINT = new RegExp(`(${GATES.join("|")})|(${WORDS})`, "i")
+const ANY_WORD = new RegExp(WORDS, "gi")
+// G, W and U need one of these after their word (G and W as above; U the ':' after the user), so a line whose first
+// word has none after it can't reach them. K and A are checked before that (fix round 2, R-I1: setAuthorization with a
+// token in backticks needs none of them, and was let through). The backtick is in the set too, so it is a superset of
+// every quote the rules take.
+const ANY_AFTER = /[:=,"'`]/g
+const after = (re: RegExp, text: string, from: number) => {
+	re.lastIndex = from
+	return re.test(text)
+}
+// The shortest line each family's rules can hold: W 8 (`psk=abcd`, a value of 4), U 12 (`ab://u:pwd@h`), P 13 (eyJ and
+// 10), G 24 (a name, '=' and 20), K and A 27 (the PEM header; `setAuthorization("u","abcd")`). A shorter line is a
+// plain one, however many hint words it holds.
+const MIN_LINE = 8, MIN_P = 13, MIN_A = 27
+function families(text: string): number {
+	if (text.length < MIN_LINE) return 0
+	const m = ANY_HINT.exec(text)
+	if (!m) return 0
+	WORK.hinted++
+	let bits = text.length >= MIN_P && GATE_ANY.test(text) ? P_BIT : 0
+	// The first word and where it ends ("://" holds a ':' of its own).
+	let end: number
+	if (m[2] !== undefined) end = m.index + m[2].length
+	else {
+		ANY_WORD.lastIndex = m.index
+		const w = ANY_WORD.exec(text)
+		if (!w) return bits
+		end = w.index + w[0].length
+	}
+	if (text.length >= MIN_A) {
+		if (text.includes("PRIVATE KEY")) bits |= K_BIT
+		if (A_HINT.test(text)) bits |= A_BIT
+	}
+	if (!after(ANY_AFTER, text, end)) return bits
+	const g = text.search(G_WORD)
+	if (g >= 0 && after(G_AFTER, text, g)) bits |= G_BIT
+	const w = text.search(W_WORD)
+	if (w >= 0 && after(W_AFTER, text, w)) bits |= W_BIT
+	if (text.includes("://") && U_HINT.test(text)) bits |= U_BIT
+	return bits
+}
+// A binary's strings run only the provider rules: their gates, as one test.
+const PROVIDER_HINT = new RegExp(GATES.join("|"))
 
 function scanLine(path: string, line: number, text: string, hits: SecretHit[], lang: Lang, file: { values: number }): void {
 	const before = hits.length
-	if (!ANY_HINT.test(text)) return
-	const key = PROVIDER_HINT.test(text) ? KEYS.find(([, r]) => r.test(text)) : undefined
-	if (key) hits.push({ path, line, kind: key[0] })
-	else if (/authorization/i.test(text) && authHeader(text)) hits.push({ path, line, kind: "auth-header" })
-	else if (file.values > 0) {
+	const f = families(text)
+	if (!f) return
+	WORK.candidates++
+	const key = f & P_BIT ? providerKey(text) : undefined
+	if (key) hits.push({ path, line, kind: key })
+	else if (f & A_BIT && authHeader(text)) hits.push({ path, line, kind: "auth-header" })
+	else if (f & G_BIT && file.values > 0) {
 		if (genericSecret(text, file)) hits.push({ path, line, kind: "generic-secret" })
 		// The cap reached on this line: the rest of the file isn't judged by the generic rule, so it holds the design.
 		else if (file.values <= 0) hits.push({ path, line, kind: "scan-limit" })
 	}
-	if (PRIVATE_KEY.test(text)) hits.push({ path, line, kind: "private-key" })
-	const wifi = WIFI.exec(text)
+	if (f & K_BIT && PRIVATE_KEY.test(text)) hits.push({ path, line, kind: "private-key" })
+	const wifi = f & W_BIT ? WIFI.exec(text) : null
 	if (wifi && !pwPlaceholder(wifi[3], true)) hits.push({ path, line, kind: "wifi-password" })
 	else if (hits.length === before) {
-		if (passwordRule(text, lang) || urlCreds(text)) hits.push({ path, line, kind: "password" })
+		if ((f & W_BIT && passwordRule(text, lang)) || (f & U_BIT && urlCreds(text))) hits.push({ path, line, kind: "password" })
 	}
 }
 
@@ -479,8 +714,294 @@ export function inflateGzip(whole: Buffer, name: string, pool?: { left: number }
 		return gzName(name) ? { held: "unreadable" } : null
 	}
 }
+// Brotli (.br) and zlib streams (audit, forty-ninth pass: a key in either passed). Read within a gzip's caps: brotli
+// and zlib have no size trailer, so each inflates to at most what a gzip of its size may (gzipAllowance), taken from an
+// archive's pool as a gzip's trailer size is. Brotli has no magic: by name only (.br), held "unreadable" when it won't
+// decode. A zlib stream by name (.zz) or by its header (78 01, 78 5E, 78 9C or 78 DA: CM 8, a 32 KB window, no preset
+// dictionary, FCHECK); by the header alone it is zlib only when its first 4 KB inflate cleanly (zlibStream): about one
+// in 31 files that start with 0x78 has a valid header, and a binary is never held for it (200,000 random 4 KB bodies
+// behind each header: none passed). Inflating past the cap is "too-large"; a .zz that won't inflate "unreadable".
+export const brName = (n: string) => /\.br$/i.test(n)
+const zzName = (n: string) => /\.zz$/i.test(n)
+const zlibHeader = (b: Buffer) => b.length >= 2 && b[0] === 0x78 && (b[1] & 0x20) === 0 && ((b[0] << 8) | b[1]) % 31 === 0
+const ZLIB_PROBE = 4096
+/** Whether bytes that start with a zlib header are a zlib stream: `head` is its first bytes (`all`: the whole file).
+ * A whole file of at most ZLIB_PROBE bytes must inflate completely; a longer one's first ZLIB_PROBE bytes must inflate
+ * without an error to at least 16 bytes. */
+function zlibStream(head: Buffer, all: boolean): boolean {
+	if (!zlibHeader(head)) return false
+	try {
+		if (all && head.length <= ZLIB_PROBE) return zlib.inflateSync(head, { maxOutputLength: 64 * 1024 }).length > 0
+		return zlib.inflateSync(head.subarray(0, ZLIB_PROBE), { finishFlush: zc.Z_SYNC_FLUSH, maxOutputLength: 64 * 1024 }).length >= 16
+	} catch (e) {
+		return e instanceof RangeError
+	}
+}
+/** A brotli file's content within the caps, or { held }. */
+export function inflateBrotli(whole: Buffer, pool?: { left: number }): { out: Buffer } | { held: "too-large" | "unreadable" } {
+	const limit = gzipAllowance(whole.length)
+	if (pool && limit > pool.left) return { held: "too-large" }
+	if (pool) pool.left -= limit
+	try {
+		return { out: zlib.brotliDecompressSync(whole, { maxOutputLength: limit }) }
+	} catch (e) {
+		return { held: e instanceof RangeError ? "too-large" : "unreadable" }
+	}
+}
+/** A zlib stream's content within the caps, { held }, or null when it isn't one after all (read as what it is). */
+export function inflateZlib(whole: Buffer, name: string, pool?: { left: number }): { out: Buffer } | { held: "too-large" | "unreadable" } | null {
+	if (!zzName(name) && !zlibStream(whole, true)) return null
+	const limit = gzipAllowance(whole.length)
+	if (pool && limit > pool.left) return { held: "too-large" }
+	if (pool) pool.left -= limit
+	try {
+		return { out: zlib.inflateSync(whole, { maxOutputLength: limit }) }
+	} catch (e) {
+		if (e instanceof RangeError) return { held: "too-large" }
+		// Its first 4 KB inflated, so it is zlib; cut or broken further on: its content can't be cleared.
+		return { held: "unreadable" }
+	}
+}
+/** What a brotli or zlib file will likely inflate to, for the budget's charge beforehand (fix round 1, I2: a tiny .br
+ * that inflates to a megabyte was charged its compressed size): its first ZLIB_PROBE bytes inflated (to at most
+ * 64 KB; past it, or a broken start, the gzip allowance), scaled to its size and capped at the allowance. Bounded work
+ * on Studio's main thread: one 4 KB probe per such file. */
+export function inflatedEstimate(head: Buffer, size: number, brotli: boolean): number {
+	const allowance = gzipAllowance(size)
+	const prefix = head.subarray(0, ZLIB_PROBE)
+	try {
+		const opts = { maxOutputLength: 64 * 1024, finishFlush: brotli ? zc.BROTLI_OPERATION_FLUSH : zc.Z_SYNC_FLUSH }
+		const out = brotli ? zlib.brotliDecompressSync(prefix, opts) : zlib.inflateSync(prefix, opts)
+		return Math.min(allowance, Math.ceil((out.length * size) / Math.max(1, prefix.length)))
+	} catch {
+		return allowance
+	}
+}
+/** Whether the scan reads a file as brotli or zlib (by name, or a zlib stream by its first bytes; `all`: `head` is the
+ * whole file). */
+const looksBrotliOrZlib = (name: string, head: Buffer, all: boolean) => brName(name) || zzName(name) || zlibStream(head, all)
+
+// What a listing may inflate only to see deflated streams' first bytes (inflateHead): PEEK_OUT per stream, PEEK_TOTAL in
+// all (input read and output made both count), and at most PEEK_CALLS inflate calls (review M1: streams of empty blocks
+// make nothing, so output alone didn't bound them), so the cost of a zip of 2000 members, listed on Studio's main
+// thread (scanCost), stays small. Past either, the rest are charged as if compressed.
+const PEEK_OUT = 20 * 1024
+const PEEK_TOTAL = 8 * 1024 * 1024
+const PEEK_CALLS = 2048
+// The prefix of a deflated stream inflateHead reads at most.
+const PEEK_IN = 4096
+/** The first `want` bytes a deflate stream (raw, or a gzip with `gzip`) of `size` bytes inflates to, from `prefix` (its
+ * first PEEK_IN bytes or all of it). null when they can't be had cheaply: a prefix that inflates past PEEK_OUT, the
+ * listing's PEEK_TOTAL spent, or a broken stream. The caller then assumes the worst (charges as if it were compressed). */
+function inflateHead(prefix: Buffer, size: number, gzip: boolean, want: number, peek: { left: number; calls?: number }): Buffer | null {
+	const max = Math.min(PEEK_OUT, peek.left)
+	if (max < want) return null
+	const at = (k: number): Buffer | "big" | null => {
+		if ((peek.calls = (peek.calls ?? 0) + 1) > PEEK_CALLS) return null
+		peek.left -= Math.min(k, prefix.length)
+		try {
+			const out = (gzip ? gunzipSync : inflateRawSync)(prefix.subarray(0, k), { finishFlush: zc.Z_SYNC_FLUSH, maxOutputLength: max })
+			peek.left -= out.length
+			return out
+		} catch (e) {
+			if (!(e instanceof RangeError)) return null
+			peek.left -= max
+			return "big"
+		}
+	}
+	// A growing prefix until `want` bytes come out (1 KB gets past any dynamic Huffman header). A prefix that inflates past
+	// PEEK_OUT (zeros, repeated lines) is halved until it doesn't; 16 bytes never can (deflate inflates at most 1032 to 1).
+	let k = 0
+	let out: Buffer | "big" | null = Buffer.alloc(0)
+	for (const n of [128, 1024, PEEK_IN]) {
+		if (out === null || out === "big" || out.length >= want || size <= k) break
+		out = at((k = n))
+	}
+	while (out === "big" && k > 16) out = at((k = Math.max(16, k >> 1)))
+	if (out === null || out === "big") return null
+	return out.length >= want || size <= k ? out.subarray(0, want) : null
+}
+
 /** Whether a file's name or first bytes say it is a gzip (as the scan decides). */
 export const looksGzip = (name: string, head: Buffer) => gzName(name) || gzipHeader(head)
+
+// ---- Other compressed formats -------------------------------------------------------------------------------------
+// zstd is read where Node can (zlib.zstdDecompressSync, Node 23.8 and later; the engine's floor is Node 22). xz, bzip2,
+// 7z, rar, lz4 and compress (.Z) can't be read without a dependency, so they are held "unreadable", by their first
+// bytes or their name, inside an archive too (audit S32: a backup.tar.xz holding a .env passed as a binary's strings).
+// The zstd reader the scan uses; undefined where Node has none (a zstd file is then held). Not exported (review M7): only
+// withoutZstd turns it off, for one synchronous call.
+const ZSTD: { decompress?: (b: Buffer, o: { maxOutputLength: number }) => Buffer } = {
+	decompress: typeof (zlib as Partial<typeof zlib>).zstdDecompressSync === "function" ? (b, o) => zlib.zstdDecompressSync(b, o) : undefined,
+}
+/** Runs `f` as a Node without zstd would (tests of that path); zstd is back when it returns. */
+export function withoutZstd<T>(f: () => T): T {
+	const keep = ZSTD.decompress
+	ZSTD.decompress = undefined
+	try {
+		return f()
+	} finally {
+		ZSTD.decompress = keep
+	}
+}
+const HELD_MAGIC = [
+	[0xfd, 0x37, 0x7a, 0x58, 0x5a, 0x00], // xz
+	[0x37, 0x7a, 0xbc, 0xaf, 0x27, 0x1c], // 7z
+	[0x52, 0x61, 0x72, 0x21, 0x1a, 0x07], // rar (4 and 5)
+	[0x04, 0x22, 0x4d, 0x18], // lz4 frame
+	[0x02, 0x21, 0x4c, 0x18], // lz4 legacy
+	[0x4c, 0x5a, 0x49, 0x50], // lzip "LZIP"
+	[0x89, 0x4c, 0x5a, 0x4f, 0x00, 0x0d, 0x0a, 0x1a, 0x0a], // lzop
+	[0x4d, 0x53, 0x43, 0x46, 0x00, 0x00, 0x00, 0x00], // cab "MSCF"
+].map((m) => Buffer.from(m))
+// bzip2: "BZh", the block size (a digit 1-9), then a block's magic (pi's digits) or the end-of-stream one (an empty
+// stream); "BZh1 is the bzip2 header" in a text file is text (review M6).
+const bzip2Magic = (b: Buffer) => b.length >= 10 && b.toString("latin1", 0, 3) === "BZh" && b[3] >= 0x31 && b[3] <= 0x39 && (b.readUIntBE(4, 6) === 0x314159265359 || b.readUIntBE(4, 6) === 0x177245385090)
+// compress (.Z): 1F 9D, then a flags byte: two reserved bits clear and 9 to 16 bits per code.
+const compressMagic = (b: Buffer) => b.length >= 3 && b[0] === 0x1f && b[1] === 0x9d && (b[2] & 0x60) === 0 && (b[2] & 0x1f) >= 9 && (b[2] & 0x1f) <= 16
+// lzma-alone (.lzma): 5D, a power-of-two dictionary size, then the size or eight FF bytes for "unknown".
+const lzmaMagic = (b: Buffer) => b.length >= 13 && b[0] === 0x5d && (b.readUInt32LE(1) & (b.readUInt32LE(1) - 1)) === 0 && b.readUInt32LE(1) >= 4096 && (b.readUInt32LE(9) === 0xffffffff ? b.readUInt32LE(5) === 0xffffffff : b.readUInt16LE(11) === 0)
+// GNU tar writes --lzip, --lzma and --lzop too (review M4); .zz is a zlib stream (pigz -z).
+const heldName = (n: string) => /\.(?:xz|txz|bz2|tbz2|7z|rar|lz4|lzma|tlz|lz|lzo|cab)$/i.test(n) || /\.Z$/.test(n)
+const zstdMagic = (b: Buffer) => b.length >= 4 && b.readUInt32LE(0) === 0xfd2fb528
+const zstdName = (n: string) => /\.(?:zst|tzst)$/i.test(n)
+// Blender 3.0 and later saves a .blend (and its .blend1 backups) zstd-compressed.
+const blendName = (n: string) => /\.blend\d*$/i.test(n)
+/** A compressed file the scan reads as zstd, or holds; null for anything else. Without zstd, a .blend that starts with
+ * the zstd magic is read as a binary's strings, as it was before zstd was read (the one gap left: its content isn't seen). */
+function packedKind(name: string, head: Buffer): "zstd" | "held" | null {
+	if (zstdMagic(head) || zstdName(name)) {
+		if (!ZSTD.decompress && blendName(name) && zstdMagic(head)) return null
+		return ZSTD.decompress ? "zstd" : "held"
+	}
+	if (heldName(name) || bzip2Magic(head) || compressMagic(head) || lzmaMagic(head) || HELD_MAGIC.some((m) => head.length >= m.length && head.subarray(0, m.length).equals(m))) return "held"
+	return null
+}
+// The name a zstd file's content is read under: .tzst is a tar, .zst is dropped, a .blend stays.
+const zstdInner = (n: string) => (/\.tzst$/i.test(n) ? `${n.slice(0, -5)}.tar` : /\.zst$/i.test(n) ? n.slice(0, -4) : n)
+// A zstd stream's frames walked at most this many blocks (each at least 3 bytes), and this many frames (each inflated by
+// a call of its own): past either, unreadable. Blender writes one frame per megabyte or so.
+const ZSTD_MAX_BLOCKS = 1 << 20
+const ZSTD_MAX_FRAMES = 1024
+interface ZstdFrame { at: number; end: number; size: number | null }
+/** A zstd stream's frames walked to its end (RFC 8878): each data frame's bytes and declared content size (null when it
+ * doesn't declare one), their total (null when one doesn't), and where the first block ends; undefined when they don't
+ * parse to exactly its end. A cut stream inflates to what it has, without an error, so this is what tells it apart.
+ * Skippable frames (Blender's seek table) are stepped over. */
+function zstdFrames(b: Buffer): { frames: ZstdFrame[]; total: number | null; firstBlockEnd: number } | undefined {
+	let p = 0, blocks = 0, firstBlockEnd = 0
+	let total: number | null = 0
+	const frames: ZstdFrame[] = []
+	if (b.length === 0) return undefined
+	while (p < b.length) {
+		if (p + 8 > b.length) return undefined
+		const magic = b.readUInt32LE(p)
+		if (magic >>> 4 === 0x184d2a5) {
+			p += 8 + b.readUInt32LE(p + 4)
+			if (p > b.length) return undefined
+			continue
+		}
+		if (magic !== 0xfd2fb528 || frames.length >= ZSTD_MAX_FRAMES) return undefined
+		const at = p
+		const fhd = b[p + 4]
+		if (fhd & 0x08) return undefined // reserved bit
+		const fcsFlag = fhd >> 6, single = (fhd >> 5) & 1
+		p += 5 + (single ? 0 : 1) + [0, 1, 2, 4][fhd & 3]
+		const fcsLen = fcsFlag === 0 ? single : [0, 2, 4, 8][fcsFlag]
+		if (p + fcsLen > b.length) return undefined
+		const fcs = fcsLen === 0 ? null : fcsLen === 1 ? b[p] : fcsLen === 2 ? b.readUInt16LE(p) + 256 : fcsLen === 4 ? b.readUInt32LE(p) : Number(b.readBigUInt64LE(p))
+		p += fcsLen
+		for (;;) {
+			if (++blocks > ZSTD_MAX_BLOCKS || p + 3 > b.length) return undefined
+			const h = b[p] | (b[p + 1] << 8) | (b[p + 2] << 16)
+			const type = (h >> 1) & 3
+			if (type === 3) return undefined
+			p += 3 + (type === 1 ? 1 : h >>> 3)
+			if (p > b.length) return undefined
+			if (!firstBlockEnd) firstBlockEnd = p
+			if (h & 1) break
+		}
+		if ((fhd >> 2) & 1) p += 4 // content checksum
+		if (p > b.length) return undefined
+		frames.push({ at, end: p, size: fcs })
+		total = total === null || fcs === null ? null : total + fcs
+	}
+	return { frames, total, firstBlockEnd }
+}
+/** A zstd file's content within a gzip's caps: the total its frames declare is checked against GZ_MAX_OUT and GZ_RATIO
+ * times its size and the output must be exactly that; a stream that doesn't declare it is held to its allowance (what a
+ * gzip of its size may inflate to). Past a cap "too-large"; cut, broken, or without zstd "unreadable". `pool`: inside an
+ * archive, what is left of its inflate budget, as for a gzip. */
+export function inflateZstd(whole: Buffer, pool?: { left: number }): { out: Buffer } | { held: "too-large" | "unreadable" } {
+	const decompress = ZSTD.decompress
+	const frames = zstdFrames(whole)
+	if (!decompress || !frames) return { held: "unreadable" }
+	const declared = frames.total
+	if (declared !== null && (declared > GZ_MAX_OUT || declared > Math.max(GZ_RATIO * whole.length, GZ_RATIO_FLOOR) || (pool && declared > pool.left))) return { held: "too-large" }
+	let left = declared ?? Math.min(gzipAllowance(whole.length), pool ? pool.left : Infinity)
+	// Frame by frame: Node's zstdDecompressSync stops at the end of the first frame, so a key in a later one would pass.
+	const parts: Buffer[] = []
+	try {
+		for (const f of frames.frames) {
+			const out = decompress(whole.subarray(f.at, f.end), { maxOutputLength: Math.max(f.size ?? left, 1) })
+			if ((f.size !== null && out.length !== f.size) || out.length > left) return { held: f.size === null ? "too-large" : "unreadable" }
+			left -= out.length
+			parts.push(out)
+		}
+	} catch (e) {
+		return { held: e instanceof RangeError ? "too-large" : "unreadable" }
+	}
+	const out = Buffer.concat(parts)
+	if (pool) pool.left -= out.length
+	return { out }
+}
+
+/** What a zstd .blend (Blender 3.0+ saves them compressed) may inflate to at most, its own cap: the same as an
+ * archive's total. Real ones inflate to 6 to 10 times their size, past a gzip's 16 MB from about 2.7 MB on (review I2).
+ * Past it "too-large"; the owner is told to save it without compression. */
+export const BLEND_MAX_OUT = 64 * 1024 * 1024 // = ARCHIVE_MAX_OUT, which is declared below
+// A real .blend's header: BLENDER, the pointer size (_ 32-bit, - 64-bit), the endianness (v little, V big) and a 3-digit
+// version; or Blender 4.x's BLENDER17-01v and a 4-digit version.
+const BLENDER_HEADER = /^BLENDER(?:[_-][vV]\d{3}|\d\d-\d\d[vV]\d{4})/
+/** Whether inflated content is a real Blender file: its header, and not an archive (re-review R-I1: a tar whose first
+ * member is named BLENDER-v300 starts with the same bytes; it is read as a tar). */
+function blenderContent(b: Buffer): boolean {
+	return BLENDER_HEADER.test(b.toString("latin1", 0, 17)) && !zipMagic(b) && !tarMagic(b) && !(b.length >= 512 && tarHeaderAt(b, 0)) && !tarWithin(b)
+}
+/** A zstd .blend's content, frame by frame and never joined, so memory stays the file plus one frame's output; held to
+ * BLEND_MAX_OUT in all (its declared total, or what comes out), each declared frame to exactly its size. null when it
+ * isn't a .blend's content (its first frame doesn't start with BLENDER): read as any zstd file. `ended` says, once the
+ * frames are read to the end, whether a later frame failed (that is a hold). */
+function blendFrames(whole: Buffer): { held: "too-large" | "unreadable" } | { frames: Generator<Buffer>; ended: { held?: "too-large" | "unreadable" } } | null {
+	const decompress = ZSTD.decompress
+	const fr = zstdFrames(whole)
+	if (!decompress || !fr || !fr.frames.length) return null
+	if (fr.total !== null && fr.total > BLEND_MAX_OUT) return { held: "too-large" }
+	let left = fr.total ?? BLEND_MAX_OUT
+	const one = (f: ZstdFrame): Buffer | { held: "too-large" | "unreadable" } => {
+		try {
+			const out = decompress(whole.subarray(f.at, f.end), { maxOutputLength: Math.max(f.size ?? left, 1) })
+			if ((f.size !== null && out.length !== f.size) || out.length > left) return { held: f.size === null ? "too-large" : "unreadable" }
+			left -= out.length
+			return out
+		} catch (e) {
+			return { held: e instanceof RangeError ? "too-large" : "unreadable" }
+		}
+	}
+	const first = one(fr.frames[0])
+	if (!Buffer.isBuffer(first)) return first
+	if (!blenderContent(first)) return null
+	const ended: { held?: "too-large" | "unreadable" } = {}
+	const frames = (function* () {
+		yield first
+		for (const f of fr.frames.slice(1)) {
+			const out = one(f)
+			if (!Buffer.isBuffer(out)) return void (ended.held = out.held)
+			yield out
+		}
+	})()
+	return { frames, ended }
+}
 
 // ---- Zip and tar archives -----------------------------------------------------------------------------------------
 // Each member is scanned as its own file, `<archive>!<member>`, by its own name. No dependency: a zip is read by its
@@ -520,15 +1041,45 @@ const zipName = (n: string) => /\.zip$/i.test(n)
 const tarName = (n: string) => /\.(?:tar|tgz)$/i.test(n)
 const zipMagic = (b: Buffer) => b.length >= 4 && b.readUInt32LE(0) === 0x04034b50
 const tarMagic = (b: Buffer) => b.length >= 262 && b.toString("latin1", 257, 262) === "ustar"
-/** A zip (by name or the PK\x03\x04 local-header magic) or a tar (by name, or `ustar` at offset 257 of the first header). */
+// A 512-byte tar header at `at` whose checksum matches (ustar or not): its checksum field octal digits (spaces and NULs
+// around them), equal to the sum of the block's bytes with that field read as spaces. A zero block has no digit there.
+function tarHeaderAt(b: Buffer, at: number): boolean {
+	let digit = false
+	for (let i = at + 148; i < at + 156; i++) {
+		const c = b[i]
+		if (c >= 0x30 && c <= 0x37) digit = true
+		else if (c !== 0x20 && c !== 0) return false
+	}
+	if (!digit) return false
+	let sum = 0
+	for (let i = 0; i < 512; i++) sum += i >= 148 && i < 156 ? 0x20 : b[at + i]
+	return tarNumber(b, at + 148, 8) === sum
+}
+// GNU tar skips a garbage block and extracts what follows (audit S32, low 2), so a valid header at any 512-aligned
+// block within a file's first TAR_SNIFF bytes makes it a tar, whatever its name and first block.
+const TAR_SNIFF = 1024 * 1024
+// Only blocks with the ustar magic are summed, found by a native search (review M2: summing every block cost up to
+// 2 ms per megabyte on Studio's main thread); a v7 tar behind garbage is left to the backlog with headers past 1 MB.
+const USTAR = Buffer.from("ustar")
+function tarWithin(b: Buffer): boolean {
+	const end = Math.min(b.length, TAR_SNIFF)
+	for (let i = b.indexOf(USTAR, 257); i >= 0 && i + 5 <= end; i = b.indexOf(USTAR, i + 1)) {
+		const at = i - 257
+		if (at % 512 === 0 && at + 512 <= end && tarHeaderAt(b, at)) return true
+	}
+	return false
+}
+/** A zip (by name or the PK\x03\x04 local-header magic) or a tar (by name, `ustar` at offset 257 of the first header, or
+ * a valid header at any 512-aligned block of the first TAR_SNIFF bytes: `head` should hold that much). */
 export function archiveKind(name: string, head: Buffer): ArchiveKind | null {
 	if (zipName(name) || zipMagic(head)) return "zip"
-	if (tarName(name) || tarMagic(head)) return "tar"
+	if (tarName(name) || tarMagic(head) || tarWithin(head)) return "tar"
 	return null
 }
 // A member name that would land outside the folder it is unpacked into, or can't be a path.
 const badMemberName = (n: string) => n === "" || n.includes("\0") || /^[\\/]/.test(n) || /^[A-Za-z]:/.test(n) || n.split(/[\\/]/).includes("..")
-const gzMember = (name: string, head: Buffer) => gzName(name) || /\.tgz$/i.test(name) || gzipHeader(head)
+// A member the scan will inflate again (and charge for): a gzip, or a zstd where Node reads it.
+const gzMember = (name: string, head: Buffer) => gzName(name) || /\.tgz$/i.test(name) || gzipHeader(head) || brName(name) || zzName(name) || zlibHeader(head) || (!!ZSTD.decompress && (zstdName(name) || zstdMagic(head)))
 
 function zipListing(read: Reader, size: number): Listing | Held {
 	const unreadable: Held = { held: "unreadable" }
@@ -550,6 +1101,7 @@ function zipListing(read: Reader, size: number): Listing | Held {
 	if (cd.length !== cdSize) return unreadable
 	const members: Member[] = []
 	let total = 0, gzAllow = 0
+	const peek = { left: PEEK_TOTAL }
 	for (let i = 0, p = 0; i < count; i++) {
 		if (p + 46 > cd.length || cd.readUInt32LE(p) !== 0x02014b50) return unreadable
 		const flags = cd.readUInt16LE(p + 8), method = cd.readUInt16LE(p + 10)
@@ -570,7 +1122,11 @@ function zipListing(read: Reader, size: number): Listing | Held {
 		if (local.length < 30 || local.readUInt32LE(0) !== 0x04034b50) return unreadable
 		const at = lh + 30 + local.readUInt16LE(26) + local.readUInt16LE(28)
 		if (at + csize > cdAt) return unreadable
-		const gz = gzMember(name, method === 0 ? read(at, Math.min(10, csize)) : Buffer.alloc(0))
+		// Whether it will be inflated again as a gzip: by its name, or by its first bytes, stored or (audit S32: a .docx's
+		// image1.emz, a logo.svgz) inflated from the start of its deflate stream. Bytes that can't be seen cheaply are
+		// charged as if they were a gzip; the scan holds it to that.
+		const head = method === 0 ? read(at, Math.min(10, csize)) : usize < 10 ? Buffer.alloc(0) : inflateHead(read(at, Math.min(csize, PEEK_IN)), csize, false, 10, peek)
+		const gz = head === null || gzMember(name, head)
 		total += usize
 		if (total > ARCHIVE_MAX_OUT) return { held: "too-large" }
 		if (gz) gzAllow += gzipAllowance(usize)
@@ -602,8 +1158,23 @@ function paxPath(b: Buffer): string | null | undefined {
 	return path
 }
 
-// null: not a tar at all (its first header's checksum fails and it has no ustar magic), read as what it is.
-function tarListing(read: Reader, size: number): Listing | Held | null {
+const ZERO_BLOCK = Buffer.alloc(512)
+// The offset of the first block from `off` on that isn't all zeros (or the end): read a megabyte at a time and compared
+// a whole block at once, so a tar of 31 MB of zero blocks costs milliseconds (audit S32, low 4).
+function skipZeroBlocks(read: Reader, off: number, size: number): number {
+	while (off + 512 <= size) {
+		const b = read(off, Math.min(size - off, TAR_SNIFF) & ~511)
+		let i = 0
+		while (i + 512 <= b.length && b.subarray(i, i + 512).equals(ZERO_BLOCK)) i += 512
+		off += i
+		if (i < b.length || b.length === 0) return off
+	}
+	return off
+}
+
+// null: not a tar at all (its first header's checksum fails, it has no ustar magic, its name isn't a tar's and no
+// other block of its first TAR_SNIFF bytes is a valid header), read as what it is.
+function tarListing(read: Reader, size: number, name: string): Listing | Held | null {
 	const unreadable: Held = { held: "unreadable" }
 	const members: Member[] = []
 	let count = 0, headers = 0, gzAllow = 0
@@ -613,11 +1184,13 @@ function tarListing(read: Reader, size: number): Listing | Held | null {
 		if (h.length < 512) return unreadable
 		// A zero block ends a tar (tar writes two), but the walk goes on: `cat a.tar b.tar` is read by GNU tar -i, and
 		// whatever follows the end is read too (the whole-content pass reads every byte anyway).
-		if (h.every((c) => c === 0)) { off += 512; continue }
+		if (h.equals(ZERO_BLOCK)) { off = skipZeroBlocks(read, off + 512, size); continue }
 		if (++headers > TAR_MAX_HEADERS) return { held: "too-large" }
 		let sum = 0
 		for (let i = 0; i < 512; i++) sum += i >= 148 && i < 156 ? 0x20 : h[i]
-		if (tarNumber(h, 148, 8) !== sum) return headers === 1 && !tarMagic(h) ? null : unreadable
+		// A garbage first block of a file named as a tar, or followed by a valid header: GNU tar skips it, so the scan can't
+		// pass it as something else.
+		if (tarNumber(h, 148, 8) !== sum) return headers === 1 && !tarMagic(h) && !tarName(name) && !tarWithin(read(0, Math.min(size, TAR_SNIFF))) ? null : unreadable
 		const len = tarNumber(h, 124, 12)
 		if (!Number.isFinite(len)) return unreadable
 		const at = off + 512
@@ -637,14 +1210,14 @@ function tarListing(read: Reader, size: number): Listing | Held | null {
 		// The name's prefix field is POSIX ustar's ("ustar\0"); old GNU tar ("ustar  ") keeps other fields there.
 		const posix = h.toString("latin1", 257, 263) === "ustar\0"
 		const prefix = posix ? cString(h, 345, 155) : ""
-		const name = longName ?? (prefix ? `${prefix}/${cString(h, 0, 100)}` : cString(h, 0, 100))
+		const member = longName ?? (prefix ? `${prefix}/${cString(h, 0, 100)}` : cString(h, 0, 100))
 		longName = null
 		if (++count > ARCHIVE_MAX_MEMBERS) return { held: "too-large" }
-		if (badMemberName(name)) return unreadable
+		if (badMemberName(member)) return unreadable
 		if (type === "0" || type === "\0" || type === "7") {
-			const gz = gzMember(name, read(at, Math.min(10, len)))
+			const gz = gzMember(member, read(at, Math.min(10, len)))
 			if (gz) gzAllow += gzipAllowance(len)
-			members.push({ name, at, size: len, usize: len, method: 0, gz })
+			members.push({ name: member, at, size: len, usize: len, method: 0, gz })
 		} else if (type === "5" || type === "1" || type === "2" || type === "3" || type === "4" || type === "6") {
 			// Folders, links and devices: nothing to read; one that says it holds data is not what it claims.
 			if (len) return unreadable
@@ -653,7 +1226,7 @@ function tarListing(read: Reader, size: number): Listing | Held | null {
 	return { kind: "tar", members, budget: Math.min(ARCHIVE_MAX_OUT, gzAllow) }
 }
 
-const listArchive = (kind: ArchiveKind, read: Reader, size: number): Listing | Held | null => (kind === "zip" ? zipListing(read, size) : tarListing(read, size))
+const listArchive = (kind: ArchiveKind, read: Reader, size: number, name: string): Listing | Held | null => (kind === "zip" ? zipListing(read, size) : tarListing(read, size, name))
 
 // One member's bytes: stored as they are, deflate inflated to exactly its declared size (taken from the archive's
 // budget). Fewer or more bytes than declared: "unreadable".
@@ -672,8 +1245,13 @@ function memberBytes(m: Member, whole: Buffer, pool: { left: number }): { out: B
 }
 
 /** One file the scan reads inside another: `sub` is "" for the file itself or "!<member>"; `name` decides its language
- * (a gzip's name without .gz, a member's own name). */
-export type Piece = { sub: string; name: string; data: Buffer; whole?: true } | { sub: string; held: "too-large" | "unreadable" }
+ * (a gzip's name without .gz, a member's own name). whole: the bytes of a file already opened up, read again after what
+ * came out of it (skipped once something in it is held); strings: read only as a binary's strings, whatever they are. */
+export type Piece =
+	| { sub: string; name: string; data: Buffer; whole?: true; strings?: true }
+	| { sub: string; held: "too-large" | "unreadable" }
+	// A zstd .blend's content, one frame's output at a time (blendFrames); `ended.held` once read to the end: a hold.
+	| { sub: string; name: string; frames: Generator<Buffer>; ended: { held?: "too-large" | "unreadable" } }
 interface Depth { gzipped: boolean; inArchive: boolean; pool?: { left: number } }
 function* unpack(whole: Buffer, name: string, d: Depth, sub: string): Generator<Piece> {
 	// A gzip inside a gzip: not inflated again, and not passed as clean.
@@ -685,11 +1263,49 @@ function* unpack(whole: Buffer, name: string, d: Depth, sub: string): Generator<
 		// Began with the gzip magic but isn't one: read as what it is.
 		return yield { sub, name, data: whole }
 	}
+	// Brotli and zlib: inflated once, as a gzip is (a second inflate is not done, and not passed as clean).
+	if (whole.length && looksBrotliOrZlib(name, whole, true)) {
+		// Out of a gzip: held, as a gzip in a gzip is, except a .br member of a .tar.gz (a web bundle's precompressed
+		// assets), which is read from the archive's pool like any member (fix round 1, M1).
+		if (d.gzipped && !(d.inArchive && brName(name) && d.pool)) return yield { sub, held: "unreadable" }
+		if (brName(name)) {
+			const r = inflateBrotli(whole, d.pool)
+			if ("held" in r) return yield { sub, held: r.held }
+			return yield* unpack(r.out, name.slice(0, -3), { ...d, gzipped: true }, sub)
+		}
+		const r = inflateZlib(whole, name, d.pool)
+		if (r && "held" in r) return yield { sub, held: r.held }
+		if (r) {
+			yield* unpack(r.out, zzName(name) ? name.slice(0, -3) : name, { ...d, gzipped: true }, sub)
+			// Then its own bytes as a binary's strings: zlib ignores what follows its stream, yet it is in the served file.
+			return yield { sub, name, data: whole, whole: true, strings: true }
+		}
+	}
 	// An empty file is clean whatever its name.
+	const packed = whole.length ? packedKind(name, whole) : null
+	if (packed === "held") return yield { sub, held: "unreadable" }
+	if (packed === "zstd") {
+		// Inflated once, as a gzip is: a zstd out of a gzip or zstd (or a .tar.gz's member) is not inflated again.
+		if (d.gzipped) return yield { sub, held: "unreadable" }
+		// A .blend synced as itself gets its own cap and is read frame by frame; one inside an archive takes the archive's
+		// pool and a gzip's caps, as any zstd member.
+		const blend = blendName(name) && !d.inArchive ? blendFrames(whole) : null
+		if (blend && "held" in blend) return yield { sub, held: blend.held }
+		if (blend) {
+			yield { sub, name, frames: blend.frames, ended: blend.ended }
+			return yield { sub, name, data: whole, whole: true, strings: true }
+		}
+		const r = inflateZstd(whole, d.pool)
+		if ("held" in r) return yield { sub, held: r.held }
+		yield* unpack(r.out, zstdInner(name), { ...d, gzipped: true }, sub)
+		// Then its own bytes, as a binary's strings (review I1): a skippable frame's payload is never inflated, yet it is in
+		// the served file in the clear.
+		return yield { sub, name, data: whole, whole: true, strings: true }
+	}
 	const kind = whole.length ? archiveKind(name, whole) : null
 	if (kind) {
 		if (d.inArchive || (kind === "zip" && d.gzipped)) return yield { sub, held: "unreadable" }
-		const list = listArchive(kind, (at, len) => whole.subarray(at, at + len), whole.length)
+		const list = listArchive(kind, (at, len) => whole.subarray(at, at + len), whole.length, name)
 		if (list && "held" in list) return yield { sub, held: list.held }
 		if (list) {
 			const pool = { left: list.budget }
@@ -706,8 +1322,9 @@ function* unpack(whole: Buffer, name: string, d: Depth, sub: string): Generator<
 	}
 	yield { sub, name, data: whole }
 }
-/** Whether the scan opens a file up (a gzip, a zip or a tar, by name or first bytes) instead of reading it as it is. */
-export const opensUp = (name: string, head: Buffer) => looksGzip(name, head) || archiveKind(name, head) !== null
+/** Whether the scan opens a file up (a gzip, a zstd, a zip or a tar, by name or first bytes; or a compressed format it
+ * holds) instead of reading it as it is. */
+export const opensUp = (name: string, head: Buffer, all = false) => looksGzip(name, head) || looksBrotliOrZlib(name, head, all) || packedKind(name, head) !== null || archiveKind(name, head) !== null
 /** What the scan reads inside a file it opens up (opensUp): a gzip's content, each zip or tar member (a gzip member
  * inflated once), or { held } past a cap or where it can't be read. Shared with the gallery packer's gate. */
 export const fileContents = (whole: Buffer, name: string): Generator<Piece> => unpack(whole, name, { gzipped: false, inArchive: false }, "")
@@ -717,21 +1334,64 @@ export const fileContents = (whole: Buffer, name: string): Generator<Piece> => u
  * declared sizes and for a tar its own size, each plus what its gzip members may inflate to (the archive's budget, which
  * the scan holds it to). */
 export function scanCost(full: string, size: number): number {
-	if (size < 18) return size
+	// Under a gzip's 18 bytes nothing inflates far, except brotli (14 bytes of it make 8 MB): a .br is always probed.
+	if (size < 18 && !brName(full)) return size
 	let fd: number | null = null
 	try {
 		fd = openSync(full, "r")
 		const f = fd
-		const read: Reader = (at, len) => { const b = Buffer.alloc(Math.max(0, len)); return b.subarray(0, len > 0 ? readSync(f, b, 0, len, at) : 0) }
-		const head = read(0, 512)
+		const read: Reader = (at, len) => { const b = Buffer.allocUnsafe(Math.max(0, len)); return b.subarray(0, len > 0 ? readSync(f, b, 0, len, at) : 0) }
+		// 512 bytes, and the first TAR_SNIFF only when they are a zero block (review M2: a megabyte read of every file cost
+		// about 0.25 ms each on Studio's main thread). A tar the walk opens after leading zero blocks is read twice and
+		// charged so; one behind a garbage first block is held "unreadable" unread, so charging its size is enough.
+		const first = read(0, Math.min(size, 512))
+		const head = first.length === 512 && first.equals(ZERO_BLOCK) ? read(0, Math.min(size, TAR_SNIFF)) : first
 		if (gzName(full) || gzipHeader(head)) {
 			const limit = gzipLimit(size, read(size - 4, 4).readUInt32LE(0))
-			// A .tar.gz or .tgz is read twice: its members, then its whole content.
-			return limit === null ? size : Math.max(size, limit) * (/\.(?:tar\.gz|tgz)$/i.test(full) ? 2 : 1)
+			if (limit === null) return size
+			// A gzip that holds a tar is read twice: its members, then its whole content. By its name (.tar.gz, .tgz), or
+			// (audit S32, low 5) by its first block inflated: a tar header, or zeros the walk skips; charged twice too when
+			// that block can't be seen cheaply.
+			const tarByName = /\.(?:tar\.gz|tgz)$/i.test(full)
+			const block = tarByName ? null : inflateHead(read(0, Math.min(size, PEEK_IN)), size, true, 512, { left: PEEK_TOTAL })
+			const twice = tarByName || block === null || (block.length === 512 && (tarHeaderAt(block, 0) || block.equals(ZERO_BLOCK)))
+			return Math.max(size, limit) * (twice ? 2 : 1)
+		}
+		// Brotli or zlib: no size trailer says what it inflates to, so beforehand what its first 4 KB say it will
+		// (inflatedEstimate; a zlib's own bytes once more, read again as strings); the rest, and a tar inside read twice,
+		// is charged after the batch from the scan's work (cloud/store.ts scanCharge). Charging the cap here (a gzip's
+		// allowance, 1 MB at least) would make a site's hundred small precompressed .br assets cost minutes of budget.
+		const probe = zlibHeader(head) || brName(full) ? read(0, Math.min(size, ZLIB_PROBE)) : head
+		if (size <= GZ_MAX_IN && looksBrotliOrZlib(full, probe, size <= ZLIB_PROBE)) {
+			const out = inflatedEstimate(probe, size, brName(full))
+			return brName(full) ? Math.max(size, out) : Math.max(size, out) + size
+		}
+		const packed = packedKind(full, head)
+		if (packed === "held" || (packed === "zstd" && size > GZ_MAX_IN)) return size
+		if (packed === "zstd") {
+			const whole = read(0, size)
+			const frames = zstdFrames(whole)
+			if (!frames) return size
+			const declared = frames.total
+			// Its first block inflated (a block inflates to at most 128 KB): a .blend's content, or a tar.
+			let block: Buffer | null = null
+			try { block = ZSTD.decompress!(whole.subarray(0, frames.firstBlockEnd), { maxOutputLength: 256 * 1024 }) } catch {}
+			// A .blend: at its cap, whatever its first block says, and its own bytes once more (re-review R-I2: the scan
+			// decides "Blender" from the whole first frame, so a first block without BLENDER bought 60 MB of scan for
+			// nothing). Overcharges a real one; past the cap declared, it is held without being inflated.
+			if (blendName(full)) return declared !== null && declared > BLEND_MAX_OUT ? size : BLEND_MAX_OUT + size
+			if (declared !== null && (declared > GZ_MAX_OUT || declared > Math.max(GZ_RATIO * size, GZ_RATIO_FLOOR))) return size
+			// What it is held to, and (as for a gzip) twice when it holds a tar: by its name, or by its first block;
+			// charged twice when that block is short of 512 bytes.
+			const limit = declared ?? gzipAllowance(size)
+			const tarByName = tarName(zstdInner(full))
+			const twice = tarByName || block === null || (block.length < 512 ? declared === null || declared > block.length : tarHeaderAt(block, 0) || block.subarray(0, 512).equals(ZERO_BLOCK))
+			// Plus its own bytes, read once more as strings.
+			return Math.max(size, limit) * (twice ? 2 : 1) + size
 		}
 		const kind = archiveKind(full, head)
 		if (!kind || size > GZ_MAX_IN) return size
-		const list = listArchive(kind, read, size)
+		const list = listArchive(kind, read, size, full)
 		if (!list || "held" in list) return size
 		// The whole content is read once, and the members besides: a zip's inflated, a tar's stored in it.
 		return (kind === "zip" ? size : 2 * size) + list.budget
@@ -767,7 +1427,7 @@ function utf16Of(b: Buffer): "le" | "be" | null {
 
 // A member's own name as a synced file's would be judged: a .env, or a credential file (gzip'd too).
 function nameHits(path: string, name: string, hits: SecretHit[]): void {
-	const base = basename(name)
+	const base = leaf(name)
 	if (base === ".env" || base.startsWith(".env.")) hits.push({ path, line: 1, kind: "env-file" })
 	if (isSecretFileName(base) || (gzName(base) && isSecretFileName(base.slice(0, -3)))) hits.push({ path, line: 1, kind: "secret-file" })
 }
@@ -777,7 +1437,9 @@ function nameHits(path: string, name: string, hits: SecretHit[]): void {
 function scanChunks(path: string, lang: Lang, chunks: Iterator<Buffer>, hits: SecretHit[], firstPerFile: boolean): void {
 	const head = chunks.next()
 	const first = head.done ? Buffer.alloc(0) : head.value
-	if (opensUp(path, first)) {
+	// A compressed format the scan can't read: held at once, unread.
+	if (first.length && packedKind(path, first) === "held") return void hits.push({ path, line: 0, kind: "unreadable" })
+	if (opensUp(path, first, first.length < CHUNK)) {
 		const parts = [Buffer.from(first)]
 		let size = first.length
 		for (let c = chunks.next(); !c.done; c = chunks.next()) {
@@ -787,15 +1449,23 @@ function scanChunks(path: string, lang: Lang, chunks: Iterator<Buffer>, hits: Se
 		}
 		const whole = Buffer.concat(parts)
 		const before = hits.length
+		// One MAX_FILE_VALUES count for the whole file, shared by its members (audit S32, low 4): 200 members of 9,990
+		// values each are held as soon as the same text as one file is.
+		const values = { values: MAX_FILE_VALUES }
 		for (const p of fileContents(whole, path)) {
 			const at = path + p.sub
 			if (p.sub) nameHits(at, p.sub.slice(1), hits)
 			if ("held" in p) hits.push({ path: at, line: 0, kind: p.held })
-			else if (p.whole && hits.length > before) break // already held by a member
+			else if ("frames" in p) {
+				const f = p.frames.next()
+				scanLeaf(at, langOf(p.name), f.done ? Buffer.alloc(0) : f.value, p.frames, hits, firstPerFile, values)
+				if (p.ended.held) hits.push({ path: at, line: 0, kind: p.ended.held })
+			} else if (p.whole && hits.length > before) continue // already held by what came out of it
+			else if (p.strings) scanStrings(at, bufferChunks(p.data), hits, firstPerFile)
 			else {
 				const it = bufferChunks(p.data)
 				const f = it.next()
-				scanLeaf(at, langOf(p.name), f.done ? Buffer.alloc(0) : f.value, it, hits, firstPerFile)
+				scanLeaf(at, langOf(p.name), f.done ? Buffer.alloc(0) : f.value, it, hits, firstPerFile, values)
 			}
 			if (firstPerFile && hits.length > before) return
 		}
@@ -805,25 +1475,26 @@ function scanChunks(path: string, lang: Lang, chunks: Iterator<Buffer>, hits: Se
 }
 
 // One file's bytes as they are: UTF-16 text, a binary's strings, or text.
-function scanLeaf(path: string, lang: Lang, first: Buffer, chunks: Iterator<Buffer>, hits: SecretHit[], firstPerFile: boolean): void {
+// values: what is left of the synced file's MAX_FILE_VALUES (shared by an archive's members); a new count by default.
+function scanLeaf(path: string, lang: Lang, first: Buffer, chunks: Iterator<Buffer>, hits: SecretHit[], firstPerFile: boolean, values = { values: MAX_FILE_VALUES }): void {
 	const utf16 = utf16Of(first)
 	const rest = function* (): Generator<Buffer> {
 		yield first
 		for (let c = chunks.next(); !c.done; c = chunks.next()) yield c.value
 	}
-	if (utf16) return scanText(path, lang, rest(), hits, firstPerFile, utf16)
+	if (utf16) return scanText(path, lang, rest(), hits, firstPerFile, utf16, values)
 	if (first.subarray(0, 8192).includes(0)) return scanStrings(path, rest(), hits, firstPerFile)
-	scanText(path, lang, rest(), hits, firstPerFile, "utf8")
+	scanText(path, lang, rest(), hits, firstPerFile, "utf8", values)
 }
 
-function scanText(path: string, lang: Lang, chunks: Iterable<Buffer>, hits: SecretHit[], firstPerFile: boolean, enc: "utf8" | "le" | "be"): void {
-	const file = { values: MAX_FILE_VALUES }
+function scanText(path: string, lang: Lang, chunks: Iterable<Buffer>, hits: SecretHit[], firstPerFile: boolean, enc: "utf8" | "le" | "be", file: { values: number }): void {
 	const decoder = new StringDecoder(enc === "utf8" ? "utf8" : "utf16le")
 	let odd: Buffer | null = null // UTF-16BE: a chunk's last byte, waiting for its pair
 	let carry = ""
 	let line = 1
 	let start = true
 	for (let b of chunks) {
+		WORK.bytes += b.length
 		if (enc === "be") {
 			if (odd) b = Buffer.concat([odd, b])
 			odd = b.length % 2 ? Buffer.from(b.subarray(b.length - 1)) : null
@@ -836,6 +1507,7 @@ function scanText(path: string, lang: Lang, chunks: Iterable<Buffer>, hits: Secr
 		}
 		const parts = (carry + text).split(/\r?\n/)
 		carry = parts.pop()!
+		WORK.lines += parts.length
 		for (const t of parts) {
 			scanLine(path, line++, t, hits, lang, file)
 			if (firstPerFile && hits.length) return
@@ -883,9 +1555,11 @@ function scanStrings(path: string, chunks: Iterable<Buffer>, hits: SecretHit[], 
 	let n = 0
 	const judge = (s: string): boolean => {
 		n++
+		WORK.lines++
 		if (PROVIDER_HINT.test(s)) {
-			const key = KEYS.find(([, r]) => r.test(s))
-			if (key) hits.push({ path, line: n, kind: key[0] })
+			WORK.candidates++
+			const key = providerKey(s)
+			if (key) hits.push({ path, line: n, kind: key })
 		}
 		if (BIN_PRIVATE_KEY.test(s)) hits.push({ path, line: n, kind: "private-key" })
 		return firstPerFile && hits.length > 0
@@ -900,6 +1574,7 @@ function scanStrings(path: string, chunks: Iterable<Buffer>, hits: SecretHit[], 
 	}
 	let carry = ""
 	for (const b of chunks) {
+		WORK.bytes += b.length
 		const s = carry + b.toString("latin1")
 		let end = s.length
 		while (end > 0 && (printable(s.charCodeAt(end - 1)) || s.charCodeAt(end - 1) === 0)) end--
@@ -913,15 +1588,65 @@ function scanStrings(path: string, chunks: Iterable<Buffer>, hits: SecretHit[], 
 	judgeRuns(carry)
 }
 
+// The matcher's work (audit S33, target 2): bytes read by the rules (what came out of a gzip, zstd or archive member
+// too), lines and strings judged, candidates (lines past ANY_HINT, strings past PROVIDER_HINT), which run rules, and
+// hits (gate positions and name words a rule was tried at: a dense line costs per hit, fix round 1), and hinted lines
+// (past ANY_HINT, whose families are then checked, fix round 1), and the characters of the values the generic rule judged
+// (each read once per name it is judged for, fix round 2).
+export interface ScanWork { bytes: number; lines: number; hinted: number; candidates: number; hits: number; judged: number }
+const WORK: ScanWork = { bytes: 0, lines: 0, hinted: 0, candidates: 0, hits: 0, judged: 0 }
+// What one line, one candidate and one hit cost, in bytes of plain text scanned at the same moment (measured, see
+// test/scrub-cost.test.ts): a 2-byte line costs the scan about 3 times what its bytes do; a candidate line that runs
+// its rules and is clean (a near-miss) 60 to 170 bytes' worth, by its rules: 120, so none is charged much under its cost
+// (an under-charge is what S33 was) and a cheap one at most about 3 times over; a hit 10 to 20 (20: a line dense in
+// names, each tried, is then charged about its time); a line past the hint whose families are then checked (a line of
+// just "key") about 16; a value character the generic rule judged (plausible, then looksSecret: a few passes) about 3.
+export const WORK_LINE_BYTES = 6
+export const WORK_CANDIDATE_BYTES = 120
+export const WORK_HIT_BYTES = 20
+export const WORK_HINTED_BYTES = 16
+export const WORK_JUDGED_BYTES = 3
+// The rate a batch that fails or times out is charged its worker time at (fix round 2, R-M1: one figure measured on the
+// development laptop overcharged an honest batch on a slower server several times). Each scan worker measures it once
+// at its start, on its own machine (measurePlainRate), within these bounds so a start under load can't set an absurd
+// figure; until then the lower bound is used.
+export const PLAIN_RATE_MIN = 4 * 1024
+export const PLAIN_RATE_MAX = 64 * 1024
+const CALIBRATION = Buffer.from("the board holds a sensor and a small regulator near the edge of the case\n".repeat(7000))
+/** Bytes of plain text the scan reads per millisecond on this machine: the best of three scans of a fixed 0.5 MB buffer
+ * of prose, through the same text path every file takes, clamped to [PLAIN_RATE_MIN, PLAIN_RATE_MAX]. About 15-60 ms. */
+export function measurePlainRate(): number {
+	let best = Infinity
+	for (let i = 0; i < 3; i++) {
+		const t = performance.now()
+		scanChunks("calibration.txt", "other", [CALIBRATION][Symbol.iterator](), [], true)
+		best = Math.min(best, performance.now() - t)
+	}
+	return Math.min(PLAIN_RATE_MAX, Math.max(PLAIN_RATE_MIN, CALIBRATION.length / Math.max(best, 0.01)))
+}
+/** The scan's work in plain-text bytes: what the per-account budget is charged for it after the fact (cloud/store.ts). */
+export const workUnits = (w: ScanWork) => w.bytes + WORK_LINE_BYTES * w.lines + WORK_HINTED_BYTES * w.hinted + WORK_CANDIDATE_BYTES * w.candidates + WORK_HIT_BYTES * w.hits + WORK_JUDGED_BYTES * w.judged
+const addWork = (to: ScanWork, from: ScanWork) => {
+	to.bytes += from.bytes
+	to.lines += from.lines
+	to.hinted += from.hinted
+	to.candidates += from.candidates
+	to.hits += from.hits
+	to.judged += from.judged
+}
+
 /** `files` are paths relative to `root`; hits are sorted by path, then line. A gone entry or a directory is skipped (it
- * will not be served); an existing file that cannot be read gives an "unreadable" hit at line 0, so the scan fails closed. */
-export function findSecrets(root: string, files: string[], opts: { firstPerFile?: boolean } = {}): SecretHit[] {
+ * will not be served); an existing file that cannot be read gives an "unreadable" hit at line 0, so the scan fails closed.
+ * `opts.work`, when given, gets the scan's work (workUnits' terms) added to it; `opts.onFile` is told the work so far
+ * after each file (the scan worker reports it, so a batch that fails or times out is still charged what it did). */
+export function findSecrets(root: string, files: string[], opts: { firstPerFile?: boolean; work?: ScanWork; onFile?: (work: ScanWork) => void } = {}): SecretHit[] {
+	WORK.bytes = WORK.lines = WORK.hinted = WORK.candidates = WORK.hits = WORK.judged = 0
 	const hits: SecretHit[] = []
 	for (const path of files) {
 		// firstPerFile: each file gets its own list, and its scan stops at its first hit (the store keeps only that one).
 		const own: SecretHit[] = opts.firstPerFile ? [] : hits
 		const full = join(root, path)
-		const base = basename(path)
+		const base = leaf(path)
 		try {
 			if (statSync(full).isDirectory()) continue
 		} catch (e) {
@@ -942,6 +1667,8 @@ export function findSecrets(root: string, files: string[], opts: { firstPerFile?
 		// A member's hit names the synced file too: the store keeps hits per file.
 		for (const h of own.slice(mark)) if (h.path !== path && h.path.startsWith(`${path}!`)) h.file = path
 		if (own !== hits) hits.push(...own.slice(0, 1))
+		opts.onFile?.({ ...WORK })
 	}
+	if (opts.work) addWork(opts.work, WORK)
 	return hits.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : a.line - b.line))
 }

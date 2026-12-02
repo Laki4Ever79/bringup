@@ -3,15 +3,16 @@
 // ustar headers, pax `path` records and the end blocks.
 import { crc32, deflateRawSync } from "node:zlib"
 
-// usize: a declared inflated size other than the real one (in the central directory only).
-export interface ZipEntry { name: string; data: Buffer | string; method?: 0 | 8; flags?: number; usize?: number }
+// usize: a declared inflated size other than the real one (in the central directory only). raw: the deflate stream as
+// written, in place of deflating `data` (which is still what it declares to inflate to).
+export interface ZipEntry { name: string; data: Buffer | string; method?: 0 | 8; flags?: number; usize?: number; raw?: Buffer }
 
 export function zip(entries: ZipEntry[]): Buffer {
 	const locals: Buffer[] = [], central: Buffer[] = []
 	let at = 0
 	for (const e of entries) {
 		const data = Buffer.from(e.data), name = Buffer.from(e.name), method = e.method ?? 8
-		const body = method === 8 ? deflateRawSync(data) : data
+		const body = e.raw ?? (method === 8 ? deflateRawSync(data) : data)
 		const lh = Buffer.alloc(30)
 		lh.writeUInt32LE(0x04034b50, 0); lh.writeUInt16LE(20, 4); lh.writeUInt16LE(e.flags ?? 0x800, 6); lh.writeUInt16LE(method, 8)
 		lh.writeUInt32LE(crc32(data), 14); lh.writeUInt32LE(body.length, 18); lh.writeUInt32LE(data.length, 22); lh.writeUInt16LE(name.length, 26)

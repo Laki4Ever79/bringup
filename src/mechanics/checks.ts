@@ -25,12 +25,14 @@ import { field, moduleById } from "../system/bought.ts"
 // runs the same checks).
 
 export type MechViolation = {
-	kind: "mech-torque" | "mech-speed" | "mech-stopping" | "mech-current" | "mech-runtime" | "mech-voltage" | "mech-tipping" | "mech-climb" | "mech-fit" | "mech-wiring" | "mech-hw-layer" | "mech-drive" | "mech-mate" | "mech-safety" | "mech-rules" | "arm-torque" | "arm-reach" | "arm-tipping" | "arm-supply" | "arm-interference" | "arm-dfm" | "cnc-travel" | "cnc-supply" | "cnc-parts" | "cnc-axis" | "cnc-fit" | "cnc-wiring" | "arm-sim" | "cnc-sim"
+	kind: "mech-torque" | "mech-speed" | "mech-stopping" | "mech-current" | "mech-runtime" | "mech-voltage" | "mech-tipping" | "mech-climb" | "mech-fit" | "mech-wiring" | "mech-hw-layer" | "mech-drive" | "mech-mate" | "mech-safety" | "mech-rules" | "arm-torque" | "arm-reach" | "arm-tipping" | "arm-supply" | "arm-interference" | "arm-dfm" | "cnc-travel" | "cnc-supply" | "cnc-parts" | "cnc-axis" | "cnc-fit" | "cnc-wiring" | "arm-sim" | "cnc-sim" | "print-safety" | "print-heater" | "print-thermal"
 	message: string
 	fields: FieldName[]
 	affects: AgentRole[]
 	// The datasheet numbers the check used, each with where it was read (catalog/mechanics.json's source).
 	sources?: Source[]
+	// "warn": reported, never holds the design (src/contract/consistency.ts blocking).
+	severity?: "warn"
 }
 
 // One catalog number and where it comes from: the datasheet or seller's spec table, and the place on it.

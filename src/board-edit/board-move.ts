@@ -6,7 +6,7 @@
 // run's checks and review see it once.
 import { PRODUCT } from "../brand/names.js"
 import { connectorBoxes, footprintFor, layoutBoard, moduleOf, supportParts } from "../codegen/circuit.ts"
-import { checkConsistency, type Violation } from "../contract/consistency.ts"
+import { blocking, checkConsistency, type Violation } from "../contract/consistency.ts"
 import { enclosureMode, type Connector, type ContractSnapshot } from "../contract/types.ts"
 import { changedRefs, previewCircuit } from "./board-view.ts"
 
@@ -152,7 +152,7 @@ function beforeKeys(s: ContractSnapshot, brief: string, key: (v: Violation) => s
 	const k = JSON.stringify(s.values) + brief
 	const hit = beforeCache.get(k)
 	if (hit) return hit
-	const keys = new Set(checkConsistency(s, {}, brief, { quick: true }).map(key))
+	const keys = new Set(blocking(checkConsistency(s, {}, brief, { quick: true })).map(key))
 	if (beforeCache.size >= 8) beforeCache.delete(beforeCache.keys().next().value!)
 	beforeCache.set(k, keys)
 	return keys
@@ -210,7 +210,7 @@ export function checkMoves(s: ContractSnapshot, moves: Move[], brief = ""): Move
 			return []
 		}
 	})())
-	for (const v of checkConsistency(after, {}, brief, { quick: true })) {
+	for (const v of blocking(checkConsistency(after, {}, brief, { quick: true }))) {
 		if (before.has(key(v))) continue
 		if (v.kind === "part-pinned-blocked") {
 			for (const [ref, why] of blockedWhy) {

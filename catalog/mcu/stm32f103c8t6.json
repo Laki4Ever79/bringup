@@ -4,16 +4,16 @@
 	"kind": "chip",
 	"package": {
 		"name": "LQFP48",
-		"footprint": "lqfp48_w7.05mm_h7.05mm_p0.5mm_pl1.475mm_pw0.3mm",
+		"footprint": "lqfp48_w7.5mm_h7.5mm_p0.5mm_pl1.2mm_pw0.3mm",
 		"bodyMm": {
 			"w": 7,
 			"h": 7
 		},
 		"extentMm": {
-			"w": 9.8,
-			"h": 9.8
+			"w": 9.7,
+			"h": 9.7
 		},
-		"ringMm": 4.1625
+		"ringMm": 4.25
 	},
 	"board": {
 		"supported": true

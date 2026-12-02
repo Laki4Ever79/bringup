@@ -21,7 +21,7 @@ export function cncTargetsShapeError(v: unknown): string | null {
 	return obj(c) && pos(v.feedMmMin) && str(c.material) && pos(c.depthMm) && pos(c.toolMm) && pos(v.spindleW) ? null : CNC_TARGETS_SHAPE
 }
 
-export const CNC_SHAPE = `cnc (a stepper machine: a CNC router, engraver or 3D printer) must be {axes: exactly ${CNC_AXES.length} in this order: ${CNC_AXES.join(", ")}, each {name, motor (catalog/mechanics.json steppers mpn), motors: 1|2 (2: a gantry driven at both ends), screw (driveTrain lead screw mpn) or belt: {pitchMm > 0, pulleyTeeth > 0} (a printer's X and Y), rail (rails mpn), travelMm > 0, homeAt: "min"|"max", driver: {currentA > 0 (RMS), microsteps (1..256, a power of 2), uartAddr (0..3, unique)}}, input: {kind: "dc-brick", volts, amps}, frame: {footprintMm: [width, depth], heightMm}, boards: [{name, at: {xMm, yMm}, rotDeg: 0|90|180|270}], and either a mill's {process: "mill" (or left out), spindle: {part (spindles mpn), volts > 0, watts > 0}, estop (safety mpn), firmware: "fluidnc"|"grblhal"} or a 3D printer's {process: "print", hotend: {heater, watts > 0, maxC > 0, thermistor}, bed: {heater, watts > 0, volts > 0 (24 V or less: nothing on mains), maxC > 0, sizeMm: [w, d], thermistor}, extruder: {motor, stepsPerMm > 0, driver: {currentA, microsteps, uartAddr}}, fans: {hotend, part}, estop? (optional), firmware: "marlin"}} (mm)`
+export const CNC_SHAPE = `cnc (a stepper machine: a CNC router, engraver or 3D printer) must be {axes: exactly ${CNC_AXES.length} in this order: ${CNC_AXES.join(", ")}, each {name, motor (catalog/mechanics.json steppers mpn), motors: 1|2 (2: a gantry driven at both ends), screw (driveTrain lead screw mpn) or belt: {pitchMm > 0, pulleyTeeth > 0} (a printer's X and Y), rail (rails mpn), travelMm > 0, homeAt: "min"|"max", driver: {currentA > 0 (RMS), microsteps (1..256, a power of 2), uartAddr (0..3, unique)}, accelMmS2? (> 0, a printer's acceleration on the axis; 1000 when left out)}, input: {kind: "dc-brick", volts, amps}, frame: {footprintMm: [width, depth], heightMm}, boards: [{name, at: {xMm, yMm}, rotDeg: 0|90|180|270}], and either a mill's {process: "mill" (or left out), spindle: {part (spindles mpn), volts > 0, watts > 0}, estop (safety mpn), firmware: "fluidnc"|"grblhal"} or a 3D printer's {process: "print", hotend: {heater, watts > 0, maxC > 0, thermistor}, bed: {heater, watts > 0, volts > 0 (24 V or less: nothing on mains), maxC > 0, sizeMm: [w, d], thermistor}, extruder: {motor, stepsPerMm > 0, driver: {currentA, microsteps, uartAddr}}, fans: {hotend, part}, safety: {thermalRunaway: {hotend: true, bed: true} (the firmware's thermal-runaway protection, required on both heaters), hotendFanOnAboveC (the hotend fan turns on above this, at most 50 °C)}, estop? (optional), firmware: "marlin"}} (mm)`
 
 export function cncShapeError(v: unknown): string | null {
 	if (!obj(v) || !Array.isArray(v.axes) || !obj(v.input) || !obj(v.frame) || !Array.isArray(v.boards)) return CNC_SHAPE
@@ -33,7 +33,7 @@ export function cncShapeError(v: unknown): string | null {
 		const d = a.driver
 		const micro = obj(d) && Number.isInteger(d.microsteps) && (d.microsteps as number) >= 1 && (d.microsteps as number) <= 256 && ((d.microsteps as number) & ((d.microsteps as number) - 1)) === 0
 		const ok = str(a.motor) && (a.motors === 1 || a.motors === 2) && (str(a.screw) || (obj(a.belt) && pos(a.belt.pitchMm) && pos(a.belt.pulleyTeeth))) && str(a.rail) && pos(a.travelMm) && (a.homeAt === "min" || a.homeAt === "max") && obj(d) && pos(d.currentA) && micro && Number.isInteger(d.uartAddr) && (d.uartAddr as number) >= 0 && (d.uartAddr as number) <= 3
-		if (!ok) return `${CNC_SHAPE}; axis ${a.name} is wrong`
+		if (!ok || (a.accelMmS2 !== undefined && !pos(a.accelMmS2))) return `${CNC_SHAPE}; axis ${a.name} is wrong`
 	}
 	// The extruder's driver shares the drivers' UART: its address is one of theirs.
 	const ex = print && obj(v.extruder) ? v.extruder : null
@@ -46,6 +46,9 @@ export function cncShapeError(v: unknown): string | null {
 		if ((b.volts as number) > 48) return `${CNC_SHAPE}; its bed runs on ${b.volts} V: a printer's bed here is low voltage (24 V), nothing on mains`
 		if (!(ex && str(ex.motor) && pos(ex.stepsPerMm) && obj(ex.driver) && pos(ex.driver.currentA))) return `${CNC_SHAPE}; its extruder is wrong`
 		if (!(obj(f) && str(f.hotend) && str(f.part))) return `${CNC_SHAPE}; its fans are wrong`
+		// Left out, the printer checks name it; written, it must be well formed.
+		const s = v.safety, r = obj(s) ? s.thermalRunaway : undefined
+		if (s !== undefined && !(obj(s) && obj(r) && typeof r.hotend === "boolean" && typeof r.bed === "boolean" && (s.hotendFanOnAboveC === undefined || pos(s.hotendFanOnAboveC)))) return `${CNC_SHAPE}; its safety is wrong`
 	} else {
 		const s = v.spindle
 		if (!(obj(s) && str(s.part) && pos(s.volts) && pos(s.watts))) return `${CNC_SHAPE}; its spindle is wrong`

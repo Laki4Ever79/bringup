@@ -29,7 +29,7 @@ test("every part on the board, every pad and the debug footprint has a reason wi
 test("a chosen part shows the reason recorded when it was chosen, and its catalog facts apart", () => {
 	const u2 = partReasons(logger()).find((x) => x.ref === "U2")!
 	assert.equal(u2.source.kind, "recorded")
-	assert.match(u2.why, /Temperature and humidity/)
+	assert.match(u2.why, /temperature and humidity/i)
 	assert.match(u2.facts ?? "", /±1\.8 %RH/)
 	assert.ok(u2.nets.includes("I2C_SDA"))
 })

@@ -17,13 +17,14 @@ const ST_DIR = process.env.ST_PIN_DATA ?? join(ROOT, "tools/vendor/STM32_open_pi
 // The tscircuit footprint for each ST package name (footprinter strings, checked to give the right pad count).
 // The tscircuit footprint for each ST package, with the land pattern's extent (pads, at rotation 0) for placement.
 // LQFP: footprinter's defaults put the pads past the leads (lqfp32 pad centres at ±5.45 mm, lead tips at 4.5 mm), so
-// the dimensions are given to match KiCad's LQFP-32_7x7mm_P0.8mm and LQFP-48_7x7mm_P0.5mm (pads at ±4.1625 mm,
-// 1.475 mm long), measured from footprinter's output on 11 Nov 2026. LQFP-64_10x10mm_P0.5mm the same way, 1.5 mm
-// further out (pads at ±5.6625 mm, 1.475 × 0.3 mm; footprinter gives 64 pads, 12.8 mm across, 14 Nov 2026).
+// the dimensions are ST's own recommended footprints (1 Dec 2026; they were KiCad's, 1.475 mm pads 0.17 mm further in):
+// LQFP32 1.2 x 0.45 mm pads, centres 8.6 mm apart (DS12992 Fig 44, the newer of ST's two LQFP32 drawings; the L031's
+// DS10668 draws 1.2 x 0.5 at 8.5 and its profile keeps that); LQFP48 1.2 x 0.3 at 8.5 (DS5319 Fig 56); LQFP64 1.2 x 0.3
+// at 11.5 (DS10693 Fig 68). tscircuit puts lqfp pad centres at (w + pl - 0.2) / 2, so w = centres - pl + 0.2.
 export const PACKAGE_FOOTPRINT: Record<string, { footprint: string; bodyMm: { w: number; h: number }; extentMm: { w: number; h: number }; ringMm: number }> = {
-	LQFP32: { footprint: "lqfp32_w7.05mm_h7.05mm_p0.8mm_pl1.475mm_pw0.55mm", bodyMm: { w: 7, h: 7 }, extentMm: { w: 9.8, h: 9.8 }, ringMm: 4.1625 },
-	LQFP48: { footprint: "lqfp48_w7.05mm_h7.05mm_p0.5mm_pl1.475mm_pw0.3mm", bodyMm: { w: 7, h: 7 }, extentMm: { w: 9.8, h: 9.8 }, ringMm: 4.1625 },
-	LQFP64: { footprint: "lqfp64_w10.05mm_h10.05mm_p0.5mm_pl1.475mm_pw0.3mm", bodyMm: { w: 10, h: 10 }, extentMm: { w: 12.8, h: 12.8 }, ringMm: 5.6625 },
+	LQFP32: { footprint: "lqfp32_w7.6mm_h7.6mm_p0.8mm_pl1.2mm_pw0.45mm", bodyMm: { w: 7, h: 7 }, extentMm: { w: 9.8, h: 9.8 }, ringMm: 4.3 },
+	LQFP48: { footprint: "lqfp48_w7.5mm_h7.5mm_p0.5mm_pl1.2mm_pw0.3mm", bodyMm: { w: 7, h: 7 }, extentMm: { w: 9.7, h: 9.7 }, ringMm: 4.25 },
+	LQFP64: { footprint: "lqfp64_w10.5mm_h10.5mm_p0.5mm_pl1.2mm_pw0.3mm", bodyMm: { w: 10, h: 10 }, extentMm: { w: 12.7, h: 12.7 }, ringMm: 5.75 },
 	UFQFPN48: { footprint: "qfn48_p0.5mm", bodyMm: { w: 7, h: 7 }, extentMm: { w: 7.8, h: 7.8 }, ringMm: 3.4625 },
 	VFQFPN48: { footprint: "qfn48_p0.5mm", bodyMm: { w: 7, h: 7 }, extentMm: { w: 7.8, h: 7.8 }, ringMm: 3.4625 },
 }

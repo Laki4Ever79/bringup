@@ -5,7 +5,7 @@
 // builds.
 import { existsSync, readFileSync } from "node:fs"
 import { basename, dirname, join } from "node:path"
-import { checkConsistency } from "../contract/consistency.ts"
+import { blocking, checkConsistency } from "../contract/consistency.ts"
 import type { ContractSnapshot } from "../contract/types.ts"
 
 // The run a contract belongs to: out/<run>/contract.json, or out/<run>/contracts/rev-N.json.
@@ -15,7 +15,8 @@ export function packageGate(contractPath: string, s: ContractSnapshot): string[]
 	const dir = runDirOf(contractPath)
 	const reportPath = join(dir, "report.md")
 	const out: string[] = []
-	const today = checkConsistency(s, {})
+	// Warnings (a part reason that quotes the brief, a team library's off-library part) never hold a package.
+	const today = blocking(checkConsistency(s, {}))
 	if (today.length) out.push(`${today.length} open finding${today.length === 1 ? "" : "s"} on today's checks: ${today.map((v) => `${v.kind}: ${v.message.split("\n")[0]}`).join("; ")}`)
 	if (!existsSync(reportPath)) {
 		out.push(`no run report beside ${contractPath} (${reportPath}): nothing says the run that made it settled; package a run's contract.json`)

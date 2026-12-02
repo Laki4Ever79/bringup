@@ -24,6 +24,14 @@ test("a settled run with a passing review and no findings is packaged", () => {
 	assert.deepEqual(packageGate(run(FINISHED), rover()), [])
 })
 
+// A warning never holds a package (review of 2 Dec: every contract made before part reasons stopped quoting the brief
+// was refused for its brief-quote warnings).
+test("a finished run whose only finding is a warning (a part reason that quotes the brief) packages without --force", () => {
+	const s = rover()
+	s.values.parts = s.values.parts!.map((p, i) => (i === 0 ? { ...p, reason: 'Brief: "Runs on one Li-ion cell": the module' } : p))
+	assert.deepEqual(packageGate(run(FINISHED), s), [])
+})
+
 test("an unfinished run is refused, each reason named", () => {
 	const r = (report: string, s = rover()) => packageGate(run(report), s).join("\n")
 	assert.match(r(FINISHED.replace("settled at", "UNSETTLED at")), /the run ended UNSETTLED, not settled/)

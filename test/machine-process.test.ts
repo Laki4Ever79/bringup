@@ -21,9 +21,10 @@ export const PRINTER: PrintSpec = {
 	process: "print",
 	axes: CNC_MACHINE.axes.map((a) => (a.name === "z" ? { ...a, motors: 1 } : { ...a, motors: 1, screw: undefined, belt })),
 	hotend: { heater: "24V 40W cartridge", watts: 40, maxC: 260, thermistor: "100k NTC 3950" },
-	bed: { heater: "24V 180x180 bed", watts: 180, volts: 24, maxC: 90, sizeMm: [180, 180], thermistor: "100k NTC 3950" },
+	bed: { heater: "24V 150W 180x180 bed", watts: 150, volts: 24, maxC: 90, sizeMm: [180, 180], thermistor: "100k NTC 3950" },
 	extruder: { motor: "17HS15-1504S1", stepsPerMm: 415, driver: { currentA: 0.8, microsteps: 16, uartAddr: 3 } },
 	fans: { hotend: "4010 24V", part: "5015 24V" },
+	safety: { thermalRunaway: { hotend: true, bed: true }, hotendFanOnAboveC: 50 },
 	firmware: "marlin",
 }
 export const PRINT_TARGETS: PrintTargets = { process: "print", travelMm: { x: 180, y: 180, z: 180 }, footprintMm: [400, 400], rapidMmMin: 9000, repeatMm: 0.05, nozzleMm: 0.4, hotendC: 260, bedC: 90, materials: ["PLA", "PETG"], printMmS: 60 }

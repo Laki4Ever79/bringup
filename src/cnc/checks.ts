@@ -6,6 +6,7 @@ import { estopChecks, spindleSenseChecks } from "./estop.ts"
 import { grblhalMcuProblem, grblhalPins } from "./grblhal.ts"
 import { fluidncPinProblems, fluidncPins } from "./fluidnc.ts"
 import { signalEndsText, TX_RESISTOR } from "./signal-ends.ts"
+import { printChecks } from "./print-checks.ts"
 const TX_RESISTOR_TEXT = `a 1 kΩ resistor (${TX_RESISTOR.mpn}, LCSC ${TX_RESISTOR.lcsc}, ${TX_RESISTOR.footprint}, pins ["pin1", "pin2"], nets { "pin2": "@STEPPER_UART" })`
 
 // The stepper driver's continuous RMS current per coil: the board's stepper-driver part's, from catalog/parts.json (the
@@ -22,7 +23,7 @@ export const CUT_KC_N_MM2 = 50
 // a T8 multi-start screw in a bronze nut, its efficiency;
 export const SCREW_EFF = 0.3
 // A GT2 belt on its pulley: an ESTIMATE (timing belts run at 0.9 or better; no single maker figure).
-const BELT_EFF = 0.9
+export const BELT_EFF = 0.9
 // the mass each axis moves (the gantry with the spindle on X/Y, the spindle carriage on Z), kg, and the acceleration;
 export const MOVING_KG: Record<CncAxis["name"], number> = { x: 1.5, y: 3, z: 1 }
 export const ACCEL_MM_S2 = 500
@@ -35,6 +36,13 @@ export const FLUTES = 2
 export const CNC_LOGIC_W = 5
 // and the supply's headroom over everything at once (the arm's SUPPLY_HEADROOM, src/contract/power-auto.ts).
 export const CNC_SUPPLY_HEADROOM = 1.25
+// A printer's fans on 24 V, W (estimates: a 4010 hotend fan draws ~0.08 A, a 5015 part-cooling blower 0.1-0.15 A).
+export const PRINT_FAN_W = { hotend: 2, part: 3.6 }
+// A printer's moving masses in the axis torque check (estimates): X the hotend carriage with its direct-drive extruder
+// motor (0.28 kg) and hotend; Z the X gantry it lifts. Y, the moving bed, has its own check (print-checks.ts), so its
+// acceleration term is left out here. Each print axis at its accelMmS2, or 1000 mm/s².
+export const PRINT_MOVING_KG: Record<CncAxis["name"], number> = { x: 0.6, y: 0, z: 1 }
+export const PRINT_ACCEL_DEFAULT_MM_S2 = 1000
 
 // The pull-out torque at a speed, linear between the curve's points (flat before the first, 0 past the last).
 export function pulloutAt(m: StepperPart, rpm: number): number {
@@ -46,8 +54,11 @@ export function pulloutAt(m: StepperPart, rpm: number): number {
 
 // A CNC's own checks (docs/cnc.md gap 9), run instead of the rover's (src/mechanics/checks.ts): the machine against the
 // brief's work area, footprint and spindle; with the catalog, each axis's parts, driver current, step size and torque at
-// the rapid speed, and the brick's budget.
+// the rapid speed, and the brick's budget. A printer's own checks follow (src/cnc/print-checks.ts); a mill gets none.
 export function cncChecks(values: Partial<ContractValues>, cat?: { mech: MechCatalog; boardParts?: unknown } | null): MechViolation[] {
+	return [...machineChecks(values, cat), ...printChecks(values, cat)]
+}
+function machineChecks(values: Partial<ContractValues>, cat?: { mech: MechCatalog; boardParts?: unknown } | null): MechViolation[] {
 	const m = values.cnc, t = values.cncTargets
 	// The brief's targets with no machine yet: the mechanics engineer's turn (the arm's and rover's checks do the same).
 	if (!m) return t ? [{ kind: "cnc-fit", message: "the CNC has its targets (cncTargets) but no machine: write cnc, three axes (x, y, z) with their stepper, lead screw, rail, travel, homing end and driver settings, the spindle, the emergency stop, the 24 V brick and the frame, from catalog/mechanics.json (steppers, driveTrain lead screws, rails, spindles, safety)", fields: ["cnc"], affects: ["mechanics"] }] : []
@@ -173,17 +184,25 @@ export function cncChecks(values: Partial<ContractValues>, cat?: { mech: MechCat
 		const fullStepMm = (leadMm / (360 / motor.stepDeg)) / (mill ? 1 : a.driver.microsteps)
 		if (fullStepMm > t.repeatMm) push("cnc-axis", `${mill ? "one full step" : "one microstep"} moves the ${A} axis ${fullStepMm.toFixed(3)} mm, coarser than the ${t.repeatMm} mm repeatability (microsteps aren't positions under load): a finer lead or a 0.9° motor`, true)
 		const rpm = t.rapidMmMin / leadMm
-		const forceN = MOVING_KG[a.name] * (ACCEL_MM_S2 / 1000) + cutN + (a.name === "z" ? MOVING_KG.z * 9.81 : 0)
+		const kg = mill ? MOVING_KG[a.name] : PRINT_MOVING_KG[a.name]
+		const forceN = kg * ((mill ? ACCEL_MM_S2 : (a.accelMmS2 ?? PRINT_ACCEL_DEFAULT_MM_S2)) / 1000) + cutN + (a.name === "z" ? (mill ? MOVING_KG.z : PRINT_MOVING_KG.z) * 9.81 : 0)
 		const needNm = (TORQUE_MARGIN * forceN * (leadMm / 1000)) / (2 * Math.PI * eff) / a.motors
 		const haveNm = pulloutAt(motor, rpm) * Math.min(1, a.driver.currentA / motor.pulloutAt.peakA * Math.SQRT2)
 		if (haveNm < needNm) push("cnc-axis", `at the ${t.rapidMmMin} mm/min rapid (${rpm.toFixed(0)} rpm) the ${A} motor pulls ${haveNm.toFixed(3)} N·m at ${a.driver.currentA} A, short of the ${needNm.toFixed(3)} N·m its load needs (${forceN.toFixed(1)} N through the screw, ×${TORQUE_MARGIN}; estimates): more current, a slower rapid, or a stronger motor`, true)
 		// Each motor's coils at the set current (two phases), the brick's share.
 		motorsW += a.motors * 2 * a.driver.currentA ** 2 * motor.phaseOhm
 	}
+	// A printer's extruder motor (two coils at its driver's current) and its two fans (estimates) on the same brick.
+	let fansW = 0
+	if (m.process === "print") {
+		const e = mech.steppers!.find((x) => x.mpn === m.extruder.motor)
+		if (e) motorsW += 2 * m.extruder.driver.currentA ** 2 * e.phaseOhm
+		fansW = PRINT_FAN_W.hotend + PRINT_FAN_W.part
+	}
 	// The tool's draw: the spindle, or a printer's hotend and bed heaters together (both on while it prints).
 	const toolW = mill ? spindle!.watts : m.process === "print" ? m.hotend.watts + m.bed.watts : 0
-	const needW = (motorsW + toolW + CNC_LOGIC_W) * CNC_SUPPLY_HEADROOM
+	const needW = (motorsW + toolW + fansW + CNC_LOGIC_W) * CNC_SUPPLY_HEADROOM
 	const haveW = m.input.volts * m.input.amps
-	if (haveW < needW) push("cnc-supply", `the ${m.input.volts} V ${m.input.amps} A brick gives ${haveW.toFixed(0)} W; the motors (${motorsW.toFixed(0)} W), ${mill ? `the spindle (${toolW} W)` : `the heaters (${toolW} W)`} and the logic (${CNC_LOGIC_W} W) at once need ${needW.toFixed(0)} W with ${CNC_SUPPLY_HEADROOM}× headroom: a ${Math.ceil(needW / m.input.volts * 10) / 10} A or bigger brick`)
+	if (haveW < needW) push("cnc-supply", `the ${m.input.volts} V ${m.input.amps} A brick gives ${haveW.toFixed(0)} W; the motors (${motorsW.toFixed(0)} W), ${mill ? `the spindle (${toolW} W)` : `the heaters (${toolW} W), the fans (${fansW} W, estimate)`} and the logic (${CNC_LOGIC_W} W) at once need ${needW.toFixed(0)} W with ${CNC_SUPPLY_HEADROOM}× headroom: a ${Math.ceil(needW / m.input.volts * 10) / 10} A or bigger brick`)
 	return out
 }

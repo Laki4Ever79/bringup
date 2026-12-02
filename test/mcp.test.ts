@@ -144,6 +144,42 @@ test("an existing run dir under outRoot is readable", async () => {
 	}
 })
 
+// The user's choice (30 Nov, "A": "strip brief quotes from part reasons"): a design made before the agents stopped
+// quoting reads back through the MCP tools without the quotes; the owner's files stay as they were written.
+test("read_contract and list_events read part reasons back without brief quotes; the file on disk is unchanged", async () => {
+	const outRoot = tempDir()
+	const dir = join(outRoot, "old-quotes")
+	mkdirSync(dir)
+	const c = fixtureContract()
+	c.values.parts = c.values.parts!.map((p) => (p.ref === "U2" ? { ...p, reason: 'Brief: "about ±0.2 °C and ±2 %RH": the SHT40 gives ±0.2 °C typical over I2C' } : p.ref === "D1" ? { ...p, reason: 'Brief: "A status LED that blinks briefly on each reading"' } : { ...p, reason: "the BLE module" }))
+	c.values.outline = { ...c.values.outline!, widthMm: 50, heightMm: 30, sizeReason: { kind: "engineer-size", detail: "Brief says the board should be about 50 × 30 mm so it fits a pocket" } }
+	const onDisk = JSON.stringify(c, null, 2)
+	writeFileSync(join(dir, "contract.json"), onDisk)
+	const changed = { seq: 5, at: "2026-10-30T12:00:05.000Z", type: "contract.changed", producerId: "architect", payload: { field: "parts", version: 2, revision: 5, by: "architect", before: c.values.parts, after: c.values.parts } }
+	const resized = { seq: 6, at: "2026-10-30T12:00:06.000Z", type: "contract.changed", producerId: "architect", payload: { field: "outline", version: 2, revision: 6, by: "architect", before: null, after: c.values.outline } }
+	writeFileSync(join(dir, "trace.jsonl"), [...trace, changed, resized].map((l) => JSON.stringify(l) + "\n").join(""))
+	const mcp = await connect(stubRun().launch, outRoot)
+	try {
+		const read = await mcp.call("read_contract", { runId: "old-quotes" })
+		assert.doesNotMatch(read.text, /Brief|blinks briefly/)
+		const parts = read.json().values.parts
+		assert.equal(parts.find((p: any) => p.ref === "U2").reason, "the SHT40 gives ±0.2 °C typical over I2C")
+		assert.equal("reason" in parts.find((p: any) => p.ref === "D1"), false)
+		assert.equal(parts.find((p: any) => p.ref === "U1").reason, "the BLE module")
+		// The board's size reason: a neutral detail from its size, the kind kept.
+		assert.deepEqual(read.json().values.outline.sizeReason, { kind: "engineer-size", detail: "Held at 50 × 30 mm." })
+		const events = await mcp.call("list_events", { runId: "old-quotes", sinceSeq: 4 })
+		assert.doesNotMatch(events.text, /Brief|blinks briefly/)
+		assert.equal(events.json().events[0].payload.after.find((p: any) => p.ref === "U2").reason, "the SHT40 gives ±0.2 °C typical over I2C")
+		assert.deepEqual(events.json().events[1].payload.after.sizeReason, { kind: "engineer-size", detail: "Held at 50 × 30 mm." })
+		// The other events' reasons are untouched (a proposal's own words carry no brief quote).
+		assert.equal((await mcp.call("list_events", { runId: "old-quotes" })).json().events[1].payload.reason, "move SDA")
+		assert.equal(readFileSync(join(dir, "contract.json"), "utf8"), onDisk)
+	} finally {
+		await mcp.close()
+	}
+})
+
 test("unknown and path-like runIds give an error result, not a crash", async () => {
 	const mcp = await connect(stubRun().launch)
 	try {
@@ -394,7 +430,7 @@ test("bin/bringup-mcp.js speaks MCP on stdio: handshake, every tool listed, safe
 		const instructions = client.getInstructions() ?? ""
 		assert.match(instructions, /start_design[\s\S]*design_status[\s\S]*run_summary/)
 		assert.match(instructions, /free/)
-		assert.match(instructions, /ask the user first/)
+		assert.match(instructions, /ask the user whether to download the missing tools/)
 		assert.deepEqual(names, ["approve_plan", "continue_design", "design_history", "design_status", "export_package", "get_pictures", "get_report", "list_events", "list_part_refs", "list_starters", "plan_design", "read_contract", "request_change", "run_summary", "start_design", "start_system", "stop_design"])
 		const refused: any = await client.callTool({ name: "start_design", arguments: { brief: "x", mock: false } })
 		assert.equal(refused.isError, true)

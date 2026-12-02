@@ -1,7 +1,7 @@
 // Why each thing on the board is there (engineer, 13 Nov 2026: "explanation for each individual component as to why it
 // was used when the component is selected", and "user should be aware of all the things that were done and why").
 // Every reason comes from something recorded when the decision was made, never written afterwards:
-// - recorded: the part's own reason, written by whoever chose it (Part.reason), usually quoting the brief;
+// - recorded: the part's own reason, written by whoever chose it (Part.reason), in its own words (never the brief's);
 // - added: an "Added for you" item (src/contract/added.ts), the generator's own decisions with how to turn them off;
 // - datasheet: a support passive's job and the datasheet or standard its value comes from (circuit.ts SUPPORT_SOURCES);
 // - rule: the generator's rule that puts a part of this role on every board of this kind (the power path, USB-C);

@@ -53,6 +53,9 @@ export interface CncAxis {
 	travelMm: number
 	homeAt: "min" | "max"
 	driver: { currentA: number; microsteps: number; uartAddr: number }
+	// A printer's acceleration on this axis, mm/s² (Marlin's DEFAULT_MAX_ACCELERATION; the printer checks take 1000 when
+	// it is left out). A mill's checks use their own estimate (ACCEL_MM_S2) and never read it.
+	accelMmS2?: number
 }
 
 interface SpecBase {
@@ -82,6 +85,11 @@ export interface PrintSpec extends SpecBase {
 	bed: { heater: string; watts: number; volts: number; maxC: number; sizeMm: [number, number]; thermistor: string }
 	extruder: { motor: string; stepsPerMm: number; driver: { currentA: number; microsteps: number; uartAddr: number } }
 	fans: { hotend: string; part: string }
+	// The firmware's safety settings (docs/printer.md gap 9), which Marlin's Configuration.h is written from:
+	// thermalRunaway → THERMAL_PROTECTION_HOTENDS / THERMAL_PROTECTION_BED (both must be on: src/cnc/print-checks.ts);
+	// hotendFanOnAboveC → EXTRUDER_AUTO_FAN_TEMPERATURE (at most 50 °C is the design value, over 60 °C a violation).
+	// Optional in the shape so that a printer without it gets a check that names it, not a shape error.
+	safety?: { thermalRunaway: { hotend: boolean; bed: boolean }; hotendFanOnAboveC?: number }
 	estop?: string
 	firmware: "marlin"
 }

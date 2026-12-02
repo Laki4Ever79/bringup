@@ -56,8 +56,32 @@ const q = (s: string) => JSON.stringify(s)
 
 // A vetted catalog footprint wins over whatever the contract says, so placeholders like "module" still build.
 // An MCU with a profile and no catalog entry takes its package's footprint from the profile.
+// The makers' own land patterns for tscircuit's generic package strings (C-class footprint check, 1 Dec 2026;
+// ops/footprint-audit-2026-12-01/C-CLASS.md): a design recorded with the generic string (a saved contract, a test
+// fixture) is drawn with the maker's pads too. Each is tscircuit's own footprint with the maker's numbers:
+// - SMA: MDD SS52-SS5200 (Rev 2024A4) suggested pads 1.52 x 1.68 mm, 3.93 mm apart (tscircuit's 2.5 mm pads reached
+//   0.45 mm under the body each side);
+// - SMB: TWGMC SS52-SS520 and MDD SMBJ (Rev 2025A7) agree: 2.4 x 2.8 mm, 4.6 mm apart (tscircuit's were 0.5 mm narrower);
+// - SOD-123 is NOT mapped yet, a known gap: JSCJ BZT52 (Rev 2.1) gives 0.8 x 1.0 mm, 3.24 mm apart
+//   ("sod123_p3.24mm_pl0.8mm_pw1mm"; Diodes' DS30086 within 0.09 mm), but with it the real CNC board (cnc3-real)
+//   leaves 8-9 GND pads at the MCU and TMC2209s unconnected on 4 layers. Same placement, faults 7-20 mm from any
+//   SOD-123, so it is Freerouting's sensitivity, not the land. docs/backlog.md has the item to make it route;
+// - the DRV8833's PowerPAD: TI PWP0016C's exposed metal is 2.46 mm across the rows by 2.31 along (it was turned);
+// - the PCA9685's TSSOP-28: NXP SOT361-1's reflow footprint, 1.35 x 0.40 mm pads, centres 5.85 mm apart;
+// - ST's LQFP48 and LQFP64: 1.2 x 0.3 mm pads, centres 8.5 / 11.5 mm apart (DS5319 Fig 56, DS10693 Fig 68; KiCad's
+//   1.475 mm pads, 0.17 mm further in). An LQFP32 differs per ST datasheet and comes from the part's catalog row.
+export const MAKER_LAND: Record<string, string> = {
+	sma: "sma_p3.93mm_pl1.52mm_pw1.68mm",
+	smb: "smb_p4.6mm_pl2.4mm_pw2.8mm",
+	"tssop16_w4.3mm_p0.65mm_pl1.5mm_pw0.45mm_thermalpad2.31mmx2.46mm": "tssop16_w4.3mm_p0.65mm_pl1.5mm_pw0.45mm_thermalpad2.46mmx2.31mm",
+	"tssop28_w4.3mm_p0.65mm_pl1.5mm_pw0.45mm": "tssop28_w4.5mm_p0.65mm_pl1.35mm_pw0.4mm",
+	"lqfp48_w7.05mm_h7.05mm_p0.5mm_pl1.475mm_pw0.3mm": "lqfp48_w7.5mm_h7.5mm_p0.5mm_pl1.2mm_pw0.3mm",
+	"lqfp64_w10.05mm_h10.05mm_p0.5mm_pl1.475mm_pw0.3mm": "lqfp64_w10.5mm_h10.5mm_p0.5mm_pl1.2mm_pw0.3mm",
+}
+export const makerLand = (footprint: string): string => MAKER_LAND[footprint] ?? footprint
+
 export function footprintFor(p: Part): string {
-	return CATALOG.find((c) => c.mpn === p.mpn)?.footprint ?? (p.role === "mcu" ? chipProfile(p)?.package.footprint : undefined) ?? p.footprint
+	return makerLand(CATALOG.find((c) => c.mpn === p.mpn)?.footprint ?? (p.role === "mcu" ? chipProfile(p)?.package.footprint : undefined) ?? p.footprint)
 }
 
 // The profile of a part that is a bare chip (not a module): its pads are labelled and powered from the profile.
@@ -206,7 +230,7 @@ const SUPPORT = {
 	// The arm's brick input protection (arm task 6, lead decision 25 Nov 2026; armInrush): a TVS across the input, cathode
 	// (pad 1, the band) on the brick's net, and a bulk electrolytic whose ESR damps the cable's ringing on a hot plug.
 	// MDD SMBJ20A (LCSC C364296): VRWM 20.0 V, VBR 22.2-24.5 V at 1 mA, VC 32.4 V at IPP 18.6 A, 600 W (MDD SMBJ datasheet).
-	tvs: { kind: "diode", value: "SMBJ20A", lcsc: "C364296", mpn: "SMBJ20A", footprint: "smb" },
+	tvs: { kind: "diode", value: "SMBJ20A", lcsc: "C364296", mpn: "SMBJ20A", footprint: "smb_p4.6mm_pl2.4mm_pw2.8mm" },
 	// Panasonic EEEFK1V101P (LCSC C128462): 100 uF 35 V, case F 8 x 10.2 mm, 0.16 ohm at 100 kHz, 600 mA ripple (FK datasheet).
 	bulkElec: { kind: "capacitor", value: "100uF", lcsc: "C128462", mpn: "EEEFK1V101P", footprint: "cap_elec_8x10" },
 	led: { kind: "resistor", value: "1k", lcsc: "C11702", mpn: "0402WGF1001TCE", footprint: "0402" },
@@ -531,7 +555,7 @@ export function supportParts(s: ContractSnapshot): Support[] {
 		// the check (inrush.ts) says so. An arm's and a CNC's brick alike.
 		const { jack, net: inNet } = brick
 		const t = armInputTvs(s.values.arm ? s.values.arm.input : { volts: brick.volts })
-		const tvs: SupportSpec = t ? { kind: "diode", value: t.mpn, lcsc: t.lcsc, mpn: t.mpn, footprint: "smb" } : SUPPORT.tvs
+		const tvs: SupportSpec = t ? { kind: "diode", value: t.mpn, lcsc: t.lcsc, mpn: t.mpn, footprint: "smb_p4.6mm_pl2.4mm_pw2.8mm" } : SUPPORT.tvs
 		jobs.push({ job: `${inNet} TVS (${jack.ref}: a hot-plugged brick's spike under the rail chips' maximum)`, spec: tvs, a: { net: inNet }, b: GND, near: jack.ref })
 		jobs.push({ job: `${inNet} bulk electrolytic (${jack.ref}: damps the cable's ringing)`, spec: SUPPORT.bulkElec, a: { net: inNet }, b: GND, near: jack.ref })
 	}
@@ -1137,7 +1161,7 @@ const FOOTPRINT_SIZE: Record<string, [number, number]> = {
 	// feet 0.4-1.27 mm): TI's D-package 1.55 x 0.6 mm pads, centres ±2.7 mm. The footprinter's soic16 ended its pads at
 	// ±2.65, short of the ±2.9-3.1 mm toes (29 Nov 2026). Pads + 0.25 mm a side across.
 	"soic16_w6.95mm_p1.27mm_pl1.55mm_pw0.6mm": [7.5, 10.4],
-	sma: [7, 3.5],
+	"sma_p3.93mm_pl1.52mm_pw1.68mm": [7, 3.5],
 	"pinrow2_p5.08mm": [11.16, 8],
 	// 2512 (the spindle shunt): tscircuit's courtyard, measured 27 Nov 2026.
 	"2512": [7.66, 3.86],
@@ -1161,14 +1185,13 @@ const FOOTPRINT_SIZE: Record<string, [number, number]> = {
 	// SMB (DO-214AA, the input TVS, the bucks' catch Schottky): tscircuit's courtyard, 7.3 x 4.5 mm (footprinter smb). The
 	// pads alone (6.8 x 2.3 mm plus 0.25 mm a side, 7.3 x 2.8) let two diodes sit 1.7 mm apart, courtyards overlapping, and
 	// tscircuit refused the arm's board ("Courtyard of D4 overlaps with courtyard of D6", 30 Nov 2026).
-	smb: [7.3, 4.5],
+	"smb_p4.6mm_pl2.4mm_pw2.8mm": [7.3, 4.5],
 	// SOD-123 (a Schottky): pads and body about 4.4 × 1.6 mm (an estimate of the footprinter's sod123).
-	sod123: [4.4, 1.6],
-	// TSSOP-28 (the PCA9685, NXP SOT361-1: HE 6.2-6.6, Lp 0.5-0.75, bp 0.19-0.30, e 0.65; NXP gives no land pattern): the
-	// IPC-7351 nominal pattern for that drawing, the same as TI's for its 4.4 mm TSSOPs: 1.5 x 0.45 mm pads, centres ±2.9
-	// mm. Pads + 0.25 mm a side across (7.8), the 9.7 mm body + 0.25 an end along (29 Nov 2026; it was 10.4 x 7.9, an
-	// estimate, turned and on pads past the toes).
-	"tssop28_w4.3mm_p0.65mm_pl1.5mm_pw0.45mm": [7.8, 10.2],
+	"sod123": [4.4, 1.6],
+	// TSSOP-28 (the PCA9685): NXP's SOT361-1 reflow soldering footprint (package information, Fig 2: 1.35 x 0.40 mm pads,
+	// centres 5.85 mm apart; 1 Dec 2026, it was the IPC-7351 nominal 1.5 x 0.45 at 5.8). Pads + 0.25 mm a side across
+	// (7.7), the 9.7 mm body + 0.25 an end along.
+	"tssop28_w4.5mm_p0.65mm_pl1.35mm_pw0.4mm": [7.7, 10.2],
 	// A 3-pin 2.54 mm header (a servo's plug).
 	pinrow3: [8.6, 3.6],
 	// SC-70-6 (the LM66100 ideal diode): about 2.8 × 2.6 mm with pads (an estimate of the footprinter's sot363).
@@ -1196,7 +1219,7 @@ const FOOTPRINT_SIZE: Record<string, [number, number]> = {
 	smd3225_4p: [3.6, 2.9],
 	// The DRV8833's TSSOP-16 on TI's PWP0016C example land pattern (1.5 x 0.45 mm pads, centres ±2.9 mm, 0.65 mm pitch;
 	// the 2.31 x 2.46 mm thermal pad its mask opening): pads across x (7.3 + 0.25 a side), 8 rows along y.
-	"tssop16_w4.3mm_p0.65mm_pl1.5mm_pw0.45mm_thermalpad2.31mmx2.46mm": [7.8, 5.6],
+	"tssop16_w4.3mm_p0.65mm_pl1.5mm_pw0.45mm_thermalpad2.46mmx2.31mm": [7.8, 5.6],
 	// A SOIC-8 CAN transceiver (SN65HVD230, TI's D package): pad centres 2.7 mm either side (TI's land pattern), 1.27 mm
 	// pitch; the box takes the pads and the 4.9 mm body.
 	"soic8_w6.95mm_p1.27mm_pl1.55mm_pw0.6mm": [7.5, 5.4],
@@ -1208,7 +1231,7 @@ const FOOTPRINT_SIZE: Record<string, [number, number]> = {
 }
 const DEFAULT_SIZE: [number, number] = [3, 3]
 // Whether the space model knows a footprint's size (its table or a chip profile's package); else it gets DEFAULT_SIZE.
-export const knowsFootprintSize = (footprint: string) => footprint in FOOTPRINT_SIZE || packageSize(footprint) !== null
+export const knowsFootprintSize = (footprint: string) => makerLand(footprint) in FOOTPRINT_SIZE || packageSize(footprint) !== null
 
 // A dual-row IC's pad centre at rotation 0 (tscircuit's soic/tssop: pin 1 top-left, down the left side, then up the
 // right), from the footprint's pin count, w, pitch (p) and pad length (pl). Null for other footprints. Before 29 Nov
@@ -1458,7 +1481,7 @@ export function quadSize(footprint: string): [number, number] | null {
 const PAD_EXTENT: Record<string, [number, number]> = { "0805": [3.35, 1.9], sot23: [4.1, 3.0], spm7054: [9.3, 7.6], xt60pw_m: [9.6, 17.0], sot23_5: [4.1, 3.0], sot23_6: [4.1, 3.0], sot363: [3.2, 2.6], sod123: [4.7, 1.7], "0402": [2.1, 1.1] }
 // A part's copper and courtyard extent at rotation 0, where it is more than its placement box: a dual-row IC's from its own
 // pin geometry, a small part's from the audit table. Null: the box already covers it.
-export const copperExtent = (footprint: string): [number, number] | null => dualRowExtent(footprint) ?? PAD_EXTENT[footprint] ?? null
+export const copperExtent = (footprint: string): [number, number] | null => dualRowExtent(makerLand(footprint)) ?? PAD_EXTENT[makerLand(footprint)] ?? null
 
 export function dualRowExtent(footprint: string): [number, number] | null {
 	const m = /^(tssop|soic)(\d+)(?:_w([\d.]+)mm)?(?:_p([\d.]+)mm)?/.exec(footprint)
@@ -1471,10 +1494,10 @@ export function dualRowExtent(footprint: string): [number, number] | null {
 }
 
 // A footprint's placement box at rotation 0 (the table, a chip profile's package, or the default), for audits.
-export const footprintBox = (footprint: string): [number, number] => FOOTPRINT_SIZE[footprint] ?? packageSize(footprint) ?? DEFAULT_SIZE
+export const footprintBox = (footprint: string): [number, number] => FOOTPRINT_SIZE[makerLand(footprint)] ?? packageSize(footprint) ?? DEFAULT_SIZE
 
 function sizeAt(footprint: string, rotation: number): [number, number] {
-	const [w, h] = FOOTPRINT_SIZE[footprint] ?? packageSize(footprint) ?? DEFAULT_SIZE
+	const [w, h] = FOOTPRINT_SIZE[makerLand(footprint)] ?? packageSize(footprint) ?? DEFAULT_SIZE
 	return Math.abs(rotation) % 180 === 90 ? [h, w] : [w, h]
 }
 

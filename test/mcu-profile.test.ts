@@ -16,7 +16,8 @@ test("STM32G031K8 pins carry ST's names, the port×16+n index and their LQFP32 p
 	assert.equal(pin("PB3")?.index, 19)
 	assert.deepEqual(pin("PB9")?.pads, ["1"])
 	assert.ok(pin("PB7")?.signals.includes("I2C1_SDA"))
-	assert.equal(p.package.footprint, "lqfp32_w7.05mm_h7.05mm_p0.8mm_pl1.475mm_pw0.55mm")
+	// ST's own LQFP32 land for the G031 (DS12992 Fig 44: 1.2 x 0.45 mm pads, centres 8.6 mm apart), 1 Dec 2026.
+	assert.equal(p.package.footprint, "lqfp32_w7.6mm_h7.6mm_p0.8mm_pl1.2mm_pw0.45mm")
 	assert.equal(p.vendor, "st")
 })
 

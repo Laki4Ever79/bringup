@@ -6,11 +6,22 @@ protection, Marlin on an STM32F411, one 24 V brick, one USB-C cable. As with the
 one-shot by the real agents; the scripted design is the pipeline's test, and every piece of knowledge it hand-writes is a
 gap the agents lack.
 
-## Before (29 Nov 2026, adopt)
+## Where it stands (2 Dec 2026)
 
-`briefs/printer.md` designs the BLE temperature and humidity logger (ESP32-C3-MINI-1) in the mock: `scriptedDesignFor`
-has no printer, and `briefKind` (the plan's estimate) calls it a board. No contract field holds a printer, and the
-architect's prompt sends a machine tool to `cncTargets` only for a "CNC router, engraver or plotter".
+Built: the contract fields and the router (gaps 1-2: `cnc` with `process: "print"`), the scripted printer for the mock
+(gap 3), belts and pulleys (gap 4), the power (a 280 W GST280A24 brick on a Mini-Fit header, a 150 W bed), and the
+printer's checks (gap 9, `src/cnc/print-checks.ts`, this change). Open, with owners:
+
+- lead-4: the heater MOSFETs, thermistor inputs, fans, the extruder's wiring and the bed's copper (gaps 5-8 and 10). The
+  checks find the heaters' parts by role: `heater-hotend`, `heater-bed` (a logic-level N-MOSFET each) and
+  `bed-power-plug` (`PRINTER_ROLES` in src/cnc/print-checks.ts). Until they exist the printer mock shows three
+  print-heater violations naming those roles.
+- Firmware (gap 11): waits on the user's yes to clone Marlin. Its Configuration.h writes THERMAL_PROTECTION_HOTENDS and
+  THERMAL_PROTECTION_BED from `cnc.safety.thermalRunaway`, and EXTRUDER_AUTO_FAN_TEMPERATURE from
+  `cnc.safety.hotendFanOnAboveC`. Licence (audit item L1): a Marlin binary we serve needs its source alongside, so the
+  gallery pack keeps `firmwareBinaries: false` for the printer.
+- cad: the simulation and the frame (gaps 12-13).
+- The gallery card and the home page (gap 14), after the simulated print.
 
 ## Decisions, with their reasons
 
@@ -27,7 +38,7 @@ architect's prompt sends a machine tool to `cncTargets` only for a "CNC router, 
   profile for. Marlin is GPLv3, so it's cloned into the gitignored tools/ only, never vendored, and the clone is asked for
   first. It also reuses the CNC's firmware path: a configuration generated from the pin map (Configuration.h and pins
   like grblHAL's map.h), the machinefw build kind, and a Renode run.
-- **A 24 V bed, nothing on mains.** A 180 × 180 mm bed at 24 V draws about 6-9 A (150-220 W: an estimate, to source).
+- **A 24 V bed, nothing on mains.** A 180 × 180 mm bed at 24 V: 150 W, 6.25 A (the biggest desktop brick sets it; see the Log, 30 Nov).
   That needs a MOSFET, copper and a connector sized for it, but no mains wiring, thermal fuse or SSR on a hobbyist's
   board. A mains bed is out of scope, and the check refuses one.
 - **The STM32F411 (catalog/mcu/stm32f411ceu6.json), the CNC's MCU.** A printer needs about 22 GPIOs: 4 × STEP/DIR, the
@@ -56,12 +67,12 @@ architect's prompt sends a machine tool to `cncTargets` only for a "CNC router, 
 | 2 | The architect can't say "printer": the prompt, the brief router (scriptedDesignFor, briefKind "printer", designKind), a printer's requirements peripherals | src/agents/roles.ts, design-kind.ts | agents |
 | 3 | No scripted printer design for the mock | src/inference/scripts.ts | pipeline test |
 | 4 | Belts and pulleys: GT2 6 mm belt and 20-tooth pulleys for X and Y (steps per mm from the pulley, not a screw), idlers | catalog/mechanics.json | catalog |
-| 5 | Heaters: a 24 V 40 W hotend cartridge, a 24 V ~180 × 180 mm bed (watts and resistance sourced), each switched by a logic-level MOSFET sized to its current (the bed's ~8 A), with a gate resistor and a pull-down | catalog/parts.json, board generator | catalog, board |
+| 5 | Heaters: a 24 V 40 W hotend cartridge, a 24 V ~180 × 180 mm bed (watts and resistance sourced), each switched by a logic-level MOSFET sized to its current (the bed's 6.25 A: 150 W at 24 V), with a gate resistor and a pull-down | catalog/parts.json, board generator | catalog, board |
 | 6 | Thermistors: 100 kΩ NTC (B 3950) for the hotend and the bed, each on an ADC pin through a 4.7 kΩ pull-up and an RC filter, with its plug | catalog, board generator | catalog, board |
 | 7 | Fans: a 24 V hotend fan (on whenever the hotend is above 50 °C, a firmware setting) and a part-cooling fan on PWM, each through a small MOSFET with a flyback diode | catalog, board generator | catalog, board |
 | 8 | The extruder: a fourth stepper and driver (E), its steps per mm from the gear ratio, and the direct-drive mount as a printed part | catalog, src/cnc/board.ts (cncMotors gains E) | catalog, board |
 | 9 | Checks a printer needs: thermal-runaway enabled in the generated config (refuse a build without it); each heater's MOSFET RDS(on)·I² and the bed's copper and connector against its current; the brick's budget (bed + hotend + motors + fans); heat-up time against the bed's watts (an estimate, labelled); the bed's mass against Y's acceleration and torque; a mains bed refused; thermistor ADC range at 260 °C; the hotend fan tied to the hotend's temperature | src/cnc/checks.ts or src/printer/checks.ts | checks |
-| 10 | Wide copper for the bed (~8 A) and the 24 V input: the CNC's VMOT case, reused | src/codegen/circuit.ts (bringup-board) | board (reuse) |
+| 10 | Wide copper for the bed (6.25 A) and the 24 V input: the CNC's VMOT case, reused | src/codegen/circuit.ts (bringup-board) | board (reuse) |
 | 11 | Firmware: Marlin's Configuration.h and pins file generated from the contract (pins, steps per mm, TMC2209 currents and addresses, thermistor type 1, PID defaults, thermal protection on, homing, the probe, bed size), built by the machinefw kind; a `marlin` setup pack (clone pinned by commit, asked first: GPLv3, into tools/) | src/printer/marlin.ts, src/tools/machine-fw.ts, src/setup/domains.ts | firmware |
 | 12 | Simulation: Marlin in Renode (the STM32F412 model, as for grblHAL), a short G-code print (a skirt and a square), the thermistor ADC fed a heating curve, and a thermal-runaway test: hold the ADC flat while the heater is on, and Marlin must halt (the CNC's stall-stop test, reused). The path drawn like the CNC's toolpath | src/tools/printer-sim.ts | sim |
 | 13 | A frame and bed as printed and bought parts (2020 extrusion, the bed carriage, the X gantry, the extruder mount), and a picture | py/parts, the arm's printed-part path | CAD |
@@ -69,11 +80,13 @@ architect's prompt sends a machine tool to `cncTargets` only for a "CNC router, 
 
 ## Order
 
-1. The contract fields (gap 1) and the router (gap 2), so the mock stops designing a logger.
-2. The catalog (gaps 4-8), each number with its source.
-3. The scripted design (gap 3), and the mock run: every builder or check that fails on it is logged below with its fix.
-4. Checks (gap 9), then the firmware (gap 11, after the user's yes to clone Marlin), then the simulation (gap 12).
-5. The frame (gap 13) and the gallery card (gap 14).
+1. Done: the contract fields and the router (gaps 1-2), the scripted design and its first mocks (gap 3), belts (gap 4),
+   the brick and the 150 W bed.
+2. Done: the checks (gap 9).
+3. Now, lead-4: the board's heater switches, thermistors, fans, the extruder's wiring and the bed's copper (gaps 5-8,
+   10), until the printer mock clears the role-based checks.
+4. Then the firmware (gap 11, after the user's yes to clone Marlin), and cad's simulation and frame (gaps 12-13).
+5. The gallery card and the home page (gap 14) after the simulated print.
 6. The agents' prompts last, then real runs only with the user's own yes.
 
 ## Log
@@ -109,3 +122,20 @@ Each failure on the way, with its general fix.
     can't carry 11.67 A (the CNC's DC-091-A250 is rated 8 A). So the printer's J2 is a DLL-5566-6A Mini-Fit header
     (C22365701, 9 A per contact, JLCPCB's footprint in catalog/footprints/dll5566-6a.json). Bricks now match by
     `mates` as well as by barrel `plugMm`. Check the plug's polarity against pin 1 at bring-up.
+- 2 Dec: gap 9, the checks (src/cnc/print-checks.ts, run only for `process: "print"`; the mill's checks and counts are
+  unchanged). Thermal runaway required on both heaters and the hotend fan on at 50 °C or lower (51-60 °C a warning), both
+  in a new `cnc.safety` field ({thermalRunaway: {hotend, bed}, hotendFanOnAboveC}), which Marlin's configuration will be
+  written from. Each heater's switch by role (`heater-hotend`, `heater-bed`): its catalog current (≤ 70 %), its RDS(on)
+  specified at the gate drive (the MCU's 3.3 V, or 5 V behind a `heater-gate-driver`), and its junction, 40 °C +
+  I²·RDS(on)·1.5·RthJA ≤ 110 °C from the catalog's rthJaCW (estimate; per-package bounds only when the catalog has no
+  RthJA); a `heater-gate-driver` counts for a switch only when its output reaches that switch's gate net. The bed's
+  plug (`bed-power-plug`) per contact: the catalog's ratedAPerContact times min(its pins on the bed's supply rail, its
+  pins on the `heater-bed` MOSFET's drain net), as the bed is low-side switched (one pair assumed when either net can't
+  be traced). The brick's budget now counts the extruder's motor and the fans
+  (2 W + 3.6 W, estimates): 279 W of 280. The bed's heat-up (lumped, a warning over 10 min: 153 s for the scripted 150 W
+  bed); the moving bed against Y's motor through its pulley at 1000 mm/s² by default (`axes[].accelMmS2` sets it; the
+  generic axis check no longer adds the mill's 3 kg gantry to a printer's Y); the thermistors' counts per °C (3.12 at
+  260 °C for a 100 kΩ B3950 on 4.7 kΩ: a violation under 1, a warning under 3; a PT1000 or thermocouple isn't modelled).
+  Warnings wake nobody. The bed's watts agree on 150 W everywhere (the test printer said 180). For lead-4: the AO4468 fails
+  as the bed's switch (6.25 A over 5.95 A, and ~141 °C junction), and passes for the hotend only behind a 5 V gate driver.
+  Note for gap 10 (lead-4): the bed's copper is the board's own track-width check, sized for 6.25 A, not this change's.

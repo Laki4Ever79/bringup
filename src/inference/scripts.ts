@@ -53,14 +53,14 @@ export const LOGGER_DESIGN: Omit<ContractValues, "parts" | "behavior" | "model" 
 		{ signal: "I2C_SCL", gpio: 9, partRef: "U2", partPin: "SCL" },
 	],
 	parts: [
-		{ ref: "U1", role: "mcu", mpn: "ESP32-C3-MINI-1", lcsc: "C2838502", footprint: "esp32_c3_mini_1", pins: ["GPIO0", "GPIO1", "GPIO2", "GPIO3", "GPIO4", "GPIO5", "GPIO6", "GPIO7", "GPIO8", "GPIO9", "GPIO10", "GPIO18", "GPIO19", "EN", "3V3", "GND"], reason: "Brief: \"Bluetooth Low Energy. A phone app reads the latest value and downloads the stored history\": a BLE module with 4 MB flash for the history and native USB for flashing" },
-		{ ref: "U2", role: "sensor", mpn: "SHT40-AD1B-R2", lcsc: "C2909890", footprint: "sht4x_dfn4", pins: ["SDA", "SCL", "VDD", "VSS"], reason: "Brief: \"Temperature and humidity sensing ... about ±0.2 °C and ±2 %RH\": the SHT40 gives ±0.2 °C and ±1.8 %RH typical over I2C" },
-		{ ref: "U3", role: "ldo", mpn: "RT9080-33GJ5", lcsc: "C841192", footprint: "sot23_5_dbv", pins: ["VIN", "GND", "EN", "NC", "VOUT"], reason: "Brief: \"Runs on one Li-ion cell for at least 6 months\": a 2 µA quiescent regulator for the 3.3 V rail, rated for the module's 0.5 A" },
-		{ ref: "U4", role: "charger", mpn: "TP4054-42-SOT25R", lcsc: "C32574", footprint: "sot23_5_dbv", pins: ["CHRG", "GND", "BAT", "VCC", "PROG"], reason: "Brief: \"USB-C for charging\": a single-cell Li-ion charger fed from VBUS" },
-		{ ref: "J1", role: "usb-c", mpn: "TYPE-C-31-M-12", lcsc: "C165948", footprint: "usbcmidmount", pins: ["VBUS", "GND", "CC1", "CC2", "DP", "DN"], reason: "Brief: \"USB-C for charging and for flashing firmware. Nobody should need a special cable\"" },
-		{ ref: "J2", role: "battery", mpn: "S2B-PH-K-S(LF)(SN)", lcsc: "C173752", footprint: "jst2_ph", pins: ["VBAT", "GND"], reason: "Brief: \"one Li-ion cell ... a small single-cell pouch, around 500 mAh\": a JST PH socket for the cell's lead" },
-		{ ref: "D1", role: "led", mpn: "KT-0603R", lcsc: "C2286", footprint: "0603", pins: ["A", "K"], reason: "Brief: \"A status LED that blinks briefly on each reading\"" },
-		{ ref: "D2", role: "charge-led", mpn: "KT-0603R", lcsc: "C2286", footprint: "0603", pins: ["A", "K"], reason: "Brief: \"... and shows charging state\": lit by the charger itself while charging, even with the MCU asleep" },
+		{ ref: "U1", role: "mcu", mpn: "ESP32-C3-MINI-1", lcsc: "C2838502", footprint: "esp32_c3_mini_1", pins: ["GPIO0", "GPIO1", "GPIO2", "GPIO3", "GPIO4", "GPIO5", "GPIO6", "GPIO7", "GPIO8", "GPIO9", "GPIO10", "GPIO18", "GPIO19", "EN", "3V3", "GND"], reason: "A BLE module, so a phone reads the latest reading and the history; its 4 MB flash holds the history and its native USB flashes it" },
+		{ ref: "U2", role: "sensor", mpn: "SHT40-AD1B-R2", lcsc: "C2909890", footprint: "sht4x_dfn4", pins: ["SDA", "SCL", "VDD", "VSS"], reason: "Measures temperature and humidity over I2C: ±0.2 °C and ±1.8 %RH typical, inside the ±0.2 °C and ±2 %RH asked for" },
+		{ ref: "U3", role: "ldo", mpn: "RT9080-33GJ5", lcsc: "C841192", footprint: "sot23_5_dbv", pins: ["VIN", "GND", "EN", "NC", "VOUT"], reason: "A 2 µA quiescent regulator for the 3.3 V rail, so one Li-ion cell lasts the 6 months asked for; rated for the module's 0.5 A" },
+		{ ref: "U4", role: "charger", mpn: "TP4054-42-SOT25R", lcsc: "C32574", footprint: "sot23_5_dbv", pins: ["CHRG", "GND", "BAT", "VCC", "PROG"], reason: "Charges the single Li-ion cell from the USB-C port's VBUS" },
+		{ ref: "J1", role: "usb-c", mpn: "TYPE-C-31-M-12", lcsc: "C165948", footprint: "usbcmidmount", pins: ["VBUS", "GND", "CC1", "CC2", "DP", "DN"], reason: "One ordinary USB-C port for charging and flashing, so no special cable is needed" },
+		{ ref: "J2", role: "battery", mpn: "S2B-PH-K-S(LF)(SN)", lcsc: "C173752", footprint: "jst2_ph", pins: ["VBAT", "GND"], reason: "A JST PH socket for the lead of the single-cell pouch (about 500 mAh)" },
+		{ ref: "D1", role: "led", mpn: "KT-0603R", lcsc: "C2286", footprint: "0603", pins: ["A", "K"], reason: "The status LED the firmware blinks on each reading" },
+		{ ref: "D2", role: "charge-led", mpn: "KT-0603R", lcsc: "C2286", footprint: "0603", pins: ["A", "K"], reason: "Shows charging: lit by the charger itself while it charges, even with the MCU asleep" },
 		// Support passives. Codegen claims them by LCSC number in job order: LED (R1), charge LED (R7), CC1, CC2, PROG,
 		// I2C pull-ups, bypass caps, the module's EN reset RC (R10 10k, C4 1uF), the USB-sense divider (R8 68k, R9 100k).
 		{ ref: "R1", role: "resistor", mpn: "0402WGF1001TCE", lcsc: "C11702", footprint: "0402", pins: ["pin1", "pin2"] },
@@ -323,7 +323,7 @@ export const ROVER_BOARD = {
 	// The logger's parts without the USB-wake divider (R8, R9): the rover never deep-sleeps, so USB needs no wake line.
 	parts: [
 		...LOGGER_DESIGN.parts.filter((p) => !["R8", "R9"].includes(p.ref)),
-		{ ref: "U5", role: "motor-driver", mpn: "DRV8833PWPR", lcsc: "C50506", footprint: "tssop16_w4.3mm_p0.65mm_pl1.5mm_pw0.45mm_thermalpad2.31mmx2.46mm", pins: ["nSLEEP", "AOUT1", "AISEN", "AOUT2", "BOUT2", "BISEN", "BOUT1", "nFAULT", "BIN1", "BIN2", "VCP", "VM", "GND", "VINT", "AIN2", "AIN1"] },
+		{ ref: "U5", role: "motor-driver", mpn: "DRV8833PWPR", lcsc: "C50506", footprint: "tssop16_w4.3mm_p0.65mm_pl1.5mm_pw0.45mm_thermalpad2.46mmx2.31mm", pins: ["nSLEEP", "AOUT1", "AISEN", "AOUT2", "BOUT2", "BISEN", "BOUT1", "nFAULT", "BIN1", "BIN2", "VCP", "VM", "GND", "VINT", "AIN2", "AIN1"] },
 		{ ref: "JM1", role: "connector", mpn: "B2B-PH-K-S(LF)(SN)", lcsc: "C131337", footprint: "jst2_ph", pins: ["1", "2"] },
 		{ ref: "JM2", role: "connector", mpn: "B2B-PH-K-S(LF)(SN)", lcsc: "C131337", footprint: "jst2_ph", pins: ["1", "2"] },
 		{ ref: "JT1", role: "connector", mpn: "SM04B-SRSS-TB(LF)(SN)", lcsc: "C160404", footprint: "jst4_sh", pins: ["GND", "VCC", "IO1", "IO2"] },
@@ -394,16 +394,16 @@ export const EUROBOT_BOARD = {
 		// Two servos and a spare motor through a PCA9685 on the I2C bus (the ESP32-C3 has no pins left: GPIO2 is a strap,
 		// GPIO3 the LED): U7 drives JV1/JV2 on channels 0-1 and U6 (a second DRV8833) on 2-3; U9, a 5 V 5.5 A step-down
 		// module, powers the servos and is switched off by the emergency stop through its EN.
-		{ ref: "U6", role: "motor-driver", mpn: "DRV8833PWPR", lcsc: "C50506", footprint: "tssop16_w4.3mm_p0.65mm_pl1.5mm_pw0.45mm_thermalpad2.31mmx2.46mm", pins: ["nSLEEP", "AOUT1", "AISEN", "AOUT2", "BOUT2", "BISEN", "BOUT1", "nFAULT", "BIN1", "BIN2", "VCP", "VM", "GND", "VINT", "AIN2", "AIN1"], reason: "Brief (nice to have): \"a spare motor output\": its channel A, inputs from U7 channels 2-3" },
-		{ ref: "U7", role: "pwm-driver", mpn: "PCA9685PW,118", lcsc: "C2678753", footprint: "tssop28_w4.3mm_p0.65mm_pl1.5mm_pw0.45mm", pins: ["A0", "A1", "A2", "A3", "A4", "LED0", "LED1", "LED2", "LED3", "LED4", "LED5", "LED6", "LED7", "VSS", "LED8", "LED9", "LED10", "LED11", "LED12", "LED13", "LED14", "LED15", "OE", "A5", "EXTCLK", "SCL", "SDA", "VDD"], reason: "Brief (nice to have): servo outputs and a spare motor: 16 PWM channels on the I2C bus, address 0x40" },
+		{ ref: "U6", role: "motor-driver", mpn: "DRV8833PWPR", lcsc: "C50506", footprint: "tssop16_w4.3mm_p0.65mm_pl1.5mm_pw0.45mm_thermalpad2.46mmx2.31mm", pins: ["nSLEEP", "AOUT1", "AISEN", "AOUT2", "BOUT2", "BISEN", "BOUT1", "nFAULT", "BIN1", "BIN2", "VCP", "VM", "GND", "VINT", "AIN2", "AIN1"], reason: "Drives the spare motor output on its channel A, inputs from U7 channels 2-3" },
+		{ ref: "U7", role: "pwm-driver", mpn: "PCA9685PW,118", lcsc: "C2678753", footprint: "tssop28_w4.5mm_p0.65mm_pl1.35mm_pw0.4mm", pins: ["A0", "A1", "A2", "A3", "A4", "LED0", "LED1", "LED2", "LED3", "LED4", "LED5", "LED6", "LED7", "VSS", "LED8", "LED9", "LED10", "LED11", "LED12", "LED13", "LED14", "LED15", "OE", "A5", "EXTCLK", "SCL", "SDA", "VDD"], reason: "16 PWM channels on the I2C bus (address 0x40) for the servo outputs and the spare motor, since the MCU has no pins left" },
 		{ ref: "U9", role: "servo-supply", mpn: "POLOLU-4091 D36V50F5", lcsc: null, footprint: "pinrow4", pins: ["EN", "VIN", "GND", "VOUT"], reason: "The servos' 5 V from the 2S pack, off when the emergency stop opens (its EN)" },
-		{ ref: "JV1", role: "servo", mpn: "PZ254V-11-03P", lcsc: "C492402", footprint: "pinrow3", pins: ["SIG", "V5", "GND"], reason: "Brief (nice to have): servo output 1" },
-		{ ref: "JV2", role: "servo", mpn: "PZ254V-11-03P", lcsc: "C492402", footprint: "pinrow3", pins: ["SIG", "V5", "GND"], reason: "Brief (nice to have): servo output 2" },
-		{ ref: "JM3", role: "connector", mpn: "SM06B-SRSS-TB(LF)(SN)", lcsc: "C160405", footprint: "jst6_sh", pins: ["GND", "ENCB", "ENCA", "VCC", "M2", "M1"], reason: "Brief (nice to have): a spare motor output, the drive motors' 6-pin plug" },
+		{ ref: "JV1", role: "servo", mpn: "PZ254V-11-03P", lcsc: "C492402", footprint: "pinrow3", pins: ["SIG", "V5", "GND"], reason: "The plug for servo 1, driven from U7 channel 0" },
+		{ ref: "JV2", role: "servo", mpn: "PZ254V-11-03P", lcsc: "C492402", footprint: "pinrow3", pins: ["SIG", "V5", "GND"], reason: "The plug for servo 2, driven from U7 channel 1" },
+		{ ref: "JM3", role: "connector", mpn: "SM06B-SRSS-TB(LF)(SN)", lcsc: "C160405", footprint: "jst6_sh", pins: ["GND", "ENCB", "ENCA", "VCC", "M2", "M1"], reason: "The spare motor's plug, the same 6-pin plug as the drive motors" },
 		// The 2S pack ends in an XT60: the battery plug is the XT60PW-M that mates it, as the contract tools make it (power-auto.ts).
-		...ROVER_BOARD.parts.map((p) => (p.role === "battery" ? { ...p, mpn: "XT60PW-M", lcsc: "C98732", footprint: "xt60pw_m", pins: ["GND", "VBAT"], reason: "The 2S pack's XT60 mates it directly: 30 A, where a JST PH carries 2 A (two servos at stall: 5.07 A)" } : p)).map((p) => (p.ref === "JM1" || p.ref === "JM2" ? { ...p, mpn: "SM06B-SRSS-TB(LF)(SN)", lcsc: "C160405", footprint: "jst6_sh", pins: ["GND", "ENCB", "ENCA", "VCC", "M2", "M1"], reason: `Brief: "encoders on both drive wheels": the ${p.ref === "JM1" ? "left" : "right"} encoder gearmotor's 6-pin plug (motor and encoder)` } : p)),
-		{ ref: "JE1", role: "estop", mpn: "B2B-XH-A(LF)(SN)", lcsc: "C158012", footprint: "pinrow2_p2.5_id1_od1.8", pins: ["VBAT", "VM"], reason: "Brief: \"Pressing it cuts power to the motors at once\": the emergency stop's NC contact between the cell and the motor driver's VM" },
-		{ ref: "JS1", role: "start", mpn: "PZ254V-11-02P", lcsc: "C492401", footprint: "pinrow2", pins: ["START", "GND"], reason: "Brief: \"Starts from a pull cord\": the cord's plug shorts START to GND until it is pulled" },
+		...ROVER_BOARD.parts.map((p) => (p.role === "battery" ? { ...p, mpn: "XT60PW-M", lcsc: "C98732", footprint: "xt60pw_m", pins: ["GND", "VBAT"], reason: "The 2S pack's XT60 mates it directly: 30 A, where a JST PH carries 2 A (two servos at stall: 5.07 A)" } : p)).map((p) => (p.ref === "JM1" || p.ref === "JM2" ? { ...p, mpn: "SM06B-SRSS-TB(LF)(SN)", lcsc: "C160405", footprint: "jst6_sh", pins: ["GND", "ENCB", "ENCA", "VCC", "M2", "M1"], reason: `The ${p.ref === "JM1" ? "left" : "right"} encoder gearmotor's 6-pin plug (motor and encoder), so each drive wheel is measured` } : p)),
+		{ ref: "JE1", role: "estop", mpn: "B2B-XH-A(LF)(SN)", lcsc: "C158012", footprint: "pinrow2_p2.5_id1_od1.8", pins: ["VBAT", "VM"], reason: "The emergency stop's plug: its NC contact sits between the cell and the motor driver's VM, so pressing it cuts the motors' power at once" },
+		{ ref: "JS1", role: "start", mpn: "PZ254V-11-02P", lcsc: "C492401", footprint: "pinrow2", pins: ["START", "GND"], reason: "The pull-cord start's plug: it shorts START to GND until the cord is pulled" },
 	],
 	// The rules set no mass: 1500 g is this base's own target (it weighs about 1.2 kg with the beacon it must carry).
 	motion: { ...ROVER_MOTION!, maxSizeMm: [290, 290] as [number, number], maxMassG: 1500, rules: "eurobot-2026", encoders: true as const },
@@ -467,9 +467,12 @@ export const PRINTER_MACHINE: NonNullable<ContractValues["cnc"]> = {
 	// 150 W, not 180: the biggest 24 V desktop brick (Mean Well GST280A24, 280 W) carries the heaters, motors and logic with
 	// the supply check's 1.25x headroom only up to a ~158 W bed (the first printer mock wanted a 12.8 A brick no one makes as
 	// a desktop brick); 150 W on 180 x 180 mm is 0.46 W/cm², more than a Prusa MK3's bed (~0.36).
-	bed: { heater: "24V 180x180 bed", watts: 150, volts: 24, maxC: 90, sizeMm: [180, 180], thermistor: "100k NTC 3950" },
+	bed: { heater: "24V 150W 180x180 bed", watts: 150, volts: 24, maxC: 90, sizeMm: [180, 180], thermistor: "100k NTC 3950" },
 	extruder: { motor: "17HS15-1504S1", stepsPerMm: 415, driver: { currentA: 0.8, microsteps: 16, uartAddr: 3 } },
 	fans: { hotend: "4010 24V", part: "5015 24V" },
+	// The firmware's safety (docs/printer.md gap 9): thermal-runaway protection on both heaters, the hotend fan on above
+	// 50 °C (Marlin's THERMAL_PROTECTION_HOTENDS / _BED and EXTRUDER_AUTO_FAN_TEMPERATURE are written from it).
+	safety: { thermalRunaway: { hotend: true, bed: true }, hotendFanOnAboveC: 50 },
 	estop: CNC_MACHINE.estop,
 	input: { kind: "dc-brick", volts: 24, amps: 11.67 }, // catalog powerBricks: MEANWELL-GST280A24-C6P, ±3 %
 	frame: { footprintMm: [400, 400], heightMm: 450 },
@@ -537,10 +540,10 @@ export const ARM_BOARD = {
 		{ signal: "I2C_SCL", gpio: 9, partRef: "U7", partPin: "SCL" },
 	],
 	parts: [
-		{ ref: "U1", role: "mcu", mpn: "ESP32-S3-MINI-1", lcsc: "C2913206", footprint: "esp32_s3_mini_1", pins: ["GPIO0", "GPIO1", "GPIO2", "GPIO3", "GPIO4", "GPIO5", "GPIO6", "GPIO7", "GPIO8", "GPIO9", "GPIO10", "GPIO11", "GPIO12", "GPIO13", "GPIO14", "GPIO15", "GPIO16", "GPIO17", "GPIO18", "GPIO19", "GPIO20", "GPIO21", "GPIO26", "GPIO33", "GPIO34", "GPIO35", "GPIO36", "GPIO37", "GPIO38", "GPIO39", "GPIO40", "GPIO41", "GPIO42", "GPIO43", "GPIO44", "GPIO45", "GPIO46", "GPIO47", "GPIO48", "EN", "3V3", "GND"], reason: "Brief: \"One USB-C cable to program and talk to the board\": the ESP32-S3's native USB programs it with no bridge, and its dual core runs the arm's inverse kinematics and moves" },
-		{ ref: "U7", role: "pwm-driver", mpn: "PCA9685PW,118", lcsc: "C2678753", footprint: "tssop28_w4.3mm_p0.65mm_pl1.5mm_pw0.45mm", pins: ["A0", "A1", "A2", "A3", "A4", "LED0", "LED1", "LED2", "LED3", "LED4", "LED5", "LED6", "LED7", "VSS", "LED8", "LED9", "LED10", "LED11", "LED12", "LED13", "LED14", "LED15", "OE", "A5", "EXTCLK", "SCL", "SDA", "VDD"], reason: "Brief: \"5 joints plus a gripper\" on \"hobby PWM servos\": six 50 Hz servo pulses on channels 0-5 from the I2C bus, address 0x40" },
+		{ ref: "U1", role: "mcu", mpn: "ESP32-S3-MINI-1", lcsc: "C2913206", footprint: "esp32_s3_mini_1", pins: ["GPIO0", "GPIO1", "GPIO2", "GPIO3", "GPIO4", "GPIO5", "GPIO6", "GPIO7", "GPIO8", "GPIO9", "GPIO10", "GPIO11", "GPIO12", "GPIO13", "GPIO14", "GPIO15", "GPIO16", "GPIO17", "GPIO18", "GPIO19", "GPIO20", "GPIO21", "GPIO26", "GPIO33", "GPIO34", "GPIO35", "GPIO36", "GPIO37", "GPIO38", "GPIO39", "GPIO40", "GPIO41", "GPIO42", "GPIO43", "GPIO44", "GPIO45", "GPIO46", "GPIO47", "GPIO48", "EN", "3V3", "GND"], reason: "Its native USB programs the board and talks to it over one USB-C cable with no bridge, and its dual core runs the arm's inverse kinematics and moves" },
+		{ ref: "U7", role: "pwm-driver", mpn: "PCA9685PW,118", lcsc: "C2678753", footprint: "tssop28_w4.5mm_p0.65mm_pl1.35mm_pw0.4mm", pins: ["A0", "A1", "A2", "A3", "A4", "LED0", "LED1", "LED2", "LED3", "LED4", "LED5", "LED6", "LED7", "VSS", "LED8", "LED9", "LED10", "LED11", "LED12", "LED13", "LED14", "LED15", "OE", "A5", "EXTCLK", "SCL", "SDA", "VDD"], reason: "Six 50 Hz servo pulses on channels 0-5, one per joint and the gripper, from the I2C bus (address 0x40)" },
 		...LOGGER_DESIGN.parts.filter((p) => ["U3", "J1", "D1", "R1", "R2", "R3", "R5", "R6", "C1", "C2", "C3", "R10"].includes(p.ref)).map((p) =>
-			p.ref === "J1" ? { ...p, reason: "Brief: \"One USB-C cable to program and talk to the board\"" } : p.ref === "D1" ? { ...p, reason: "Brief (nice to have): \"A status LED that shows ready, moving and fault\"" } : p.ref === "U3" ? { ...p, reason: "The 3.3 V rail for the S3 and the PCA9685 from the logic's 5 V, rated for the module's 0.5 A" } : p,
+			p.ref === "J1" ? { ...p, reason: "The one USB-C port that programs the board and talks to it" } : p.ref === "D1" ? { ...p, reason: "The status LED the firmware uses to show ready, moving and fault" } : p.ref === "U3" ? { ...p, reason: "The 3.3 V rail for the S3 and the PCA9685 from the logic's 5 V, rated for the module's 0.5 A" } : p,
 		),
 	],
 }
@@ -1143,7 +1146,7 @@ export function mockScripts(): Record<string, Script> {
 				const exact = /\bexact(ly)?\b|\bmust be\b|\bfixed\b|\bchassis\b|\b(existing|our own) (housing|enclosure|case)\b|\btakes a\b/i.test(line)
 				const size = stated ? { widthMm: Number(stated[1]), heightMm: Number(stated[2]), exact } : undefined
 				const { sizeReason: _reason, ...plain } = design.outline
-				const sized = stated ? { widthMm: size!.widthMm, heightMm: size!.heightMm, sizeReason: { kind: "engineer-size" as const, detail: `the brief asks for ${exact ? "exactly" : "about"} ${stated[1]} × ${stated[2]} mm` } } : {}
+				const sized = stated ? { widthMm: size!.widthMm, heightMm: size!.heightMm, sizeReason: { kind: "engineer-size" as const, detail: `held at the ${exact ? "exact" : "approximate"} ${stated[1]} × ${stated[2]} mm size asked for` } } : {}
 				// A robot's chassis is its body (the agents' rule: no case unless the brief asks for one); its brief's "case" words
 				// are about other things (the Eurobot base's battery "in a solid case", Eurobot General Rules 1.2 F.4.b).
 				const housing = robot ? null : enclosureFromText(instruction)

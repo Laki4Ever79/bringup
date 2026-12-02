@@ -1,5 +1,6 @@
 import { providerProblem } from "../inference/providers.ts"
 import { openViolations, warningsOf } from "../contract/violations.js"
+import { briefQuotesOut, eventBriefQuotesOut } from "../contract/brief-quote.ts"
 import { PRODUCT } from "../brand/names.js"
 import { continueSeed } from "../runner/continue.ts"
 import { armPictures, armSimPictures, assemblyPictures, casePictures, cncSimPictures, drivePictures, overviewPicture } from "../package/assembly-pictures.ts"
@@ -447,7 +448,10 @@ export function createBringupMcpServer(deps: BringupMcpDeps): McpServer {
 			if ("error" in b) return fail(b.error)
 			const text = await readFile(join(b.dir, "contract.json"), "utf8").catch(() => null)
 			if (text === null) return fail(`run ${runId} has no contract.json yet`)
-			return ok(text)
+			// The parts' reasons without brief quotes (a design made before the agents stopped quoting); the file stays.
+			let parsed: unknown
+			try { parsed = JSON.parse(text) } catch { return ok(text) }
+			return ok(JSON.stringify(briefQuotesOut(parsed), null, 2))
 		},
 	)
 
@@ -526,7 +530,8 @@ export function createBringupMcpServer(deps: BringupMcpDeps): McpServer {
 			const b = boardDir(r.dir, runId, board)
 			if ("error" in b) return fail(b.error)
 			const after = (await readTrace(b.dir)).filter((e) => sinceSeq === undefined || e.seq > sinceSeq)
-			const events = after.slice(0, MAX_EVENTS)
+			// The parts' reasons the events carry (a parts change's before and after), without brief quotes; other reasons stay.
+			const events = after.slice(0, MAX_EVENTS).map(eventBriefQuotesOut)
 			return ok({ events, more: after.length > events.length })
 		},
 	)

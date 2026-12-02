@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from "node:util"
 import { BUILD_DERIVED, BUILD_INPUTS, BUILD_REQUIRES } from "../agents/builders.ts"
-import { checkConsistency, type Artifacts, type Violation } from "../contract/consistency.ts"
+import { blocking, checkConsistency, type Artifacts, type Violation } from "../contract/consistency.ts"
 import { FIELDS, type ContractSnapshot, type FieldName } from "../contract/types.ts"
 import { pinsEdits } from "./file-sync.ts"
 import type { Breakage, EditInput, SuggestedFix, VerifyBuild, VerifyCheck, VerifyResult } from "./steer.ts"
@@ -44,8 +44,8 @@ const key = (v: { kind: string; message: string }) => `${v.kind}\u0000${v.messag
 export function contractBreakage(s: ContractSnapshot, field: FieldName, value: unknown, brief: string, validate: VerifyContext["validate"]): Breakage[] {
 	const invalid = validate(field, value)
 	if (invalid) return [{ kind: "invalid", message: invalid, fields: [field] }]
-	const before = new Set(checkConsistency(s, {}, brief, { quick: true }).map(key))
-	const after = checkConsistency(withField(s, field, value), {}, brief, { quick: true })
+	const before = new Set(blocking(checkConsistency(s, {}, brief, { quick: true })).map(key))
+	const after = blocking(checkConsistency(withField(s, field, value), {}, brief, { quick: true }))
 	return after.filter((v) => !before.has(key(v))).map((v) => ({ kind: v.kind, message: v.message, fields: v.fields }))
 }
 
@@ -313,8 +313,8 @@ async function verifyField(field: FieldName, value: unknown, ctx: VerifyContext,
 				// The rebuilt artifact against the edited contract, compared with today's artifact against today's contract.
 				const only = { [kind]: r.artifact } as Artifacts
 				const was = (ctx.artifacts as Record<string, unknown>)[kind] ? ({ [kind]: (ctx.artifacts as Record<string, unknown>)[kind] } as Artifacts) : {}
-				const before = new Set(checkConsistency(ctx.snapshot, was, ctx.brief).map(key))
-				for (const v of checkConsistency(edited, only, ctx.brief)) if (!before.has(key(v)) && !broke.some((b) => key(b) === key(v))) broke.push({ kind: v.kind, message: v.message, fields: v.fields })
+				const before = new Set(blocking(checkConsistency(ctx.snapshot, was, ctx.brief)).map(key))
+				for (const v of blocking(checkConsistency(edited, only, ctx.brief))) if (!before.has(key(v)) && !broke.some((b) => key(b) === key(v))) broke.push({ kind: v.kind, message: v.message, fields: v.fields })
 			}
 		} catch (error) {
 			const message = error instanceof Error ? error.message : String(error)

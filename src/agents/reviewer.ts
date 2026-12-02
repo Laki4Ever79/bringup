@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs"
 import { join, resolve } from "node:path"
 import { createAgent, DeveloperMessageItem, ModelContext, type Agent, type Tool } from "@mozaik-ai/core"
 import { generatedNets, supportParts, usbPadSignal, usbRef } from "../codegen/circuit.ts"
-import { checkConsistency, type BoardArtifact } from "../contract/consistency.ts"
+import { blocking, checkConsistency, type BoardArtifact } from "../contract/consistency.ts"
 import { mustHaveChecks } from "../contract/must-haves.ts"
 import { bleAdvertiseMs } from "../codegen/firmware.ts"
 import { dutyCycleCheckLines, estimatePower, powerBudgetLines } from "../contract/power.ts"
@@ -153,7 +153,9 @@ export async function reviewMessage(env: Env | undefined, revision: number, roun
 	const artifacts = (["board", "enclosure", "firmware", ...(snapshot.values.test ? ["testkit" as const] : [])] as const).map((k) =>
 		artifactLine(k, s.artifacts[k], s.artifactFailures[k], s.artifactInputs[k], snapshot.versions, revision),
 	)
-	const violations = checkConsistency(snapshot, s.artifacts, brief)
+	// Only what holds the design: a warning (a part reason that quotes the brief, a team library's off-library part) is
+	// never the reviewer's to file, or the review would fail and wake an owner over it (lead-2, 1 Dec 2026).
+	const violations = blocking(checkConsistency(snapshot, s.artifacts, brief))
 	const power = await powerSummary(env, snapshot, join(s.outDir, "power", `rev-${revision}`))
 	return [
 		`Brief review of revision ${revision} (review ${round} of at most ${s.review.maxRounds + 1}).`,
