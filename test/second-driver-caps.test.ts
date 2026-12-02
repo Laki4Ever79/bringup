@@ -69,8 +69,11 @@ test("the reach check and tscircuit use one bound: no generous margin, and no fi
 test("both ends of a pin capacitor are checked: a rover's IMU capacitor reached on pin 1 and was refused on pin 2 to U6.GND", () => {
 	const s = fx("rover-mock-rev11.json")
 	// tscircuit refused this layout for ".U6 > .GND to .C8 > .pin2 ... 5.01mm" (rover mock, 26 Nov 2026), and the check
-	// then measured both ends. Since the parts sit on their real land patterns (29 Nov 2026) this rover is laid out
-	// differently and reaches every capacitor on both ends; a GND end out of reach while the pin end reaches is the CNC's
-	// C36 and C40 (test/cnc-board.test.ts).
-	assert.deepEqual(unreachableCaps(s), [])
+	// then measured both ends. Since the JST SH side-entry plugs sit on JST's own land pattern (1 Dec 2026: their body is
+	// deeper than tscircuit's top-entry jst4_sh drew), this rover's IMU capacitor C9 is out of reach again, and both of its
+	// ends are flagged: its pin end (VDDIO) and its GND end, each measured. Bringing it back in reach is the pin-caps
+	// placement item (D+B), not this check.
+	const far = unreachableCaps(s)
+	assert.ok(far.some((m) => /\.U6 > \.VDDIO to \.C9 > \.pin1/.test(m)), far.join("\n"))
+	assert.ok(far.some((m) => /\.U6 > \.GND to \.C9 > \.pin2/.test(m)), far.join("\n"))
 })

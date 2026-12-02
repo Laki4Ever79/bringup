@@ -6,7 +6,7 @@ import { test } from "node:test"
 import assert from "node:assert/strict"
 import { writeFileSync } from "node:fs"
 import { join } from "node:path"
-import { buildErrors, circuitErrors, layoutSensitive } from "../src/tools/board.ts"
+import { buildErrors, circuitErrors, layoutSensitive, TIMED_OUT } from "../src/tools/board.ts"
 import { ROUTING_FAILURE } from "../src/contract/space.ts"
 import { tempDir } from "./helpers.ts"
 
@@ -39,6 +39,8 @@ test("a trace past its length bound tries the next layout; a missing part's foot
 	assert.equal(layoutSensitive("Courtyard of C4 overlaps with courtyard of U5"), true)
 	assert.equal(layoutSensitive(PORT), false)
 	assert.equal(layoutSensitive("Unknown footprint 'sot99' for U3"), false)
+	// A layout whose routing ran past the build's time limit: the next layout may route (repeat49, 1 Dec 2026).
+	assert.equal(layoutSensitive(`tscircuit build failed (exit -1):\n${TIMED_OUT} after 300 s on this layout`), true)
 })
 
 // Real rover run 10 (15 Nov 2026), revision 16: J2 and J5 on the left edge overlapped (connector-clash said so), the

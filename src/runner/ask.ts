@@ -133,7 +133,9 @@ export const PUBLIC_SYSTEM = `You answer a reader's questions about one publishe
 // trace.jsonl or anything else private. `readerReport` is cloud/reader.ts's filter, so the report's private sections
 // (brief review, change requests, spend, the owner's machine) never enter the prompt.
 // `readerContract`: the contract as a reader gets it (cloud/reader.ts: the parts' reasons without their brief quotes).
-export function publicAskPrompt(dir: string, question: string, readerReport: (md: string) => string, readerContract: (text: string) => string = (t) => t): AskPrompt {
+// `readerPartsMd`: parts.md as a reader gets it (cloud/reader.ts: its known lines, each cell checked, a board part's row
+// only for a part in the contract beside it). All three filters are required: none defaults to the raw file.
+export function publicAskPrompt(dir: string, question: string, readerReport: (md: string) => string, readerContract: (text: string) => string, readerPartsMd: (md: string, contract: string | null) => string): AskPrompt {
 	const read = (f: string) => { try { return existsSync(join(dir, f)) ? readFileSync(join(dir, f), "utf8") : "" } catch { return "" } }
 	const revs = (() => { try { return readdirSync(join(dir, "contracts")).flatMap((f) => { const m = /^rev-(\d+)\.json$/.exec(f); return m ? [Number(m[1])] : [] }).sort((a, b) => a - b) } catch { return [] } })()
 	const contract = (() => { const raw = read("contract.json").trim(); try { return raw ? readerContract(raw).trim() : "" } catch { return "" } })()
@@ -145,7 +147,7 @@ export function publicAskPrompt(dir: string, question: string, readerReport: (md
 		clip(readerReport(read("report.md")).trim() || "(none)", 20_000),
 		"",
 		"Parts:",
-		clip(read("parts.md").trim() || "(none)", 10_000),
+		clip((() => { try { return readerPartsMd(read("parts.md"), read("contract.json") || null).trim() } catch { return "" } })() || "(none)", 10_000),
 		"",
 		`Revisions: ${revs.length ? revs.join(", ") : "none recorded"}`,
 		"",

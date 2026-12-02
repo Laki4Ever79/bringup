@@ -43,7 +43,7 @@ const CATALOG: CatalogEntry[] = JSON.parse(readFileSync(new URL("../../catalog/p
 const CONNECTOR_FOOTPRINT: Record<Connector["kind"], string> = {
 	"usb-c": "usbcmidmount",
 	header: "pinrow4",
-	button: "pushbutton",
+	button: "ts1086s",
 }
 
 // Centre of the footprint, measured in from the board edge. Verified for usbcmidmount on the left edge.
@@ -86,7 +86,10 @@ function pinLabels(pins: string[]): string {
 // opposite of the USB-C footprint's, so it turns a half turn more; and its centre is 2.5 mm in, so the mouth meets the
 // edge (pads to 2.1 mm from centre, the housing's front a little past them). Seen on the 9 Nov render of the logger
 // with a UART link: at the USB-C's 6 mm and rotation, its mouth faced into the board.
-const EDGE_FIT: Record<string, { insetMm: number; turnDeg: number }> = { jst4_sh: { insetMm: 2.5, turnDeg: 180 }, jst6_sh: { insetMm: 2.5, turnDeg: 180 } }
+// The side-pressed button (TS-1086S) has its key at its -x end: a quarter turn more than the USB-C's -y mouth, and its
+// centre 4.45 mm in (the 6.10 mm body's half plus the 1.40 mm key), so the key's tip meets the board edge and its pads
+// stay 0.8 mm inside.
+const EDGE_FIT: Record<string, { insetMm: number; turnDeg: number }> = { jst4_sh: { insetMm: 2.5, turnDeg: 180 }, jst6_sh: { insetMm: 2.5, turnDeg: 180 }, ts1086s: { insetMm: 4.45, turnDeg: 90 } }
 const fitOf = (footprint: string) => EDGE_FIT[footprint] ?? { insetMm: CONNECTOR_INSET_MM, turnDeg: 0 }
 const edgeRotation = (c: Connector, footprint: string) => {
 	const turn = fitOf(footprint).turnDeg
@@ -135,9 +138,31 @@ function usbKeepouts(x: number, y: number, rotationDeg: number): string[] {
 	})
 }
 
-// pushbutton pads 1-2 and 3-4 are internally connected; the switch closes between the two sides.
-const BUTTON_FOOTPRINT = "pushbutton"
-const BUTTON_PADS = { A: "pin1", B: "pin3" }
+// XKB TS-1187A-B-A-B (LCSC C318884), a 5.1 x 5.1 mm SMD tact switch pressed from the top, from its maker's drawing
+// TS-1187A-X-X-X ("P.C.B LAYOUT TOP VIEW"): four 1.0 x 0.75 mm pads, 7.0 / 5.0 mm across their outer / inner edges and
+// 4.5 / 3.0 mm down, so centres x ±3.0, y ±1.875. Its pads A-B (top) and C-D (bottom) are joined inside; the switch
+// closes between the two pairs, so pin1 (A) is both top pads and pin2 (B) both bottom ones. tscircuit's "pushbutton",
+// drawn before, was a 6 mm through-hole switch: an SMD part on THT holes (the footprint audit, 1 Dec 2026).
+const BUTTON_FOOTPRINT = "ts1187a"
+const BUTTON_PADS = { A: "pin1", B: "pin2" }
+// Yuandi TS-1086S-B3 (LCSC C498300), a right-angle SMD tact switch pressed from the side, from its maker's drawing
+// TS-1086S-B ("PCB Layout (Pattern Side)"): four 1.5 x 1.4 mm pads, 7.30 / 4.30 mm across their outer / inner edges and
+// 4.80 / 2.00 mm down (centres x ±2.9, y ±1.7), and two Ø0.70 mm holes 3.00 mm apart on the centre line for its pegs.
+// Its key (2.30 wide) sticks 1.40 mm out of the body's -x end (the drawing's 7.5 overall = 6.10 body + 1.40), so at an
+// edge the footprint turns that end outward. Pins 1 and 2 (the -x pair) are joined, as are 3 and 4: pin1 (A) the two -x
+// pads, pin2 (B) the two +x pads.
+export const SIDE_BUTTON_FOOTPRINT = "ts1086s"
+function ts1086sFootprint(): string {
+	const pads = ([[1, -2.9, 1.7], [1, -2.9, -1.7], [2, 2.9, 1.7], [2, 2.9, -1.7]] as const).map(([pin, x, y]) => `<smtpad portHints={["pin${pin}"]} pcbX="${x}mm" pcbY="${y}mm" width="1.5mm" height="1.4mm" shape="rect" />`)
+	const holes = [1.5, -1.5].map((y) => `<hole pcbX="0mm" pcbY="${y}mm" diameter="0.7mm" />`)
+	const outline = [[-3.05, -2], [3.05, -2], [3.05, 2], [-3.05, 2], [-3.05, -2]].map(([x, y]) => `{ x: ${x}, y: ${y} }`).join(", ")
+	return clearSilk(`{<footprint>${[...pads, ...holes].join("")}<silkscreenpath route={[${outline}]} /></footprint>}`)
+}
+function ts1187aFootprint(): string {
+	const pads = ([[1, -3, 1.875], [1, 3, 1.875], [2, -3, -1.875], [2, 3, -1.875]] as const).map(([pin, x, y]) => `<smtpad portHints={["pin${pin}"]} pcbX="${x}mm" pcbY="${y}mm" width="1mm" height="0.75mm" shape="rect" />`)
+	const outline = [[-2.55, -2.55], [2.55, -2.55], [2.55, 2.55], [-2.55, 2.55], [-2.55, -2.55]].map(([x, y]) => `{ x: ${x}, y: ${y} }`).join(", ")
+	return clearSilk(`{<footprint>${pads.join("")}<silkscreenpath route={[${outline}]} /></footprint>}`)
+}
 
 // tscircuit rejects net names that start with a digit, so the 3V3 rail is net V3V3.
 export function netName(rail: string): string {
@@ -385,15 +410,31 @@ export function boardCrystal(s: ContractSnapshot): BoardCrystal | null {
 	return { ...x, ref: freeRef("Y", new Set([...parts.map((p) => p.ref), ...connectors.map((c) => c.ref)])), mcuRef: mcu.ref }
 }
 
-// SMD3225-4P crystal land pattern: KiCad Crystal_SMD_3225-4Pin_3.2x2.5mm (Crystal.pretty, kicad/kicad:10.0 image,
-// checked 11 Nov 2026), y flipped to tscircuit's y-up: 1.4 × 1.2 mm pads, pin 1 bottom-left, counter-clockwise. Pins 1
-// and 3 (diagonal) are the crystal, 2 and 4 its lid, to GND.
+// SMD3225-4P crystal land pattern, the maker's own: the TAXM8M4RDBCCT2T data sheet's "Suggested Layout" (YXC/雅晶鑫,
+// datasheet.lcsc.com for C400090): 1.4 x 1.2 mm pads, 0.8 mm apart across and 0.5 mm apart up (centres ±1.1, ±0.85),
+// the same as KiCad's Crystal_SMD_3225-4Pin_3.2x2.5mm; y up, pin 1 bottom-left, counter-clockwise. Pins 1 and 3
+// (diagonal) are the crystal, 2 and 4 its lid, to GND.
 export const CRYSTAL_FOOTPRINT = "smd3225_4p"
 const CRYSTAL_PADS: Record<string, [number, number]> = { pin1: [-1.1, -0.85], pin2: [1.1, -0.85], pin3: [1.1, 0.85], pin4: [-1.1, 0.85] }
 function crystalFootprint(): string {
 	const pads = Object.entries(CRYSTAL_PADS).map(([pin, [x, y]]) => `<smtpad portHints={["${pin}"]} pcbX="${x}mm" pcbY="${y}mm" width="1.4mm" height="1.2mm" shape="rect" />`)
 	const outline = [[-1.6, -1.25], [1.6, -1.25], [1.6, 1.25], [-1.6, 1.25], [-1.6, -1.25]].map(([x, y]) => `{ x: ${x}, y: ${y} }`).join(", ")
 	return clearSilk(`{<footprint>${pads.join("")}<silkscreenpath route={[${outline}]} /></footprint>}`)
+}
+
+// JST SH side entry (SM04B / SM06B-SRSS-TB), from JST's SH connector catalogue (via datasheet.lcsc.com for C160404,
+// "PC board layout and Assembly layout", Side entry type): signal pads 0.6 x 1.55 mm at 1.0 mm pitch, the two solder
+// tabs 1.2 x 1.8 mm, 0.7 mm past the last pad, 5.55 mm from the signal pads' back edge to the tabs' front edge (so
+// 3.875 mm centre to centre), the housing 0.2 mm in front of the tabs. tscircuit's jst4_sh/jst6_sh are the top-entry
+// (BM) pattern, 2.545 mm centre to centre: an SM header's tabs landed 1.3 mm off its pads (the footprint audit, 1 Dec
+// 2026). The tabs and the mouth stay where they were (+y, the mouth at the edge, EDGE_FIT); the signal row is further back.
+const JST_SH_TAB_Y = 1.22
+function jstShSideFootprint(n: number): string {
+	const pads: string[] = []
+	for (let i = 0; i < n; i++) pads.push(`<smtpad portHints={["pin${i + 1}"]} pcbX="${+(i - (n - 1) / 2).toFixed(3)}mm" pcbY="${+(JST_SH_TAB_Y - 3.875).toFixed(3)}mm" width="0.6mm" height="1.55mm" shape="rect" />`)
+	const tabX = (n - 1) / 2 + 0.7 + 0.6
+	for (const [k, x] of [[n + 1, -tabX], [n + 2, tabX]] as const) pads.push(`<smtpad portHints={["pin${k}"]} pcbX="${+x.toFixed(3)}mm" pcbY="${JST_SH_TAB_Y}mm" width="1.2mm" height="1.8mm" shape="rect" />`)
+	return clearSilk(`{<footprint>${pads.join("")}</footprint>}`)
 }
 
 // The context each chip with a catalog support list works in (chip-support.ts ChipCtx): what feeds it, what it makes.
@@ -653,7 +694,7 @@ function labelsFor(p: Part, footprint: string): string {
 	if (m) return ` pinLabels=${modulePinLabels(m, p.pins)}`
 	const chip = chipProfile(p)
 	if (chip && footprint === chip.package.footprint) return ` pinLabels={${JSON.stringify(chipPinLabels(chip))}}`
-	if (footprint === BUTTON_FOOTPRINT && p.pins.includes("A") && p.pins.includes("B")) return ` pinLabels={{ pin1: "A", pin3: "B" }}`
+	if (footprint === BUTTON_FOOTPRINT && p.pins.includes("A") && p.pins.includes("B")) return ` pinLabels={{ pin1: "A", pin2: "B" }}`
 	// A thermal pad the pins don't name gets a label (tscircuit makes ports only for labelled pins), so it can be wired: "thermalpad", the footprinter's port hint on that pad, which is how tscircuit ties a pad to a port.
 	return ` pinLabels=${pinLabels(thermalPadPin(footprint, p.pins.length) !== null ? [...p.pins, "thermalpad"] : p.pins)}`
 }
@@ -804,16 +845,15 @@ function micFootprint(): string {
 export const INDUCTOR_FOOTPRINTS: Record<string, { padW: number; padH: number; cx: number; body: [number, number] }> = {
 	nrs4018: { padW: 1.2, padH: 3.7, cx: 2.0, body: [4, 4] },
 	spm7054: { padW: 2.85, padH: 3.3, cx: 2.975, body: [7.5, 7.0] },
-	// An 8 x 10.2 mm SMD aluminium electrolytic (Panasonic FK case F): JLCPCB's EasyEDA footprint CAP-SMD_BD8.0-L8.3-W8.3-FD for
-	// C128462 (easyeda.com/api/products/C128462/components, 25 Nov 2026): 4.2 x 1.4 mm pads, centres 6.53 mm apart; pad 1 is +
-	// (the chamfered corners and the + mark on its side).
-	cap_elec_8x10: { padW: 4.2, padH: 1.4, cx: 3.267, body: [8.3, 8.3] },
-	// A 7.1 x 6.6 mm molded power inductor (KOHER MDA7030, the LMR16010's 15 uH): JLCPCB's EasyEDA footprint
-	// IND-SMD_L7.1-W6.6 for C2847486 (easyeda.com/api/products/C2847486/components, 26 Nov 2026): 2.15 x 3.32 mm pads,
-	// centres 5.83 mm apart.
-	mda7030: { padW: 2.15, padH: 3.32, cx: 2.913, body: [7.1, 6.6] },
-	// TDK SPM6545VT (7.0 x 6.5 mm): JLCPCB's EasyEDA footprint IND-SMD_L7.0-W6.5-1 for C1332501 (26 Nov 2026): 2.3 x 3.3 mm
-	// pads, centres 5.9 mm apart.
+	// An 8 x 10.2 mm SMD aluminium electrolytic (Panasonic FK case F, EEE-FK1V101P): Panasonic's "Recommended land Pattern
+	// dimensions" (AL_landP_e, standard products, size F: a 3.1, b 4.0, c 2.0): 4.0 x 2.0 mm pads 3.1 mm apart, centres
+	// 7.1 mm apart; body 8.3 x 8.3 (the FK data sheet's A, B). Pad 1 is + (the chamfered corners and the + mark on its side).
+	cap_elec_8x10: { padW: 4.0, padH: 2.0, cx: 3.55, body: [8.3, 8.3] },
+	// A 7.1 x 6.6 mm molded power inductor (KOHER MDA7030, the LMR16010's 15 uH): the MDA series data sheet's Land Pattern
+	// (8.0 overall, 3.7 apart, 3.4 tall): 2.15 x 3.4 mm pads, centres 5.85 mm apart.
+	mda7030: { padW: 2.15, padH: 3.4, cx: 2.925, body: [7.1, 6.6] },
+	// TDK SPM6545VT-D (7.0 x 6.5 mm): TDK's data sheet, Recommended Land Pattern (8.2 overall, 3.6 apart, 3.3 tall): 2.3 x
+	// 3.3 mm pads, centres 5.9 mm apart.
 	spm6545: { padW: 2.3, padH: 3.3, cx: 2.95, body: [7.0, 6.5] },
 }
 export const INDUCTOR_FOOTPRINT = "nrs4018"
@@ -827,7 +867,7 @@ function inductorFootprint(name: string): string {
 // Silergy SO8E (AN_SY8205 Rev. 0.4, SO8E Package outline & PCB layout design, Recommended Pad Layout): 0.60 x 1.55 mm
 // pads at 1.27 mm pitch, the rows 5.40 mm apart centre to centre; 1-4 down the left, 5-8 up the right (top view); the
 // exposed pad 2.55 x 3.20 mm is pin 9 (the chip's GND), so its label can wire it.
-// SY8368AQQC QFN3x3-12: polygon pads from JLCPCB's own footprint (catalog/footprints/sy8368a.json, its _about).
+// SY8368AQQC QFN3x3-12: polygon pads from Silergy's recommended layout (catalog/footprints/sy8368a.json, its _about).
 export const SY8368_FOOTPRINT = "qfn12_sy8368a"
 // A pad's centre (its polygon's box) on the SY8368A's land pattern: without it the servo buck's BS and VCC capacitors had
 // no pad to sit beside and went 5-11 mm away, past their 5 mm bound (real run 21, 25 Nov 2026).
@@ -845,17 +885,17 @@ function sy8368Footprint(): string {
 	const outline = [[-1.6, -1.65], [1.6, -1.65], [1.6, 1.65], [-1.6, 1.65], [-1.6, -1.65]].map(([x, y]) => `{ x: ${x}, y: ${y} }`).join(", ")
 	return clearSilk(`{<footprint>${pads}<silkscreenpath route={[${outline}]} /><silkscreenpath route={[{ x: -1.9, y: 1.7 }, { x: -1.9, y: 1.4 }]} /></footprint>}`)
 }
-// Amass XT60PW-M right-angle PCB plug, from JLCPCB's EasyEDA footprint CONN-TH_XT60PW-M (C98732): the two contacts
-// Ø2.9 mm drilled in Ø3.8 mm pads 7.2 mm apart (pin 1 "-", pin 2 "+"), the body's two pegs 1.8 x 0.8 mm slots in
-// 2.4 x 1.4 mm pads, 6 mm behind them, 13.5 mm apart. Top view, mm.
+// Amass XT60PW-M right-angle PCB plug: Amass's product specification (XT60PW-M30, version 2025V0, PCB LAYOUT): the two
+// contacts Ø2.90 (+0.10) mm, 7.20 ±0.05 mm apart, drilled in Ø3.8 mm pads (pin 1 "-", pin 2 "+"); the body's two pegs
+// 1.90 x 0.80 (+0.10) mm slots, 13.50 ±0.05 mm apart and 6.00 ±0.05 mm behind the contacts, in 2.5 x 1.4 mm pads. Top view, mm.
 export const XT60_FOOTPRINT = "xt60pw_m"
 function xt60Footprint(): string {
 	const pins = [[1, 3.0, -3.6], [2, 3.0, 3.6]].map(([pin, x, y]) => `<platedhole portHints={["pin${pin}"]} pcbX="${x}mm" pcbY="${y}mm" holeDiameter="2.9mm" outerDiameter="3.8mm" shape="circle" />`)
-	const pegs = [[3, -3.0, -6.75], [4, -3.0, 6.75]].map(([pin, x, y]) => `<platedhole portHints={["pin${pin}"]} pcbX="${x}mm" pcbY="${y}mm" holeWidth="1.8mm" holeHeight="0.8mm" outerWidth="2.4mm" outerHeight="1.4mm" shape="pill" />`)
+	const pegs = [[3, -3.0, -6.75], [4, -3.0, 6.75]].map(([pin, x, y]) => `<platedhole portHints={["pin${pin}"]} pcbX="${x}mm" pcbY="${y}mm" holeWidth="1.9mm" holeHeight="0.8mm" outerWidth="2.5mm" outerHeight="1.4mm" shape="pill" />`)
 	const outline = [[-4.4, -8.2], [4.4, -8.2], [4.4, 8.2], [-4.4, 8.2], [-4.4, -8.2]].map(([x, y]) => `{ x: ${x}, y: ${y} }`).join(", ")
 	return clearSilk(`{<footprint>${[...pins, ...pegs].join("")}<silkscreenpath route={[${outline}]} /></footprint>}`)
 }
-// The brick input jack (the arm, 25 Nov 2026): XunPu DC-091-A250, rated 24 V 8 A, pads from JLCPCB's own footprint
+// The brick input jack (the arm, 25 Nov 2026): XunPu DC-091-A250, rated 24 V 8 A, pads from the maker's PCB welding drawing
 // (catalog/footprints/dc091a250.json). Pin 1 the centre pin, 2 the switch, 3-6 the sleeve's four shield legs.
 export const DC091_FOOTPRINT = "dc091a250"
 // The printer's brick input (30 Nov 2026): a Mini-Fit 2x3 header for Mean Well's C6P plug (catalog/footprints/dll5566-6a.json).
@@ -890,7 +930,7 @@ function so8eFootprint(name = SO8E_FOOTPRINT): string {
 // The footprints the generator draws itself (a module's land pattern, or a part tscircuit's string doesn't draw right):
 // the land pattern as JSX, or null for a tscircuit footprint string. test/footprint-clearance.test.ts skips these.
 export function ownFootprint(footprint: string): string | null {
-	return MODULES[footprint] ? moduleFootprint(MODULES[footprint]) : footprint === MIC_FOOTPRINT ? micFootprint() : footprint === IMU_FOOTPRINT ? imuFootprint() : footprint === SHT4X_FOOTPRINT ? sht4xFootprint() : footprint === SHTC3_FOOTPRINT ? shtc3Footprint() : footprint === SO8_AOS_FOOTPRINT ? so8AosFootprint() : footprint === SOT23_5_FOOTPRINT ? sot23_5Footprint() : footprint === SO8E_FOOTPRINT || footprint === DDA_FOOTPRINT ? so8eFootprint(footprint) : footprint === XT60_FOOTPRINT ? xt60Footprint() : footprint === SY8368_FOOTPRINT ? sy8368Footprint() : footprint === DC091_FOOTPRINT || footprint === MINIFIT6_FOOTPRINT ? dc091Footprint(footprint) : null
+	return MODULES[footprint] ? moduleFootprint(MODULES[footprint]) : footprint === MIC_FOOTPRINT ? micFootprint() : footprint === IMU_FOOTPRINT ? imuFootprint() : footprint === SHT4X_FOOTPRINT ? sht4xFootprint() : footprint === SHTC3_FOOTPRINT ? shtc3Footprint() : footprint === SO8_AOS_FOOTPRINT ? so8AosFootprint() : footprint === SOT23_5_FOOTPRINT ? sot23_5Footprint() : footprint === SO8E_FOOTPRINT || footprint === DDA_FOOTPRINT ? so8eFootprint(footprint) : footprint === XT60_FOOTPRINT ? xt60Footprint() : footprint === SY8368_FOOTPRINT ? sy8368Footprint() : footprint === DC091_FOOTPRINT || footprint === MINIFIT6_FOOTPRINT ? dc091Footprint(footprint) : footprint === "jst4_sh" ? jstShSideFootprint(4) : footprint === "jst6_sh" ? jstShSideFootprint(6) : footprint === BUTTON_FOOTPRINT ? ts1187aFootprint() : footprint === SIDE_BUTTON_FOOTPRINT ? ts1086sFootprint() : null
 }
 export const IMU_FOOTPRINT = "lga14_2.5x3"
 export const IMU_BODY = { w: 3.0, h: 2.5 }
@@ -1107,7 +1147,7 @@ const FOOTPRINT_SIZE: Record<string, [number, number]> = {
 	sot23_6: [3.6, 2.5], "0402": [1.86, 0.94], "0603": [2.96, 1.46], qfn32: [5.8, 5.8],
 	// A 4-pin 2.54 mm header (a bought module on pins): 4 × 2.54 + 1 mm by 3.6 mm, like pinrow2 and pinrow3 (it was
 	// 1.5 mm deep, so the placer put the Eurobot base's 5 V module 0.27 mm past the board edge, 17 Nov 2026).
-	pinrow4: [11.2, 3.6], pushbutton: [7, 9],
+	pinrow4: [11.2, 3.6], ts1187a: [7.2, 5.4], ts1086s: [8.2, 4.4],
 	// A 1206 chip part (the arm's 50 V input capacitors): tscircuit's pads span 4.05 x 1.75 mm (measured from circuit.json,
 	// 25 Nov 2026), plus 0.25 mm a side.
 	"1206": [4.55, 2.25],
@@ -1139,12 +1179,13 @@ const FOOTPRINT_SIZE: Record<string, [number, number]> = {
 	// the pins (circuit.json of footprinter jst4_xh, 26 Nov 2026). Unlisted, it got the 3 mm default and the CNC mock's
 	// plugs were placed on top of the drivers and their capacitors (6 of 7 board builds failed).
 	jst4_xh: [13.4, 6.75],
-	// JST SH 4-pin right angle (link connector): pads 6.8 × 4.2 mm (footprinter jst4_sh), the body a little deeper.
-	jst4_sh: [7, 5.5],
+	// JST SH 4-pin side entry (SM04B-SRSS-TB, link connector): its own land pattern (jstShSideFootprint), 6.8 mm across
+	// the tabs and 5.55 mm from the signal pads' back to the tabs' front, plus the housing's 0.2 mm past the tabs.
+	jst4_sh: [7, 5.9],
 	// The robot plugs added 16 Nov, their courtyards from circuit.json of a tscircuit 0.0.3042 build of the Eurobot base
 	// (the 3 × 3 mm default had the space model compact the board until tscircuit's courtyards overlapped): the encoder
 	// gearmotor's JST SH 6-pin (pads 8.8 × 4.2), the e-stop's JST XH 2-pin, the start cord's 2.54 mm header.
-	jst6_sh: [9.8, 5.3],
+	jst6_sh: [9.8, 5.9],
 	"pinrow2_p2.5_id1_od1.8": [6, 3.5],
 	pinrow2: [6.1, 3.6],
 	// The USB-C courtyard, not its pads: 9.84 mm along the edge (the shell's plated tabs) and 10.35 mm into the board,
@@ -1163,7 +1204,7 @@ const FOOTPRINT_SIZE: Record<string, [number, number]> = {
 	"pinrow40_rows2_female_pinnumbering(columnmajor)": [50.8, 5.08],
 	// A 2-pin 5.0 mm screw terminal (KF301-5.0-2P, a 5 A power input): two Ø2.6 mm pads 5 mm apart; the housing is
 	// about 10 × 7.5 mm (ESTIMATE from the KF301 family's drawings, not measured on a build).
-	"pinrow2_p5_id1.3_od2.6": [10, 7.5],
+	"pinrow2_p5_id1.2_od2.6": [10, 7.5],
 }
 const DEFAULT_SIZE: [number, number] = [3, 3]
 // Whether the space model knows a footprint's size (its table or a chip profile's package); else it gets DEFAULT_SIZE.
@@ -1266,7 +1307,7 @@ export function padOffset(footprint: string, pad: number, rotation: number, know
 }
 
 // Centre of the reserved box relative to the part's origin, at rotation 0.
-const FOOTPRINT_OFFSET: Record<string, [number, number]> = { usbcmidmount: [0, -0.855], jst2_ph: [0, -0.55], jst4_xh: [0, -0.525] }
+const FOOTPRINT_OFFSET: Record<string, [number, number]> = { usbcmidmount: [0, -0.855], jst2_ph: [0, -0.55], jst4_xh: [0, -0.525], jst4_sh: [0, -0.6], jst6_sh: [0, -0.6], ts1086s: [-0.4, 0] }
 
 function offsetAt(footprint: string, rotation: number): { dx: number; dy: number } {
 	const [ox, oy] = FOOTPRINT_OFFSET[footprint] ?? [0, 0]

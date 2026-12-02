@@ -1,6 +1,7 @@
 import { afterEach, test } from "node:test"
 import assert from "node:assert/strict"
-import { readFileSync } from "node:fs"
+import { readFileSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { main, parseArgs } from "../src/main.ts"
 import { ROOT } from "../src/run.ts"
@@ -14,6 +15,15 @@ afterEach(() => new Promise((r) => setTimeout(r, 300)))
 const brief = join(ROOT, "briefs/logger.md")
 // A fresh clone after `npm ci`: no Docker image, no .venv, no tools/node.
 const bare = async (): Promise<Env> => ({ root: ROOT, tsci: null, kicad: null, python: null, pio: null })
+
+test("parseArgs reads --library and refuses a missing folder", () => {
+	const r = parseArgs([brief, "--library", "/tmp"])
+	assert.ok(!("error" in r) && r.library === "/tmp")
+	assert.deepEqual(parseArgs([brief, "--library", "/nonexistent-lib-dir"]), { error: "--library needs a folder" })
+	const first = parseArgs(["--library", "/tmp", brief])
+	assert.ok(!("error" in first) && first.library === "/tmp" && first.briefPath === brief)
+	assert.deepEqual(parseArgs([brief, "--library"]), { error: "--library needs a folder" })
+})
 
 test("parseArgs reads the brief and flags", () => {
 	assert.deepEqual(parseArgs([brief, "--mock", "--no-hardware", "--out", "/tmp/x"]), { briefPath: brief, mock: true, noHardware: true, review: true, engineerApproval: false, outDir: "/tmp/x" })
@@ -123,4 +133,16 @@ test("a run that stays up ends when the process that started it goes (its stdin 
 	assert.equal(gone, true)
 	// Started by hand from a terminal: no parent pipe to watch.
 	assert.equal(parentGone(new PassThrough(), {}), null)
+})
+
+test("bringup system refuses a bad or missing --library before doing anything", async () => {
+	const spec = join(tmpdir(), `sys-${process.pid}.json`)
+	writeFileSync(spec, "{}")
+	try {
+		assert.equal(await main(["system", spec, "--library", "/nonexistent-lib-dir"]), 1)
+		assert.equal(await main(["system", spec, "--library"]), 1)
+		assert.equal(await main(["system", spec, "--library", "--mock"]), 1)
+	} finally {
+		rmSync(spec, { force: true })
+	}
 })

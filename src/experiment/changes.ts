@@ -87,7 +87,7 @@ export const CHANGES: ExperimentChange[] = [
 		proposals: (s) => {
 			const width = value(s, "outline").widthMm
 			return [
-				{ field: "parts", value: [...value(s, "parts"), { ref: "SW1", role: "button", mpn: "TS-1187A-B-A-B", lcsc: "C318884", footprint: "pushbutton", pins: ["A", "B"] }], by: "parts" },
+				{ field: "parts", value: [...value(s, "parts"), { ref: "SW1", role: "button", mpn: "TS-1086S-B3", lcsc: "C498300", footprint: "ts1086s", pins: ["A", "B"] }], by: "parts" },
 				{ field: "pins", value: [...value(s, "pins"), { signal: "BUTTON", gpio: 3, partRef: "SW1", partPin: "A" }], by: "architect" },
 				{ field: "connectors", value: [...value(s, "connectors"), { ref: "SW1", kind: "button", edge: "top", offsetMm: width / 2, widthMm: 4, heightMm: 3 }], by: "architect" },
 			]

@@ -1,11 +1,12 @@
-// npm run test:affected [-- <file>…] [--run] [--wide | --deep] [--base <ref>]
+// npm run test:affected [-- <file>…] [--run [--heavy]] [--wide | --deep] [--base <ref>]
 // The test files a change touches: the tests that import a changed file, plus a hand list for what imports can't show
 // (integration tests that build boards or firmware from files read at run time, data and templates). --wide also takes
 // tests one module further away, --deep every chain (shared modules reach most of the suite that way). Type-only
 // imports don't count: `npm run typecheck` covers those. With no files it takes the change against the base branch
 // (default adopt) plus uncommitted and untracked work. --run runs the list, 3 files at a time as the full suite does
-// (agent tests time out under more contention).
-import { execFileSync, spawnSync } from "node:child_process"
+// (agent tests time out under more contention), each file under a time limit; .int and .mock files only with --heavy
+// (the heavy slot's work), otherwise they are listed as not run.
+import { execFileSync, spawn } from "node:child_process"
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs"
 import { dirname, join, relative, resolve } from "node:path"
 
@@ -129,9 +130,60 @@ if (import.meta.url === `file://${process.argv[1]}`) {
 	console.error(`${changed.length} changed file(s) → ${unit.length} unit + ${slow.length} integration/browser test file(s)`)
 	for (const t of tests) console.log(t)
 	if (run && tests.length) {
+		// Heavy files (board and firmware builds, simulators, mock runs) start only with --heavy, in the session's heavy
+		// slot: a bare --run pulled three firmware .int files into a shared machine outside the slot (1 Dec 2026). Without
+		// it they are listed, not run, and the slow unit tests (BRINGUP_SLOW) stay skipped too.
+		const heavyOk = args.includes("--heavy")
+		const { light, heavy } = splitHeavy(tests)
+		if (heavy.length && !heavyOk) console.error(`needs the heavy slot, not run (run them with --heavy in your slot):\n${heavy.map((t) => `  ${t}`).join("\n")}`)
+		const toRun = heavyOk ? tests : light
 		// BRINGUP_TEST_CONCURRENCY: fewer files at once when the machine is shared (several sessions' builds, 16 Nov 2026).
 		const concurrency = Math.max(1, Number(process.env.BRINGUP_TEST_CONCURRENCY) || 3)
-		const r = spawnSync("npx", ["tsx", "--test", `--test-concurrency=${concurrency}`, ...tests], { cwd: root, stdio: "inherit", env: { ...process.env, BRINGUP_SLOW: "1", MOZAIK_CREDENTIALS_FILE: "/dev/null", MOZAIK_API_KEY: "" } })
-		process.exit(r.status ?? 1)
+		const r = toRun.length ? await runTestFiles(toRun, { cwd: root, concurrency, env: { ...(heavyOk ? { BRINGUP_SLOW: "1" } : {}), MOZAIK_CREDENTIALS_FILE: "/dev/null", MOZAIK_API_KEY: "" } }) : { failed: [], timedOut: [] }
+		process.exit(r.failed.length || r.timedOut.length ? 1 : 0)
 	}
+}
+
+// The files that need the heavy slot: integration tests (they build boards and firmware, run simulators) and mock runs.
+export function splitHeavy(tests: string[]): { light: string[]; heavy: string[] } {
+	const heavy = tests.filter((t) => /\.(int|mock)\.test\.ts$/.test(t))
+	return { light: tests.filter((t) => !heavy.includes(t)), heavy }
+}
+
+// Each test file in its own process with a wall-clock limit, `concurrency` at a time: a file over its limit is killed
+// (its whole process group) and reported as timed out by name. One file that never exited (a scripted run that never
+// settled kept board-move.test.ts alive) held a session's gate, and the machine, for 3 h 44 min (1 Dec 2026).
+// Limits: BRINGUP_TEST_FILE_MIN (default 15) for a unit file, BRINGUP_SLOW_TEST_FILE_MIN (default 60) for an
+// .int/.browser/.mock one, minutes.
+export function fileLimitMs(file: string, env: Record<string, string | undefined> = process.env): number {
+	const slow = /\.(int|browser|mock)\.test\.ts$/.test(file)
+	const min = Number(slow ? env.BRINGUP_SLOW_TEST_FILE_MIN : env.BRINGUP_TEST_FILE_MIN) || (slow ? 60 : 15)
+	return min * 60_000
+}
+export async function runTestFiles(files: string[], o: { cwd: string; concurrency: number; env?: Record<string, string>; limitMs?: (file: string) => number; log?: (s: string) => void }): Promise<{ passed: string[]; failed: string[]; timedOut: string[] }> {
+	const log = o.log ?? ((t: string) => process.stdout.write(t))
+	const out = { passed: [] as string[], failed: [] as string[], timedOut: [] as string[] }
+	const queue = [...files]
+	const one = (file: string) => new Promise<void>((done) => {
+		// tsx by its own path (found from this repo, whatever the cwd), and without NODE_TEST_CONTEXT: a file started from
+		// inside a test run would report to that run instead of exiting with its own result.
+		const env: Record<string, string | undefined> = { ...process.env, ...o.env }
+		delete env.NODE_TEST_CONTEXT
+		const child = spawn(process.execPath, ["--import", import.meta.resolve("tsx"), "--test", file], { cwd: o.cwd, detached: true, stdio: ["ignore", "pipe", "pipe"], env })
+		let text = ""
+		child.stdout!.on("data", (d) => (text += d))
+		child.stderr!.on("data", (d) => (text += d))
+		let late = false
+		const timer = setTimeout(() => { late = true; try { process.kill(-child.pid!, "SIGKILL") } catch {} }, (o.limitMs ?? fileLimitMs)(file))
+		child.on("close", (code) => {
+			clearTimeout(timer)
+			const limit = Math.round((o.limitMs ?? fileLimitMs)(file) / 60_000 * 10) / 10
+			log(`${text}${late ? `✖ ${file}: timed out after ${limit} min (killed)\n` : ""}`)
+			;(late ? out.timedOut : code === 0 ? out.passed : out.failed).push(file)
+			done()
+		})
+	})
+	await Promise.all(Array.from({ length: Math.min(o.concurrency, files.length) }, async () => { for (let f = queue.shift(); f; f = queue.shift()) await one(f) }))
+	log(`\ntest files: ${out.passed.length} passed, ${out.failed.length} failed${out.failed.length ? ` (${out.failed.join(", ")})` : ""}, ${out.timedOut.length} timed out${out.timedOut.length ? ` (${out.timedOut.join(", ")})` : ""}\n`)
+	return out
 }

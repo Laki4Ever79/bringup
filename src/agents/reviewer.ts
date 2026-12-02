@@ -3,6 +3,7 @@ import { join, resolve } from "node:path"
 import { createAgent, DeveloperMessageItem, ModelContext, type Agent, type Tool } from "@mozaik-ai/core"
 import { generatedNets, supportParts, usbPadSignal, usbRef } from "../codegen/circuit.ts"
 import { checkConsistency, type BoardArtifact } from "../contract/consistency.ts"
+import { mustHaveChecks } from "../contract/must-haves.ts"
 import { bleAdvertiseMs } from "../codegen/firmware.ts"
 import { dutyCycleCheckLines, estimatePower, powerBudgetLines } from "../contract/power.ts"
 import { FIELDS, type ContractSnapshot, type FieldName } from "../contract/types.ts"
@@ -219,11 +220,17 @@ function submitReviewTool(self: { id: string }, pending: { revision: number | nu
 				issue: String(f.issue ?? ""),
 				suggestion: String(f.suggestion ?? ""),
 			}))
+			// A must-have of the brief that no part meets is a fail whatever the model said (contract/must-haves.ts): the
+			// scripted reviewer passed a logger with no button (1 Dec 2026), and a model can miss it the same way.
+			const briefFile = join(state().outDir, "brief.md")
+			const missing = existsSync(briefFile) ? mustHaveChecks(state().contract.snapshot(), readFileSync(briefFile, "utf8")) : []
+			for (const m of missing) findings.push({ severity: "blocker", fields: m.fields, issue: m.message, suggestion: "add the part the brief asks for" })
+			const verdict = missing.length ? "fail" : args.verdict
 			const revision = pending.revision
 			pending.revision = null
-			past.push({ revision, verdict: args.verdict, findings })
-			emit(makeEvent("review.completed", self.id, { revision, verdict: args.verdict, findings }), self.id)
-			return { recorded: true, revision, verdict: args.verdict, findings: findings.length }
+			past.push({ revision, verdict, findings })
+			emit(makeEvent("review.completed", self.id, { revision, verdict, findings }), self.id)
+			return { recorded: true, revision, verdict, findings: findings.length }
 		},
 	}
 }

@@ -1,5 +1,6 @@
 import { grblhalEnv, grblhalMap, grblhalSettings, grblhalSettingsText } from "../cnc/grblhal.ts"
 import { olderGcc, pioBuildEnv, type PrefixMap } from "./pio-env.ts"
+import { firmwareNotice, iniLibraries, stackOfArch, withGplHeader } from "./fw-licence.ts"
 import { fluidncConfig, fluidncPinProblems } from "../cnc/fluidnc.ts"
 import { defaultCheckCatalog } from "../mechanics/checks.ts"
 import { stallHeader, stallParams, stallPlugin } from "../cnc/stall.ts"
@@ -69,6 +70,9 @@ function runWith(cmd: string, args: string[], kind: PrefixMap): Promise<{ code: 
 // build returns ok: false.
 export async function buildFirmware(pio: string, root: string, dir: string, s: ContractSnapshot, revision: number, opts: { modelData?: string } = {}): Promise<FirmwareArtifact> {
 	const header = await prepareFirmware(root, dir, s, opts)
+	// The licences of what the image will contain (lead-6's licence audit): beside the source that ships with it.
+	const ini = await readFile(join(dir, "platformio.ini"), "utf8").catch(() => "")
+	await writeFile(join(dir, "NOTICE"), firmwareNotice(stackOfArch(mcuProfileOf(s.values.parts)?.firmware.arch), { libs: iniLibraries(ini) }))
 	const { code, output } = await run(pio, ["run", "-d", dir])
 	const artifact: FirmwareArtifact = {
 		revision,
@@ -271,16 +275,17 @@ async function writeDsdl(dir: string, s: ContractSnapshot): Promise<void> {
 async function writeGrblhal(dir: string, s: ContractSnapshot): Promise<void> {
 	const out = join(dir, "grblhal")
 	await mkdir(out, { recursive: true })
-	await writeFile(join(out, "my_machine_map.h"), grblhalMap(s))
+	// Each file Bringup generates for grblHAL says what building it into grblHAL (GPL-3.0) means (fw-licence.ts).
+	await writeFile(join(out, "my_machine_map.h"), withGplHeader(grblhalMap(s), "grblHAL", "//"))
 	const cat = defaultCheckCatalog()
 	const settings = cat ? grblhalSettings(s, cat.mech) : null
-	if (settings) await writeFile(join(out, "settings.txt"), grblhalSettingsText(settings))
-	await writeFile(join(out, "platformio_env.ini"), grblhalEnv())
+	if (settings) await writeFile(join(out, "settings.txt"), withGplHeader(grblhalSettingsText(settings), "grblHAL", ";"))
+	await writeFile(join(out, "platformio_env.ini"), withGplHeader(grblhalEnv(), "grblHAL", ";"))
 	// The spindle's stall stop (its plugin and detector), when the board measures the spindle's current.
 	const stall = cat ? stallParams(s, cat) : null
 	if (stall) {
-		await writeFile(join(out, "bringup_stall.h"), stallHeader(stall))
-		await writeFile(join(out, "bringup_stall.c"), stallPlugin(stall))
+		await writeFile(join(out, "bringup_stall.h"), withGplHeader(stallHeader(stall), "grblHAL", "//"))
+		await writeFile(join(out, "bringup_stall.c"), withGplHeader(stallPlugin(stall), "grblHAL", "//"))
 	}
 	await writeFile(join(out, "README.txt"), GRBLHAL_README)
 }

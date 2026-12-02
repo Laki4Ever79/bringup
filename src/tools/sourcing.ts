@@ -21,6 +21,9 @@ export interface Alternative {
 	inStock: boolean | null
 	// What switching to it would change in the rest of the design (swapEffects); absent when its catalog data is.
 	changes?: string[]
+	// It came from the team's part library (a preferred part, or an alternate the part's library entry names): the
+	// team's own knowledge, which a reader of the design never gets (cloud/reader.ts readerBom).
+	fromLibrary?: true
 }
 
 // What a part in the catalog says about itself, as far as a swap is concerned.
@@ -119,16 +122,20 @@ export function sourcesFor(part: { mpn: string; lcsc: string | null }, live: { s
 
 // Other catalog parts that could fill the same role, with their live data where known.
 // effects: what switching would change, when both parts' catalog data is known (swapEffects).
+// teamAlternates: the alternates the part's own library entry names; a candidate among them, or one the library prefers
+// (teamPreferred), is marked fromLibrary.
 export function alternativesFor(
 	part: { mpn: string; role: string },
-	sameRole: { role: string; mpn: string; lcsc: string | null; stock: number | null; priceUsd: number | null; inStock: boolean | null }[],
+	sameRole: { role: string; mpn: string; lcsc: string | null; stock: number | null; priceUsd: number | null; inStock: boolean | null; teamPreferred?: true }[],
 	effects?: (to: string) => string[] | null,
+	teamAlternates: string[] = [],
 ): Alternative[] {
+	const alt = new Set(teamAlternates.map((a) => a.toUpperCase()))
 	return sameRole
 		.filter((c) => c.role === part.role && c.mpn.toUpperCase() !== part.mpn.toUpperCase())
 		.map((c) => {
 			const changes = effects?.(c.mpn)
-			return { mpn: c.mpn, lcsc: c.lcsc, stock: c.stock, priceUsd: c.priceUsd, inStock: c.inStock, ...(changes ? { changes } : {}) }
+			return { mpn: c.mpn, lcsc: c.lcsc, stock: c.stock, priceUsd: c.priceUsd, inStock: c.inStock, ...(changes ? { changes } : {}), ...(c.teamPreferred || alt.has(c.mpn.toUpperCase()) ? { fromLibrary: true as const } : {}) }
 		})
 }
 

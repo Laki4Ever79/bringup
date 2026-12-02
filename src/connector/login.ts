@@ -111,7 +111,7 @@ export async function login(url: string, open: (u: string) => void, opts: { fetc
 		if (r.status === 429) { await sleep(5000); continue }
 		throw new Error(`${STUDIO} refused the pairing: ${String(r.body.error ?? `HTTP ${r.status}`)}`)
 	}
-	throw new Error("the pairing code expired before it was approved: run `bringup login` again")
+	throw new Error(`the pairing code expired before it was approved: run \`npx -y bringup-mcp login --url ${base}\` again`)
 }
 
 // The approval page on Studio itself, for the browser: https (or http on this machine, for a local Studio). Null when

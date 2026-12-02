@@ -21,7 +21,8 @@ import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "
 import type { StockSuggestion } from "./tools/sourcing.ts"
 import { dirname, join } from "node:path"
 import { machineIds, stripMachineText } from "./machine-details.ts"
-import { checkConsistency, type EnclosureArtifact } from "./contract/consistency.ts"
+import { blockingCount, warningCount } from "./contract/violations.js"
+import { blocking, checkConsistency, type EnclosureArtifact } from "./contract/consistency.ts"
 import { batteryLifeSummary, estimatePower } from "./contract/power.ts"
 import type { BringupState } from "./runtime.ts"
 import { describeEnv, firmwareSimBackend, type Env } from "./tools/env.ts"
@@ -44,7 +45,11 @@ function counts(tracePath: string): Record<string, number> {
 		const { type, payload } = JSON.parse(line) as { type: string; payload: { approved?: boolean; violations?: unknown[] } }
 		c[type] = (c[type] ?? 0) + 1
 		if (type === "change.resolved") c[payload.approved ? "approved" : "rejected"] = (c[payload.approved ? "approved" : "rejected"] ?? 0) + 1
-		if (type === "consistency.checked") c.violationsSeen = (c.violationsSeen ?? 0) + (payload.violations?.length ?? 0)
+		if (type === "consistency.checked") {
+			// Only the blocking ones are violations; a team library's warnings are counted apart (contract/violations.js).
+			c.violationsSeen = (c.violationsSeen ?? 0) + blockingCount(payload.violations as { severity?: string }[])
+			c.warningsSeen = (c.warningsSeen ?? 0) + warningCount(payload.violations as { severity?: string }[])
+		}
 	}
 	return c
 }
@@ -257,7 +262,10 @@ export function heldBy(s: BringupState): string[] {
 
 export function writeReport(outDir: string, s: BringupState, env: Env, settled: boolean, opts: { noHardware?: boolean; bench?: boolean; mock?: boolean } = {}): string {
 	const snapshot = s.contract.snapshot()
-	const violations = checkConsistency(snapshot, s.artifacts, readBrief(outDir))
+	const all = checkConsistency(snapshot, s.artifacts, readBrief(outDir), { library: s.library })
+	// Warnings (a team library's off-library parts) are listed apart: they don't hold the design.
+	const violations = blocking(all)
+	const warnings = all.filter((x) => x.severity === "warn")
 	const c = counts(join(outDir, "trace.jsonl"))
 	const v = snapshot.values
 	// With --no-hardware the tools are never used, so their absence is not news.
@@ -276,6 +284,7 @@ export function writeReport(outDir: string, s: BringupState, env: Env, settled: 
 		...(opts.mock ? [`Models: mock (scripted agents: no model judged this design)`] : []),
 		`Violations: ${violations.length}`,
 		...violations.map((x) => `- ${x.kind}: ${x.message}`),
+		...(warnings.length ? [`Warnings (they don't hold the design): ${warnings.length}`, ...warnings.map((x) => `- ${x.kind}: ${x.message}`)] : []),
 		...(settled || s.stopped ? [] : heldBy(s).length ? [`Held by (besides the violations): ${heldBy(s).length}`, ...heldBy(s).map((x) => `- ${x}`)] : []),
 		``,
 		...(missing.length > 0
@@ -298,7 +307,13 @@ export function writeReport(outDir: string, s: BringupState, env: Env, settled: 
 			const min = v.outline ? minimumBoard(s.contract.snapshot()) : null
 			if (!v.outline || !min) return []
 			const slack = Math.round(((v.outline.widthMm * v.outline.heightMm) / min.areaMm2 - 1) * 100)
-			return [`- Space: board ${v.outline.widthMm}×${v.outline.heightMm} mm is ${slack}% over the smallest it can be (${min.areaMm2} mm², every part placed at ${sizeOf(compactOutline(s.contract.snapshot()), min)}, routing not proven at that size)${v.outline.sizeReason ? `; kept for a reason: ${v.outline.sizeReason.kind}, ${v.outline.sizeReason.detail}` : ""}`]
+			// The brief's size given as a limit ("about 50 × 30 mm", requirements.size exact false): say the board keeps
+			// within it, either way round, so a board smaller than the brief's number doesn't read as the brief ignored.
+			const size = v.requirements?.size
+			const [bw, bh] = [v.outline.widthMm, v.outline.heightMm]
+			const within = size && ((bw <= size.widthMm && bh <= size.heightMm) || (bw <= size.heightMm && bh <= size.widthMm))
+			const limit = size && !size.exact ? `; ${within ? "within" : "over"} your ${size.widthMm}×${size.heightMm} mm limit` : ""
+			return [`- Space: board ${bw}×${bh} mm is ${slack}% over the smallest it can be (${min.areaMm2} mm², every part placed at ${sizeOf(compactOutline(s.contract.snapshot()), min)}, routing not proven at that size)${limit}${v.outline.sizeReason ? `; kept for a reason: ${v.outline.sizeReason.kind}, ${v.outline.sizeReason.detail}` : ""}`]
 		})(),
 		// The module's antenna and the board parts within Espressif's recommended clearance (advisory, contract/antenna.ts).
 		...(() => {
@@ -354,6 +369,7 @@ export function writeReport(outDir: string, s: BringupState, env: Env, settled: 
 		`- Contract changes: ${c["contract.changed"] ?? 0}`,
 		`- Change requests held by interception: ${c["change.proposed"] ?? 0} (approved ${c.approved ?? 0}, rejected ${c.rejected ?? 0}${opts.mock ? "; by scripted owners" : ""})`,
 		`- Consistency checks: ${c["consistency.checked"] ?? 0}; violations caught along the way: ${c.violationsSeen ?? 0}`,
+		...(c.warningsSeen ? [`- Team library warnings seen along the way: ${c.warningsSeen}`] : []),
 		`- Artifacts built: ${c["artifact.ready"] ?? 0}; failed builds: ${c["artifact.failed"] ?? 0}; agent crashes: ${c["agent.halted"] ?? 0}`,
 		``,
 		...planSection(outDir),

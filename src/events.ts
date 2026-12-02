@@ -64,6 +64,9 @@ export type Cause =
 export interface Payloads {
 	// The run's options, first thing, so a dashboard can show what is switched off.
 	"run.started": { review: boolean; engineerApproval: boolean; noHardware: boolean; bench: boolean; stay?: boolean; mock?: boolean }
+	// Once per run, when a team's part library (oposum-library/) was found: where, at which git commit, and how it read.
+	// found: which of --library, the brief's folder, the cwd or the run's out folder located it.
+	"library.used": { dir: string; commit: string | null; dirty: boolean; preferred: number; banned: number; problems: number; problemList: { file: string; line: number; why: string }[]; found: "flag" | "brief" | "cwd" | "out" }
 	"run.ended": { settled: boolean; revision: number }
 	// An engineer change request (requests.jsonl, line N = req-N) as it is forwarded to the agents.
 	// source: the request came from a saved file (runner/file-sync.ts): its path in the out dir, the contract revision
@@ -90,8 +93,8 @@ export interface Payloads {
 	"change.decided": { proposalId: string; approved: boolean; by: AgentRole; reason: string }
 	// drc: the board build's KiCad DRC against the fab's rules, when it ran.
 	// skipped: the design has no such artifact (no case: requirements.enclosure "none" or "own"); nothing was built.
-	"artifact.ready": { kind: ArtifactKind; revision: number; drc?: DrcSummary; skipped?: string; ms?: number }
-	"artifact.failed": { kind: ArtifactKind; revision: number; error: string; ms?: number }
+	"artifact.ready": { kind: ArtifactKind; revision: number; drc?: DrcSummary; skipped?: string; ms?: number; waitMs?: number }
+	"artifact.failed": { kind: ArtifactKind; revision: number; error: string; ms?: number; waitMs?: number }
 	// The newest compiled firmware booted in Espressif's QEMU (agents/emulator.ts). bootRevision is the contract
 	// revision the firmware printed on serial, null if it never got that far. Not an artifact: it never blocks settling.
 	// backend: which simulator ran it (Espressif's QEMU boots it; Wokwi, on demand, is reported in simulation.json).
@@ -104,6 +107,10 @@ export interface Payloads {
 	"design.ready": { revision: number; round: number }
 	"review.completed": { revision: number; verdict: ReviewVerdict; findings: ReviewFinding[] }
 	"design.settled": { revision: number; settled: boolean }
+	// The run's history (src/runner/history-repo.ts): a settled revision committed into <out>/history, or why not ("no git",
+	// once per run; "nothing changed"; "failed: <why>"). History never fails a run.
+	"history.committed": { revision: number; sha: string }
+	"history.skipped": { revision: number; why: string }
 	"agent.halted": { agentId: string; error: string }
 	// Steering (runner/steer.ts): the engineer paused the run, or resumed it with the edits it applied (each sent as an
 	// engineer change, edit-N, like a typed request).

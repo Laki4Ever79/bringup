@@ -53,7 +53,7 @@ test("only a design that wants our case builds and checks one", () => {
 test("a button with no opening is a violation in our case, and fine on a bare board or in the engineer's housing", () => {
 	const withButton = (mode?: EnclosureMode, listed = false) => {
 		const s = logger(mode)
-		s.values.parts = [...s.values.parts!, { ref: "SW1", role: "button", mpn: "TS-1187A-B-A-B", lcsc: "C318884", footprint: "pushbutton", pins: ["A", "B"] }]
+		s.values.parts = [...s.values.parts!, { ref: "SW1", role: "button", mpn: "TS-1187A-B-A-B", lcsc: "C318884", footprint: "ts1187a", pins: ["A", "B"] }]
 		s.values.pins = [...s.values.pins!, { signal: "BUTTON", gpio: 3, partRef: "SW1", partPin: "A" }]
 		if (listed) s.values.connectors = [...s.values.connectors!, { ref: "SW1", kind: "button", edge: "top", offsetMm: 25, widthMm: 4, heightMm: 3 }]
 		return s

@@ -5,6 +5,7 @@
 // PlatformIO wiped one's build folder when the other changed the environment (27 Nov: a test's build deleted the
 // simulation's firmware mid-run).
 import { pioBuildEnv } from "./pio-env.ts"
+import { cloneSource, firmwareNotice, withGplHeader } from "./fw-licence.ts"
 import { toolAt, VENV } from "./env.ts"
 import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
@@ -34,16 +35,18 @@ export function buildGrblhal(o: { root: string; dir: string; s: ContractSnapshot
 	const src = join(o.dir, "grblhal-src")
 	mkdirSync(o.dir, { recursive: true })
 	cpSync(grblhalClone(o.root), src, { recursive: true, filter: (p) => !/[/\\]\.(git|pio)$/.test(p) })
-	writeFileSync(join(src, "boards/my_machine_map.h"), grblhalMap(o.s))
+	writeFileSync(join(src, "boards/my_machine_map.h"), withGplHeader(grblhalMap(o.s), "grblHAL", "//"))
 	// The spindle's stall stop, a plugin in its Src/ (my_plugin_init), and the environment in platformio.local.ini, which
 	// its platformio.ini reads: grblHAL's own files stay as cloned.
 	const cat = defaultCheckCatalog()
 	const stall = cat ? stallParams(o.s, cat) : null
 	if (stall) {
-		writeFileSync(join(src, "Src/bringup_stall.h"), stallHeader(stall))
-		writeFileSync(join(src, "Src/bringup_stall.c"), stallPlugin(stall))
+		writeFileSync(join(src, "Src/bringup_stall.h"), withGplHeader(stallHeader(stall), "grblHAL", "//"))
+		writeFileSync(join(src, "Src/bringup_stall.c"), withGplHeader(stallPlugin(stall), "grblHAL", "//"))
 	}
-	writeFileSync(join(src, "platformio.local.ini"), grblhalEnv())
+	writeFileSync(join(src, "platformio.local.ini"), withGplHeader(grblhalEnv(), "grblHAL", ";"))
+	// The built image is GPL-3.0 as a whole: its NOTICE names grblHAL's source at the exact commit (lead-6's audit).
+	writeFileSync(join(o.dir, "NOTICE"), firmwareNotice("grblhal", { source: cloneSource(grblhalClone(o.root)) ?? undefined }))
 	const r = spawnSync(pioAt(o.root), ["run", "-e", o.env], { cwd: src, encoding: "utf8", maxBuffer: 64 * 1024 * 1024, env: pioBuildEnv(src, "", process.env, undefined, "debug") })
 	const built = existsSync(join(src, ".pio/build", o.env, "firmware.elf"))
 	// The run keeps the firmware and the files Bringup wrote, not the 35 MB copy it built in.

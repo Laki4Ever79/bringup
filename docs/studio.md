@@ -7,13 +7,21 @@ free and on your machine; Studio only shows what your machine sends it.
 ## Connect this machine
 
 ```bash
-npx -y bringup-mcp login --url https://<studio address>     # from npm; or set BRINGUP_STUDIO_URL
-npm run bringup -- login --url https://<studio address>     # the same from a clone
+claude mcp add bringup -- npx -y bringup-mcp                  # use it: Oposum in Claude Code
+npx -y bringup-mcp login --url https://studio.oposum.dev      # connect this machine to Studio
 ```
 
-It prints a code and opens the approval page in your browser; approve it while signed in to Studio. The token is saved
-in `~/.bringup/studio.json` (readable only by you, mode 0600) and is never printed. `npx -y bringup-mcp logout` (or
-`npm run bringup -- logout`) removes it. Runs started through the MCP server (Claude Code, Cursor) stream too.
+The login prints a code and opens the approval page in your browser; approve it while signed in to Studio. The token is
+saved in `~/.bringup/studio.json` (readable only by you, mode 0600) and is never printed. `npx -y bringup-mcp logout`
+removes it. Runs started through the MCP server (Claude Code, Cursor) stream too. A self-hosted Studio: its own address
+after `--url`, or set `BRINGUP_STUDIO_URL`.
+
+<details><summary>From source</summary>
+
+In a clone of the repository, the same login and logout are `npm run bringup -- login --url https://studio.oposum.dev`
+and `npm run bringup -- logout`.
+
+</details>
 
 ## What streams
 

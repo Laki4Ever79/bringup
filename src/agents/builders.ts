@@ -110,6 +110,7 @@ export function createBuilder<K extends ArtifactKind>(opts: {
 		await state().steer.gate(name)
 		// How long this build took, on the artifact's event (profiling a slow OS: the Windows rover, 27 Nov 2026).
 		const t0 = Date.now()
+		let waitMs = 0
 		const s = state()
 		const snapshot = s.contract.snapshot()
 		const forced = force
@@ -145,14 +146,16 @@ export function createBuilder<K extends ArtifactKind>(opts: {
 			mkdirSync(dir, { recursive: true })
 			const ctx = { revision: snapshot.revision, snapshot, dir }
 			buildsInFlight.set(opts.kind, Date.now())
-			const artifact = await (opts.lock ? opts.lock.run(() => opts.build(ctx)) : opts.build(ctx)).finally(() => buildsInFlight.delete(opts.kind))
+			// How long it waited for the build lock before it started (counted in ms, apart from the build: stage-times.ts).
+			const started = (f: () => Promise<ArtifactOf[K]>) => () => { waitMs = Date.now() - t0; return f() }
+			const artifact = await (opts.lock ? opts.lock.run(started(() => opts.build(ctx))) : started(() => opts.build(ctx))()).finally(() => buildsInFlight.delete(opts.kind))
 			;(s.artifacts as Record<string, unknown>)[opts.kind] = artifact
 			s.artifactInputs[opts.kind] = inputs
 			recordDerived()
 			const failure = opts.failure?.(artifact) ?? null
 			if (failure !== null) {
 				s.artifactFailures[opts.kind] = failure
-				emit(makeEvent("artifact.failed", self.id, { kind: opts.kind, revision: snapshot.revision, error: failureExcerpt(failure, 40), ms: Date.now() - t0 }), self.id)
+				emit(makeEvent("artifact.failed", self.id, { kind: opts.kind, revision: snapshot.revision, error: failureExcerpt(failure, 40), ms: Date.now() - t0, waitMs }), self.id)
 				return
 			}
 			delete s.artifactFailures[opts.kind]
@@ -160,13 +163,13 @@ export function createBuilder<K extends ArtifactKind>(opts: {
 			// A board's KiCad DRC summary rides along, so the dashboard can show it live (not only in report.md).
 			const drc = (artifact as { drc?: DrcSummary | null }).drc
 			const summary = opts.summary?.(artifact as ArtifactOf[K])
-			emit(makeEvent("artifact.ready", self.id, { kind: opts.kind, revision: snapshot.revision, ...(drc ? { drc } : {}), ...(summary ? { [opts.kind]: summary } : {}), ms: Date.now() - t0 }), self.id)
+			emit(makeEvent("artifact.ready", self.id, { kind: opts.kind, revision: snapshot.revision, ...(drc ? { drc } : {}), ...(summary ? { [opts.kind]: summary } : {}), ms: Date.now() - t0, waitMs }), self.id)
 		} catch (error) {
 			const message = error instanceof Error ? error.message : String(error)
 			s.artifactInputs[opts.kind] = inputs
 			recordDerived()
 			s.artifactFailures[opts.kind] = message
-			emit(makeEvent("artifact.failed", self.id, { kind: opts.kind, revision: snapshot.revision, error: failureExcerpt(message, 40), ms: Date.now() - t0 }), self.id)
+			emit(makeEvent("artifact.failed", self.id, { kind: opts.kind, revision: snapshot.revision, error: failureExcerpt(message, 40), ms: Date.now() - t0, waitMs }), self.id)
 		}
 	})
 	const builder = createHuman({
@@ -450,7 +453,7 @@ export function createTestkitBuilder(env: Env, lock?: BuildLock): Human {
 	})
 }
 
-// The build inputs as JSON with every "reason" key left out: what a build is made from, not why.
+// The build inputs as JSON with every "reason" (and "libraryReason") key left out: what a build is made from, not why.
 function physical(values: unknown[]): string {
-	return JSON.stringify(values, (key, value) => (key === "reason" ? undefined : value))
+	return JSON.stringify(values, (key, value) => (key === "reason" || key === "libraryReason" ? undefined : value))
 }

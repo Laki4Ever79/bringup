@@ -71,8 +71,24 @@ test("a CNC's vendored grblHAL source never syncs", () => {
 })
 
 test("syncable: secret-looking files are never synced, including the firmware template's include/secrets.h", () => {
-	for (const p of ["firmware/rev-2/fw/include/secrets.h", "secrets.json", "credentials.yaml", "a/server.pem", "a/b.key", "a/c.ppk", "id_rsa", "id_rsa.pub"]) assert.ok(!syncable(p, 10), p)
+	for (const p of ["firmware/rev-2/fw/include/secrets.h", "secrets.json", "credentials.yaml", "a/server.pem", "a/b.key", "a/c.ppk", "id_rsa"]) assert.ok(!syncable(p, 10), p)
 	assert.ok(syncable("firmware/rev-2/fw/include/config.h", 10))
+})
+
+// Item 8, part 3 (audit, twenty-first pass): every default SSH key name, not only id_rsa. store.ts refuses what
+// syncable() refuses, and findSecrets holds it by name (test/scrub-passwords.test.ts).
+test("syncable: id_ed25519, id_ecdsa and id_dsa keys (any case and suffixed copies) are never synced", () => {
+	for (const k of ["id_ed25519", "id_ecdsa", "id_dsa"]) for (const p of [k, `${k}_old`, `${k}.bak`, `home/.ssh/${k}`, k.toUpperCase()]) assert.ok(!syncable(p, 10), p)
+	for (const p of ["firmware/rev-2/src/ids.c", "board/id_map.json", "docs/ssh.md"]) assert.ok(syncable(p, 10), p)
+})
+
+// Item 11, part 1 (audit, thirty-fourth pass): a .pub file is the public half of a key pair, not a secret.
+test("syncable: id_*.pub public keys sync (any case); the private halves still don't", () => {
+	for (const k of ["id_rsa", "id_ed25519", "id_ecdsa", "id_dsa", "id_ed25519_sk"]) {
+		for (const p of [`${k}.pub`, `home/.ssh/${k}.pub`, `${k}.PUB`, `${k.toUpperCase()}.pub`]) assert.ok(syncable(p, 10), p)
+		assert.ok(!syncable(k, 10), k)
+		assert.ok(!syncable(`${k}.pub.bak`, 10), `${k}.pub.bak`)
+	}
 })
 
 // S16: a build's raw trees (colcon's log/ with its environment dump, build/ and install/ at any depth) stay on the
@@ -83,6 +99,14 @@ test("syncable: colcon's log, build and install trees are never synced", () => {
 	assert.ok(syncable("ros/ws/src/pkg/package.xml", 10))
 	assert.ok(syncable("log/notes.md", 10))
 	assert.ok(syncable("ros/accept/acceptance-mock.json", 10))
+})
+
+// The run's history (src/runner/history-repo.ts) is a local git repo: it never syncs to Studio, a system's boards' neither.
+test("syncable() refuses history/**", () => {
+	for (const p of ["history/x", "boards/main/history/x", "history/contract.json", "history/.git/HEAD", "history/.git/objects/ab/cdef", "boards/main/history/board/board.kicad_pcb"]) assert.ok(!syncable(p, 10), p)
+	assert.ok(syncable("contract.json", 10))
+	// Only the run's and the boards' own history repo: a design's folder or file named history still syncs.
+	for (const p of ["firmware/src/history/x", "board/rev-3/history.json", "history.md", "boards/main/firmware/history/x"]) assert.ok(syncable(p, 10), p)
 })
 
 test("syncable: build, install and colcon's log in any case", () => {

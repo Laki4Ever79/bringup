@@ -4,6 +4,7 @@ import { createHuman, type Human } from "@mozaik-ai/core"
 import { ALL_KINDS, BUILD_INPUTS, OPTIONAL_KINDS } from "../agents/builders.ts"
 import type { ArtifactKind } from "../events.ts"
 import { shownLanes } from "../timeline/lanes.js"
+import { blockingCount } from "../contract/violations.js"
 
 export const RIPPLES_FILE = "ripples.json"
 
@@ -99,7 +100,8 @@ function ripple(window: TraceEvent[], request: TraceEvent, startMs: number, last
 				reached(e)
 				break
 			case "consistency.checked": {
-				const n = e.payload.violations.length
+				// Only what holds the design: a team library's warnings never undo "consistent" (the design settles with them).
+				const n = blockingCount(e.payload.violations)
 				violationsPeak = Math.max(violationsPeak, n)
 				clean = n === 0
 				// A build that finished into new violations was not "consistent" after all.
@@ -147,7 +149,7 @@ export function changeRipples(trace: TraceEvent[]): Ripple[] {
 		const participants = RIPPLE_PARTICIPANTS.filter((p) => shown.has(p))
 		// Each distinct refusal once (an agent retrying the same value is refused the same way).
 		const refused = [...new Map(own.filter((e) => e.type === "change.refused").map((e) => [`${e.payload.field}|${e.payload.reason}`, { field: String(e.payload.field), by: String(e.payload.by), reason: String(e.payload.reason) }])).values()]
-		return { ...ripple(own, trace[start], startMs, (lastCheck?.payload.violations.length ?? 1) === 0, written, participants), reviewFollowUps: { fieldsChanged: followFields, rounds }, refused }
+		return { ...ripple(own, trace[start], startMs, (lastCheck ? blockingCount(lastCheck.payload.violations) : 1) === 0, written, participants), reviewFollowUps: { fieldsChanged: followFields, rounds }, refused }
 	})
 }
 

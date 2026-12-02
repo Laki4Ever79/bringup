@@ -131,3 +131,18 @@ test("\"add a temperature/humidity sensor\" on the beacon: parts adds the SHT40,
 	assert.ok(after.includes("parts:parts") && after.includes("architect:pins") && after.includes("architect:requirements"), after.join(" "))
 	assert.equal(after.filter((x) => x === "parts:parts").length, 1, `parts written once: ${after.join(" ")}`)
 })
+
+test("with a team library, the scripted parts agent puts why a part is off-library in libraryReason, never in reason", async () => {
+	const t = setup()
+	t.state.library = { library: { dir: "/lib", preferred: [{ role: "mcu", mpn: "ESP32-C3-MINI-1", footprint: "x", pins: [] }], banned: [], rules: { offLibrary: "warn" }, problems: [], commit: null, dirty: false }, catalog: [] }
+	sendMessage("Battery BLE temperature logger with USB-C and a status LED.", t.engineer.getId())
+	await waitFor(() => t.state.contract.version("parts") >= 1)
+	const parts = t.state.contract.get("parts")!
+	const off = parts.filter((p) => p.mpn !== "ESP32-C3-MINI-1")
+	assert.ok(off.length > 0)
+	for (const p of off) {
+		assert.match(p.libraryReason ?? "", /team's library/, p.ref)
+		assert.doesNotMatch(p.reason ?? "", /librar/i, p.ref)
+	}
+	assert.equal(parts.find((p) => p.mpn === "ESP32-C3-MINI-1")!.libraryReason, undefined, "a preferred part needs none")
+})

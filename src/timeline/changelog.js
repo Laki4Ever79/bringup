@@ -5,6 +5,7 @@
 import { agreeLine } from "./lanes.js"
 import { contractDiff } from "./model.js"
 import { failureText } from "./ripple.js"
+import { openViolations } from "../contract/violations.js"
 
 const WHO = { architect: "Architect", parts: "Parts", ml: "ML engineer", test: "Test engineer", enclosure: "Case designer", connectivity: "Connectivity", firmware: "Firmware", reviewer: "Reviewer", engineer: "You", bench: "Bench", consistency: "Consistency" }
 const who = (role) => WHO[role] ?? role
@@ -141,7 +142,7 @@ export function rippleTimeline(events, { fromMs, toMs = Infinity, consistentAtMs
 		const at = Date.parse(e.at)
 		if (at < fromMs || at >= toMs) continue
 		if (e.type === "consistency.checked") {
-			const v = e.payload.violations ?? []
+			const v = openViolations(e.payload.violations)
 			if (v.length && v.length !== mismatches) steps.push({ key: `c${e.seq}`, at, text: `${v.length} mismatch${v.length === 1 ? "" : "es"}: ${failureText(v.slice(0, 1))}`, bad: true })
 			mismatches = v.length
 			continue

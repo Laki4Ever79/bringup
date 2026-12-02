@@ -7,6 +7,7 @@ import { when } from "../change-control.ts"
 import type { Env } from "../tools/env.ts"
 import { loadSymbols } from "../tools/kicad-symbols.ts"
 import { loadCatalog } from "../tools/parts-search.ts"
+import type { Library } from "../parts-library/library.ts"
 import { Rebuilder } from "../tools/rebuilder.ts"
 
 export const SYMBOL_LIBRARIES = ["Sensor_Humidity", "Regulator_Linear", "MCU_Espressif", "RF_Module", "Sensor", "Connector"]
@@ -19,7 +20,7 @@ export function isPinAssignmentFinding(f: GroundingFinding, s: ContractSnapshot)
 
 // A plain-code grounding check: whenever parts or pins change, it checks every claimed pin against the catalog and
 // KiCad's symbol library and reports grounding.checked. Without KiCad it grounds in the catalog alone.
-export function createGroundingCheck(env: Env): Human {
+export function createGroundingCheck(env: Env, library?: Library | null): Human {
 	const self = { id: "" }
 	let symbols: Promise<Record<string, KicadSymbol> | undefined> | null = null
 	const loadOnce = () =>
@@ -29,7 +30,8 @@ export function createGroundingCheck(env: Env): Human {
 					return undefined
 				})
 			: Promise.resolve(undefined))
-	const catalog = loadCatalog(env.root)
+	// Banned parts kept: grounding is about datasheet truth; the library check names a banned part, not "uncatalogued".
+	const catalog = loadCatalog(env.root, library, { banned: "keep" })
 
 	const rebuilder = new Rebuilder(async () => {
 		const snapshot = state().contract.snapshot()

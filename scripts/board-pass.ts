@@ -16,6 +16,9 @@
 //              Freerouting, so it is not in the CI job (no Freerouting there).
 // For each: the verdict, the time, the board builds (failed), DRC errors / unconnected, the warnings by type and the
 // silkscreen count. Saved as JSON; with --before <file> the table is before → after.
+// And where the time went (lead-2, 1 Dec 2026: "every future speed question needs it"): each case's stages added up over
+// its builds (plan layouts, tscircuit builds, body keepouts, Freerouting, fix-ups, export, DRC, waiting for the build
+// lock), each layout tried and why the search went to Freerouting, tabled before → after per case.
 //
 //   npm run board-pass -- [--only cnc,arm] [--before out/board-pass/<earlier>.json] [--force]
 //                         [--save <file>] [--fail-on-regression]   (CI: .github/workflows/board-pass.yml)
@@ -31,6 +34,7 @@ import { connectorsOntoEdges } from "../src/contract/consistency.ts"
 import { compactOutline, placesAll, resized } from "../src/contract/space.ts"
 import type { ContractSnapshot } from "../src/contract/types.ts"
 import { buildBoard } from "../src/tools/board.ts"
+import { readTiming, stageTable, sumStages, type BoardTiming, type StageTime } from "../src/tools/stage-times.ts"
 import { detectEnvironment } from "../src/tools/env.ts"
 
 export interface PassResult {
@@ -45,6 +49,9 @@ export interface PassResult {
 	silk: number
 	// The size built, when not the fixture's own: below its minimum the fixture is built at compactOutline.
 	sizeMm?: string
+	// Each build's stages added up, and each build's own timing (its layouts, why it went to Freerouting).
+	stages?: Record<string, StageTime>
+	timings?: BoardTiming[]
 }
 
 const ROOT = resolve(import.meta.dirname, "..")
@@ -80,6 +87,17 @@ async function contractCase(name: string): Promise<PassResult> {
 	const env = await detectEnvironment(ROOT)
 	const dir = mkdtempSync(join(tmpdir(), "bringup-board-pass-"))
 	const t0 = Date.now()
+	const timed = (r: PassResult): PassResult => {
+		const t = readTiming(join(dir, "timing.json"))
+		return t ? { ...r, stages: sumStages([t]), timings: [t] } : r
+	}
+	try {
+		return timed(await contractBuild(name, env, dir, s, sized, t0))
+	} finally {
+		rmSync(dir, { recursive: true, force: true })
+	}
+}
+async function contractBuild(name: string, env: Awaited<ReturnType<typeof detectEnvironment>>, dir: string, s: ContractSnapshot, sized: { sizeMm?: string }, t0: number): Promise<PassResult> {
 	try {
 		const b = await buildBoard(env, dir, s, s.revision ?? 1)
 		const byType = b.drc?.byType ?? {}
@@ -87,8 +105,6 @@ async function contractCase(name: string): Promise<PassResult> {
 		return { case: name, verdict: clean ? `ROUTED${b.routedBy ? ` (${b.routedBy})` : ""}${b.layers === 4 ? " 4L" : ""}` : "DRC errors", seconds: Math.round((Date.now() - t0) / 1000), builds: b.layoutsTried ?? 1, failed: 0, errors: b.drc?.errors ?? null, unconnected: b.drc?.unconnected ?? null, byType, silk: silkOf(byType), ...(sized.sizeMm ? { sizeMm: sized.sizeMm } : {}) }
 	} catch (e) {
 		return { case: name, verdict: `FAILED: ${String(e).split("\n")[0].slice(0, 80)}`, seconds: Math.round((Date.now() - t0) / 1000), builds: 0, failed: 1, errors: null, unconnected: null, byType: {}, silk: 0, ...(sized.sizeMm ? { sizeMm: sized.sizeMm } : {}) }
-	} finally {
-		rmSync(dir, { recursive: true, force: true })
 	}
 }
 
@@ -103,6 +119,12 @@ export function runResult(name: string, out: string, wallSeconds: number): PassR
 	const last = [...boards].reverse().find((e) => e.type === "artifact.ready" && e.payload.drc)
 	const byType: Record<string, number> = last?.payload.drc.byType ?? {}
 	const settled = /^settled at contract revision (\d+)/.exec(status)
+	// Each revision's board folder keeps its build's timing.json; the time each build waited for the build lock is on its event.
+	const boardDir = join(out, "board")
+	const timings = (existsSync(boardDir) ? readdirSync(boardDir).filter((d) => /^rev-\d+$/.test(d)).sort((a, b) => Number(a.slice(4)) - Number(b.slice(4))) : []).map((d) => readTiming(join(boardDir, d, "timing.json"))).filter((t): t is BoardTiming => t !== null)
+	const waits = boards.map((e) => e.payload.waitMs ?? 0).filter((ms: number) => ms > 0)
+	const stages = sumStages(timings)
+	if (waits.length) stages["waiting for the build lock"] = { ms: waits.reduce((t: number, ms: number) => t + ms, 0), n: waits.length }
 	return {
 		case: name,
 		verdict: settled ? `settled r${settled[1]}${violations && violations !== "0" ? `, ${violations} violations` : ""}` : status.slice(0, 60),
@@ -113,6 +135,7 @@ export function runResult(name: string, out: string, wallSeconds: number): PassR
 		unconnected: last?.payload.drc.unconnected ?? null,
 		byType,
 		silk: silkOf(byType),
+		...(timings.length ? { stages, timings } : {}),
 	}
 }
 
@@ -190,7 +213,18 @@ async function repeatCase(name: string): Promise<PassResult> {
 export function repeatResult(name: string, runs: PassResult[]): PassResult {
 	const clean = runs.filter((r) => r.verdict.startsWith("ROUTED") && r.errors === 0 && r.unconnected === 0)
 	const last = runs[runs.length - 1]
-	return { case: name, verdict: `${clean.length === runs.length ? "ROUTED" : clean.length ? "VARIES" : "FAILED"} ${clean.length}/${runs.length}`, seconds: runs.reduce((t, r) => t + r.seconds, 0), builds: runs.reduce((t, r) => t + r.builds, 0), failed: runs.length - clean.length, errors: last.errors, unconnected: last.unconnected, byType: last.byType, silk: last.silk }
+	return { case: name, verdict: `${clean.length === runs.length ? "ROUTED" : clean.length ? "VARIES" : "FAILED"} ${clean.length}/${runs.length}`, seconds: runs.reduce((t, r) => t + r.seconds, 0), builds: runs.reduce((t, r) => t + r.builds, 0), failed: runs.length - clean.length, errors: last.errors, unconnected: last.unconnected, byType: last.byType, silk: last.silk, ...(runs.some((r) => r.timings) ? { stages: sumStages(runs.flatMap((r) => r.timings ?? [])), timings: runs.flatMap((r) => r.timings ?? []) } : {}) }
+}
+
+// Where each case's time went, before → after, then its builds' layouts and why each went to Freerouting.
+export function stagesText(after: PassResult[], before: PassResult[] = []): string {
+	return after.filter((a) => a.stages).map((a) => {
+		const b = before.find((x) => x.case === a.case)
+		const builds = (a.timings ?? []).map((t, i) => `  build ${i + 1} (${(t.totalMs / 1000).toFixed(1)} s): ${t.layouts.map((l) => `${l.n}. ${l.router}${l.layers === 4 ? " 4L" : ""} ${(l.ms / 1000).toFixed(1)} s ${l.result}`).join("; ") || "no layout"}${t.freerouting ? ` · to Freerouting at ${(t.freerouting.atMs / 1000).toFixed(1)} s: ${t.freerouting.reason}` : ""}`)
+		// A build the machine slept through: its stages leave the sleep out, the case's wall-clock seconds don't.
+		const slept = (a.timings ?? []).flatMap((t, i) => (t.sleptMs ? [`  build ${i + 1}: the machine slept ${(t.sleptMs / 1000).toFixed(0)} s during it (not counted in its stages; the case's time above includes it)`] : []))
+		return [`${a.case}:`, stageTable(b?.stages, a.stages!), ...builds, ...slept].join("\n")
+	}).join("\n\n")
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
@@ -223,7 +257,8 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
 	if (val("--save")) writeFileSync(resolve(val("--save")!), json)
 	const worse = regressions(results, before)
 	const slow = slowdowns(results, before)
-	const text = `${table(results, before)}\n\n${before.length || worse.length ? `${worse.length ? `Regressions:\n${worse.map((w) => `- ${w}`).join("\n")}` : "No regressions."}${slow.length ? `\n\nWarning, slower (not a failure: runner times vary):\n${slow.map((w) => `- ${w}`).join("\n")}` : ""}` : "No before to compare with: this result is the baseline."}`
+	const stageText = stagesText(results, before)
+	const text = `${table(results, before)}${stageText ? `\n\nWhere the time went (stages over each case's builds; before has none when it predates stage times):\n\n${stageText}` : ""}\n\n${before.length || worse.length ? `${worse.length ? `Regressions:\n${worse.map((w) => `- ${w}`).join("\n")}` : "No regressions."}${slow.length ? `\n\nWarning, slower (not a failure: runner times vary):\n${slow.map((w) => `- ${w}`).join("\n")}` : ""}` : "No before to compare with: this result is the baseline."}`
 	console.log(`\n${text}\n\nsaved: ${file}${readdirSync(dir).length > 40 ? " (out/board-pass holds over 40 entries: old ones may go)" : ""}`)
 	if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### Board pass (${head})\n\n${text}\n`)
 	if (args.includes("--fail-on-regression") && worse.length) process.exitCode = 1

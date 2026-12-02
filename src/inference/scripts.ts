@@ -8,7 +8,10 @@ import type { CaseSpec, ContractSnapshot, ContractValues, EnclosureMode, FieldNa
 import { boardWidthFor, caseChecks, caseOf, LID, minCaseHeight } from "../contract/case.ts"
 import { compactOutline, ROUTING_FAILURE, routingFailureReason, SLACK_LIMIT, sizeReasonHolds } from "../contract/space.ts"
 import { state } from "../runtime.ts"
-import { loadCatalog } from "../tools/parts-search.ts"
+import { loadCatalog, type CatalogPart } from "../tools/parts-search.ts"
+import type { Violation } from "../contract/consistency.ts"
+import { libraryFindings } from "../contract/library-check.ts"
+import type { Library } from "../parts-library/library.ts"
 import type { Part } from "../contract/types.ts"
 import { isCncPlug } from "../cnc/wiring-auto.ts"
 import { parseSwap } from "../tools/sourcing.ts"
@@ -26,6 +29,7 @@ import { laidOut, solveChassis } from "../mechanics/solve.ts"
 import { armTargetsFromBrief } from "../mechanics/brief.ts"
 import type { ArmSpec } from "../arm/types.ts"
 import { armInputNet } from "../contract/power-auto.ts"
+import { mustHavesFromBrief } from "../contract/must-haves.ts"
 import { pinIndex } from "../mcu/pins.ts"
 
 // The logger design the mock agents produce: ESP32-C3, SHT40 over I2C, USB-C power, LDO, LED.
@@ -94,8 +98,28 @@ export const BEACON_DESIGN: typeof LOGGER_DESIGN = {
 	pins: [{ signal: "BUTTON", gpio: 3, partRef: "SW1", partPin: "A" }],
 	parts: [
 		...LOGGER_DESIGN.parts.filter((p) => !["U2", "R5", "R6"].includes(p.ref)),
-		{ ref: "SW1", role: "button", mpn: "TS-1187A-B-A-B", lcsc: "C318884", footprint: "pushbutton", pins: ["A", "B"] },
+		{ ref: "SW1", role: "button", mpn: "TS-1086S-B3", lcsc: "C498300", footprint: "ts1086s", pins: ["A", "B"] },
 	],
+}
+
+// The logger as briefs/logger.md asks for it since 9 Nov: "One button, reachable through the case, that wakes it so a
+// phone can connect at once", the beacon's button (SW1 on GPIO3, a deep-sleep wake pin, its opening on the top edge).
+// The scripted architect picks it when the brief's must-haves ask for a button (contract/must-haves.ts); without it the
+// mock logger had none and the scripted reviewer passed it (gallery logger rebuild, 1 Dec 2026).
+export const LOGGER_WAKE_DESIGN: typeof LOGGER_DESIGN = {
+	...LOGGER_DESIGN,
+	requirements: { ...LOGGER_DESIGN.requirements, summary: "BLE temperature and humidity logger with a wake button", peripherals: [...LOGGER_DESIGN.requirements.peripherals, "button"] },
+	// The button left of middle on the bottom edge (20 mm: with the right-angle switch, 8.55 mm deep, 15 mm nudged J1 off the
+	// left edge's middle on a compacted board, and 18-19 or 21-22 left a 40×30 board with a wake word and test pads unplaceable), not the beacon's top middle: the radio module goes at the other end
+	// (the edge opposite USB-C), and at 25 mm a narrower board (a 50 mm case's 37.1 mm board) put SW1 where the module
+	// must go, so the checks refused the change (module-blocked); on the top edge it took the corner the sensor is moved
+	// to on the board page (test/board-move.test.ts).
+	connectors: [...LOGGER_DESIGN.connectors, { ...BEACON_DESIGN.connectors.find((c) => c.ref === "SW1")!, edge: "bottom", offsetMm: 20 }],
+	// GPIO1: a deep-sleep wake pin (0-5) and no strapping pin, not the beacon's GPIO3, which an engineer's pin edit in
+	// the linked working copy gives the sensor's SCL (test/linked.test.ts); GPIO4/5 take the I2C bus in the experiment's
+	// pin move, and GPIO0 is the USB-wake input.
+	pins: [...LOGGER_DESIGN.pins, ...BEACON_DESIGN.pins.map((p) => ({ ...p, gpio: 1 }))],
+	parts: [...LOGGER_DESIGN.parts, ...BEACON_DESIGN.parts.filter((p) => p.role === "button")],
 }
 
 // The logger's parts that serve only its ESP32-C3 module: the USB-sense divider (R8, R9) and the module's EN reset RC
@@ -663,7 +687,7 @@ const SENSOR_PINS = LOGGER_DESIGN.pins.filter((p) => p.partRef === "U2")
 
 // Which scripted design a brief gets: the beacon for a brief that says so, the logger for anything else.
 export const scriptedDesignFor = (brief: string): typeof LOGGER_DESIGN & Partial<Pick<ContractValues, "motion">> =>
-	armTargetsFromBrief(brief) ? (ARM_BOARD as unknown as typeof LOGGER_DESIGN) : EUROBOT.test(brief) ? (EUROBOT_BOARD as unknown as typeof LOGGER_DESIGN & Pick<ContractValues, "motion">) : FOUR_WD.test(brief) ? (ROVER4_BOARD as unknown as typeof LOGGER_DESIGN & Pick<ContractValues, "motion">) : /\brover\b/i.test(brief) ? (ROVER_BOARD as unknown as typeof LOGGER_DESIGN & Pick<ContractValues, "motion">) : PRINTER_BRIEF.test(brief) ? PRINTER_DESIGN : CNC_BRIEF.test(brief) ? (CNC_ON_ESP32.test(brief) ? CNC_FLUIDNC_DESIGN : CNC_DESIGN) : /\bbeacon\b/i.test(brief) ? BEACON_DESIGN : /\bSTM32\b/i.test(brief) ? STM32_LOGGER_DESIGN : LOGGER_DESIGN
+	armTargetsFromBrief(brief) ? (ARM_BOARD as unknown as typeof LOGGER_DESIGN) : EUROBOT.test(brief) ? (EUROBOT_BOARD as unknown as typeof LOGGER_DESIGN & Pick<ContractValues, "motion">) : FOUR_WD.test(brief) ? (ROVER4_BOARD as unknown as typeof LOGGER_DESIGN & Pick<ContractValues, "motion">) : /\brover\b/i.test(brief) ? (ROVER_BOARD as unknown as typeof LOGGER_DESIGN & Pick<ContractValues, "motion">) : PRINTER_BRIEF.test(brief) ? PRINTER_DESIGN : CNC_BRIEF.test(brief) ? (CNC_ON_ESP32.test(brief) ? CNC_FLUIDNC_DESIGN : CNC_DESIGN) : /\bbeacon\b/i.test(brief) ? BEACON_DESIGN : /\bSTM32\b/i.test(brief) ? STM32_LOGGER_DESIGN : mustHavesFromBrief(brief).some((m) => m.what === "a button") ? LOGGER_WAKE_DESIGN : LOGGER_DESIGN
 // A robot's requirements ask for motors (briefs/rover.md).
 const isRover = () => (state().contract.get("requirements")?.peripherals ?? []).includes("motors")
 const isEurobot = () => EUROBOT.test(state().contract.get("requirements")?.summary ?? "")
@@ -673,7 +697,9 @@ function beaconParts(): ContractValues["parts"] {
 	const sensing = state().contract.get("requirements")?.peripherals.includes("i2c-sensor")
 	return sensing ? [...BEACON_DESIGN.parts, ...SENSOR_PARTS] : BEACON_DESIGN.parts
 }
-const isBeacon = () => (state().contract.get("requirements")?.peripherals ?? []).includes("button")
+// The beacon by its own summary: the wake-button logger asks for a button too (LOGGER_WAKE_DESIGN).
+const isBeacon = () => /\bbeacon\b/i.test(state().contract.get("requirements")?.summary ?? "")
+const isWakeLogger = () => !isBeacon() && (state().contract.get("requirements")?.peripherals ?? []).includes("button")
 
 const STATUS_LED = { signal: "STATUS_LED", gpio: 10, partRef: "D1", partPin: "A" }
 
@@ -898,6 +924,30 @@ function propose(field: FieldName, value: unknown, reason: string) {
 
 // The catalog the scripted parts agent swaps from (hand entries, then learned parts).
 const CATALOG = loadCatalog(resolve(import.meta.dirname, "../.."))
+
+// The scripted parts agent with a team library: each part outside its preferred list (and not banned) carries the
+// agent's reason in libraryReason, as a model is told to (contract/library-check.ts libraryPrompt), never in reason.
+export function withLibraryReasons(parts: Part[], library: Library | null | undefined): Part[] {
+	if (!library?.preferred.length) return parts
+	const preferred = new Set(library.preferred.map((p) => p.mpn.toUpperCase()))
+	return parts.map((p) => (preferred.has(p.mpn.toUpperCase()) || p.libraryReason ? p : { ...p, libraryReason: `The scripted design's ${p.role}, which it was drawn and checked with: no preferred part of the team's library was tried in its place.` }))
+}
+
+// The parts list with every library-banned part swapped for its finding's swapTo (catalog parts only), or null when
+// none can be. Only the structured field is read: a ban's "why" can't steer the swap.
+export function libraryBannedSwaps(parts: Part[], violations: Violation[], catalog: CatalogPart[]): Part[] | null {
+	let value = parts
+	for (const v of violations) {
+		if (v.kind !== "library-banned" || !v.swapTo) continue
+		const old = value.find((p) => p.ref === v.swapTo!.ref)
+		const to = old && catalog.find((c) => c.role === old.role && c.mpn.toUpperCase() === v.swapTo!.mpn.toUpperCase())
+		if (!old || !to) continue
+		// reason: the design's own words (a reader sees it); why the old part had to go is the library's: libraryReason.
+		const part = { ref: old.ref, role: old.role, mpn: to.mpn, lcsc: to.lcsc, footprint: to.footprint, pins: [...to.pins], reason: old.reason ?? `Swapped in for the ${old.mpn}.`, libraryReason: `The team's part library bans the ${old.mpn}; this is the allowed part the check offers.` } as Part
+		value = value.map((p) => (p.ref === old.ref ? part : p))
+	}
+	return value === parts ? null : value
+}
 
 const ARCHITECT_FIELDS = ["requirements", "outline", "connectors", "rails", "pins"] as const satisfies FieldName[]
 
@@ -1132,6 +1182,15 @@ export function mockScripts(): Record<string, Script> {
 				// same list written again, and the contract tools add them in code (power-auto.ts armOutputs).
 				if (stepsTaken(items) === 0 && state().contract.get("arm") && /^- arm-supply: .*(servo rails need|no input jack)/m.test(instruction))
 					return propose("parts", parts, "the arm's servo plugs, rails and the brick's jack, which the contract tools add for the arm in the contract now")
+				// A part the team library bans: the check's structured swapTo (contract/library-check.ts), recomputed from the
+				// contract and the run's library, never parsed from the message, which quotes the library's own words.
+				if (stepsTaken(items) === 0 && violationKinds(instruction).has("library-banned")) {
+					const value = libraryBannedSwaps(parts, libraryFindings(parts, state().library), CATALOG)
+					if (value) {
+						for (const p of value) if (!parts.includes(p)) swapped.set(p.ref, p)
+						return propose("parts", value, `the team library bans them: ${value.filter((p) => !parts.includes(p)).map((p) => `${p.ref} → ${p.mpn}`).join(", ")}`)
+					}
+				}
 				if (stepsTaken(items) === 0 && violationKinds(instruction).has("model-sensor-missing") && !parts.some((p) => p.role === "microphone"))
 					return propose("parts", [...parts, MIC_PART], "the model listens: the ICS-43434 I2S microphone (catalog)")
 				// A 1-cell charger on a multi-cell pack (charger-pack): the pack charges off the board on a balance charger, so the
@@ -1194,8 +1253,8 @@ export function mockScripts(): Record<string, Script> {
 				return stepsTaken(items) === 0 && id ? [toolCall("decide_change", { proposalId: id, approve: true, reason: "fits the catalog" })] : say("decided")
 			}
 			// The logger's parts, plus the microphone while the model needs one (rev 11 of the first wake-word run dropped it).
-			const base = hat ? hat.parts : isArm() ? ARM_BOARD.parts : isEurobot() ? EUROBOT_BOARD.parts : isRover4() ? ROVER4_BOARD.parts : isRover() ? ROVER_BOARD.parts : isStm32() ? STM32_LOGGER_DESIGN.parts : isPrinter() ? withoutCncWiring(PRINTER_DESIGN.parts!) : isCncFluidnc() ? withoutCncWiring(CNC_FLUIDNC_DESIGN.parts!) : isCnc() ? withoutCncWiring(CNC_DESIGN.parts!) : LOGGER_DESIGN.parts
-			const wanted = withSwaps(state().contract.get("model")?.sensor === "microphone" ? [...base, MIC_PART] : base)
+			const base = hat ? hat.parts : isArm() ? ARM_BOARD.parts : isEurobot() ? EUROBOT_BOARD.parts : isRover4() ? ROVER4_BOARD.parts : isRover() ? ROVER_BOARD.parts : isStm32() ? STM32_LOGGER_DESIGN.parts : isPrinter() ? withoutCncWiring(PRINTER_DESIGN.parts!) : isCncFluidnc() ? withoutCncWiring(CNC_FLUIDNC_DESIGN.parts!) : isCnc() ? withoutCncWiring(CNC_DESIGN.parts!) : isWakeLogger() ? LOGGER_WAKE_DESIGN.parts : LOGGER_DESIGN.parts
+			const wanted = withLibraryReasons(withSwaps(state().contract.get("model")?.sensor === "microphone" ? [...base, MIC_PART] : base), state().library?.library)
 			if (stepsTaken(items) > 0) return say("parts chosen")
 			// An arm's parts list grows in code past the scripted one (the servo plugs, rails and jack, the logic's power tree):
 			// it is unchanged while every scripted part is still in it. A CNC's too (its power tree, its fixed wiring).

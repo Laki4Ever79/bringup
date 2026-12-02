@@ -5,6 +5,7 @@ import { isEvent } from "../events.ts"
 import { state } from "../runtime.ts"
 import { when } from "../change-control.ts"
 import { loadCatalog, searchParts } from "../tools/parts-search.ts"
+import type { Library } from "../parts-library/library.ts"
 import { alternativesFor, orderReadiness, sourcesFor, stockSuggestion, swapEffects, type Alternative, type Readiness, type Source, type StockSuggestion } from "../tools/sourcing.ts"
 import { sensorDriver } from "../codegen/firmware.ts"
 import { checkRobotParts, robotPartLines, robotPartNotes, type RobotParts } from "../tools/robot-parts.ts"
@@ -40,6 +41,20 @@ export interface Bom {
 	// A robot's bought mechanical parts (motors, wheels, caster, battery, sensor), with each shop's own price, stock
 	// and lead time in a live run (tools/robot-parts.ts). Absent for a design with no mechanics.
 	robot?: RobotParts
+	// Written with a team part library: every alternative from it is marked fromLibrary (a reader's copy drops them; a
+	// bom.json of a library design without this mark is from before the marks, and a reader gets no alternatives).
+	libraryMarked?: true
+}
+
+// A role's parts as swap candidates for one part: the alternates its library entry names, in their order, first; the
+// rest as they come (searchParts and loadCatalog already put the team's preferred parts first).
+export function teamFirst<T extends { mpn: string; teamAlternates?: string[] }>(part: { mpn: string }, roleParts: T[]): T[] {
+	const alternates = roleParts.find((c) => c.mpn.toUpperCase() === part.mpn.toUpperCase())?.teamAlternates ?? []
+	const rank = (c: T) => {
+		const i = alternates.findIndex((a) => a.toUpperCase() === c.mpn.toUpperCase())
+		return i < 0 ? alternates.length : i
+	}
+	return roleParts.map((c, i) => ({ c, i })).sort((a, b) => rank(a.c) - rank(b.c) || a.i - b.i).map((x) => x.c)
 }
 
 // Plain-code participant behind the dashboard's parts panel: on a parts change or a grounding result it writes
@@ -58,7 +73,9 @@ export type BomWriter = Human & {
 const BOM_FIELDS: string[] = ["parts", "mechanics", "outline", "connectors", "motion"]
 
 // live: false (mock runs) takes the parts from the catalog without asking jlcsearch.
-export function createBomWriter(opts: { fetch?: typeof fetch; debounceMs?: number; root?: string; live?: boolean } = {}): BomWriter {
+// library: the run's team part library. Its banned parts are never suggested as alternatives (live or not), and a
+// part's own library alternates, then the team's preferred parts, come first among them.
+export function createBomWriter(opts: { fetch?: typeof fetch; debounceMs?: number; root?: string; live?: boolean; library?: Library | null } = {}): BomWriter {
 	const live = opts.live ?? true
 	const debounceMs = opts.debounceMs ?? 400
 	let timer: NodeJS.Timeout | null = null
@@ -72,9 +89,9 @@ export function createBomWriter(opts: { fetch?: typeof fetch; debounceMs?: numbe
 		const parts = snapshot.values.parts ?? []
 		const findings = s.groundingFindings
 		const byRole = new Map<string, Awaited<ReturnType<typeof searchParts>>>()
-		const catalog = loadCatalog(opts.root ?? process.cwd())
+		const catalog = loadCatalog(opts.root ?? process.cwd(), opts.library)
 		for (const role of new Set(parts.map((p) => p.role)))
-			byRole.set(role, live ? await searchParts(role, { fetch: opts.fetch, root: opts.root }) : catalog.filter((c) => c.role === role))
+			byRole.set(role, live ? await searchParts(role, { fetch: opts.fetch, root: opts.root, library: opts.library }) : catalog.filter((c) => c.role === role))
 		// The contract's own part against a catalog part, by MPN: what a swap would change (null when either is unknown).
 		const effects = (p: (typeof parts)[number]) => (to: string) => {
 			// By MPN, case ignored, as alternativesFor and the power budget match.
@@ -87,7 +104,7 @@ export function createBomWriter(opts: { fetch?: typeof fetch; debounceMs?: numbe
 			const finding = findings.find((f) => f.partRef === p.ref)
 			const roleParts = byRole.get(p.role) ?? []
 			const sources = sourcesFor(p, hit)
-			const alternatives = alternativesFor(p, roleParts, effects(p))
+			const alternatives = alternativesFor(p, teamFirst(p, roleParts), effects(p), roleParts.find((c) => c.mpn.toUpperCase() === p.mpn.toUpperCase())?.teamAlternates ?? [])
 			const out = hit !== undefined && hit.stock !== null && (hit.inStock === false || hit.stock <= 0)
 			return {
 				ref: p.ref,
@@ -113,6 +130,7 @@ export function createBomWriter(opts: { fetch?: typeof fetch; debounceMs?: numbe
 			items,
 			readiness: orderReadiness(items, live ? undefined : "mock run"),
 			liveStock: live,
+			...(opts.library ? { libraryMarked: true as const } : {}),
 		}
 		const robotLines = robotPartLines(snapshot)
 		if (robotLines.length) bom.robot = { ...(await checkRobotParts(robotLines, { live, fetch: opts.fetch })), notes: robotPartNotes(snapshot) }

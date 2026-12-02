@@ -149,3 +149,22 @@ test("a catalog part's pins, footprint and LCSC number come from the catalog, no
 	assert.equal(c.propose({ field: "parts", value: c.get("parts")!, by: "parts", baseVersion: 1 }).status, "unchanged")
 	assert.equal(c.propose({ field: "parts", value: typed, by: "parts", baseVersion: 1 }).status, "unchanged")
 })
+
+// S30: a team's part library keys (teamPreferred, teamAlternates, teamBanned: the catalog's, for the agents and checks)
+// never enter the contract, so never contract.json; libraryReason is the contract's own field and stays.
+test("a part's team* keys are stripped as it enters the contract, with or without a catalog; libraryReason stays", () => {
+	const part = { ref: "D1", role: "led", mpn: "KT-0603R", lcsc: "C2286", footprint: "0603", pins: ["A", "K"], libraryReason: "no preferred LED fits", teamPreferred: true, teamAlternates: ["LTST-C190KRKT"], teamBanned: "EOL" }
+	const own = { ref: "D1", role: "led", mpn: "KT-0603R", lcsc: "C2286", footprint: "0603", pins: ["A", "K"], libraryReason: "no preferred LED fits" }
+	for (const catalog of [false, true]) {
+		const c = new DesignContract()
+		if (catalog) c.setCatalog([{ role: "led", mpn: "KT-0603R", lcsc: "C2286", footprint: "0603", pins: ["A", "K"], teamBanned: "EOL" }])
+		assert.equal(c.propose({ field: "parts", value: [part] as never, by: "parts", baseVersion: 0 }).status, "applied")
+		assert.deepEqual(c.get("parts"), [own], String(catalog))
+		assert.deepEqual(c.snapshot().values.parts, [own])
+		assert.equal(c.amend({ field: "parts", value: [{ ...part, reason: "a status LED" }] as never, by: "parts" }).status, "applied")
+		assert.deepEqual(c.get("parts"), [{ ...own, reason: "a status LED" }])
+		// A snapshot from before the strip (a continued design) loses them too.
+		c.restore({ revision: 1, values: { parts: [part] as never }, versions: { parts: 1 } as never })
+		assert.deepEqual(c.get("parts"), [own])
+	}
+})

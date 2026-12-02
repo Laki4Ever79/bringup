@@ -25,6 +25,8 @@ test("its footprint: six plated pads (pin1 the 1.5 mm centre pin, pin2 the switc
 	const fp = dc091Footprint()
 	assert.equal(fp.match(/<platedhole /g)?.length, 6)
 	for (let k = 1; k <= 6; k++) assert.ok(fp.includes(`portHints={["pin${k}"]}`), `pin${k}`)
-	assert.match(fp, /portHints=\{\["pin1"\]\} pcbX="4.825mm" pcbY="0mm" holeDiameter="1.5mm"/)
+	assert.match(fp, /portHints=\{\["pin1"\]\} pcbX="4.69mm" pcbY="0mm" holeDiameter="1.5mm"/)
+	// The maker's welding drawing: the centre pin 9.38 mm from the Ø1.70 hole, the origin halfway (catalog/footprints/dc091a250.json).
+	assert.match(fp, /<hole [^>]*diameter="1.7mm"/)
 	assert.equal(fp.match(/<hole /g)?.length, 1)
 })

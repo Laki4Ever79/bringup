@@ -1,4 +1,5 @@
 import { BUILDS } from "../contract/builds.js"
+import { openViolations } from "../contract/violations.js"
 // Lane state for the dashboard: one row per participant, updated from trace events.
 // Plain ES module whose one dependency is the builders' table (../contract/builds.js): the page imports it from
 // /lanes.js and the tests import it in Node.
@@ -76,6 +77,8 @@ export function needsText(missing) {
 }
 
 // agent.activity phase → lane status
+// The statuses an agent's loop lights a lane with (PHASE_STATUS), which a settled design turns off.
+const AGENT_LIVE = new Set(["thinking", "tool", "held"])
 const PHASE_STATUS = { turn: "thinking", thinking: "thinking", tool: "tool", "tool-result": "thinking", held: "held", released: "tool", answer: "idle" }
 
 export function createLanes() {
@@ -186,21 +189,42 @@ export function applyLaneEvent(lanes, e) {
 			return set(lanes, "grounding", n ? "failed" : "done", n ? `rev ${p.revision}: ${n} ungrounded` : `rev ${p.revision}: all grounded`, e.at)
 		}
 		case "consistency.checked": {
-			const v = p.violations ?? []
+			// Open violations only: a team library's warnings don't fail the lane (contract/violations.js).
+			const v = openViolations(p.violations)
 			const status = v.length ? "failed" : "done"
 			if (lanes.consistency) lanes.consistency.violations = v
 			return set(lanes, "consistency", status, v.length ? `rev ${p.revision}: ${violationText(v)}` : `rev ${p.revision}: consistent`, e.at, RESULT.has(status), v.length ? [...new Set(v.map((x) => x.kind))].join(", ") : undefined)
 		}
 		case "design.ready":
-			return set(lanes, "consistency", "held", "waiting for review", e.at, false, `rev ${p.revision} ready: waiting for the brief review`)
+			// The engine's design review (the reviewer checks the design against the brief), not the team's review before
+			// ordering (cloud/order-review.ts): named apart so the two can't be read as one.
+			return set(lanes, "consistency", "held", "in design review", e.at, false, `rev ${p.revision} ready: waiting for the design review against the brief`)
 		case "review.completed":
 			return set(lanes, "reviewer", p.verdict === "pass" ? "done" : "failed", `${p.verdict} · ${plural((p.findings ?? []).length, "finding")}`, e.at)
 		case "design.settled": {
 			// The run is over: nobody is still thinking, whatever their last loop event said.
 			lanes.ended = true
-			const ended = ["architect", "parts", "ml", "test", "enclosure", "connectivity", "firmware", "reviewer"].filter((k) => ["thinking", "tool", "held"].includes(lanes[k].status)).flatMap((k) => set(lanes, k, "idle", "run ended", e.at, false))
-			return [...ended, ...set(lanes, "consistency", p.settled ? "done" : "failed", p.settled ? `settled at rev ${p.revision}` : `unsettled at rev ${p.revision}${lanes.consistency?.violations?.length ? `: ${violationText(lanes.consistency.violations)}` : ""}`, e.at)]
+			// Every lane still lit by an agent's loop, whatever its name (no hand list: one once left out mechanics), so a
+			// lane added later can't be missed. Consistency's "held" is the design review's, and settles just below.
+			const ended = LANES.map((l) => l.key).filter((k) => k !== "consistency" && AGENT_LIVE.has(lanes[k].status)).flatMap((k) => set(lanes, k, "idle", "run ended", e.at, false))
+			// A build the lanes expected (an input changed) that never came: the engine didn't rebuild it, so its last build
+			// stands. The lanes predict rebuilds from today's table (BUILDS); a run recorded under an older one never made
+			// them (rover-fresh, 11 Nov: firmware gained mechanics as an input on 27 Nov, and after "make it 2 cm narrower"
+			// the Firmware tile said "building rev 12…" for good, though the trace has no firmware work for rev 12).
+			const stale = Object.keys(lanes.pending).filter((kind) => lanes[`build:${kind}`]?.status === "building").flatMap((kind) => {
+				const want = lanes.pending[kind]
+				delete lanes.pending[kind]
+				const built = lanes[`build:${kind}`].builtRev
+				const why = `no rebuild for rev ${want}: the run ended without one`
+				return built === undefined ? set(lanes, `build:${kind}`, "idle", "not built", e.at, false, why) : set(lanes, `build:${kind}`, "done", `rev ${built} · current`, e.at, false, why)
+			})
+			return [...ended, ...stale, ...set(lanes, "consistency", p.settled ? "done" : "failed", p.settled ? `settled at rev ${p.revision}` : `unsettled at rev ${p.revision}${lanes.consistency?.violations?.length ? `: ${violationText(lanes.consistency.violations)}` : ""}`, e.at)]
 		}
+		case "change.requested":
+			// A change after the design settled starts a new round: the agents' loops are live again (a --change run, or
+			// Studio's change composer). Without this their "thinking" after a settle never lit their tiles.
+			lanes.ended = false
+			return []
 		case "agent.halted":
 			return lanes.agents[p.agentId] ? set(lanes, lanes.agents[p.agentId], "failed", `halted: ${firstLine(p.error)}`, e.at) : []
 		default:

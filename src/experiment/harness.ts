@@ -43,6 +43,16 @@ export interface TrialRun {
 	finalArtifacts: Artifacts
 }
 
+// The experiment's brief: briefs/logger.md as it was when the experiment was made (31 Oct), without the wake button the
+// brief has asked for since 9 Nov. One of its changes is "add a user button", and the brief's must-have check
+// (contract/must-haves.ts) would otherwise hold a base without one, so its results stay comparable run to run.
+export function experimentBrief(): string {
+	const brief = readFileSync(join(ROOT, "briefs/logger.md"), "utf8")
+	const without = brief.replace(/^- \*\*One button\*\*.*\n/m, "")
+	if (without === brief) throw new Error("briefs/logger.md no longer has its 'One button' line: update experimentBrief()")
+	return without
+}
+
 // One trial: the mock agents settle the logger brief with the given builders, then the change's proposals are
 // written to the contract by their owners, exactly as the agents' propose_contract_change tool does, and the
 // situations take it from there. Arm "C" makes the builders take turns (BuildLock).
@@ -83,7 +93,7 @@ export async function runTrial(opts: { change: ExperimentChange; arm: "A" | "C";
 	joinRuntime(engineer)
 
 	const started = Date.now()
-	sendMessage(readFileSync(join(ROOT, "briefs/logger.md"), "utf8"), engineer.getId())
+	sendMessage(experimentBrief(), engineer.getId())
 	const base = await nextSettlement(1)
 	if (!base?.settled) throw new Error(`the base design did not settle (${opts.outDir})`)
 	const baseMs = Date.now() - started

@@ -2,6 +2,7 @@ import { test } from "node:test"
 import assert from "node:assert/strict"
 import { resolve } from "node:path"
 import { loadCatalog, searchParts } from "../src/tools/parts-search.ts"
+import { DEFAULT_RULES, type Library } from "../src/parts-library/library.ts"
 
 const root = resolve(import.meta.dirname, "..")
 
@@ -77,4 +78,31 @@ test("live lookups are cached for the process", async () => {
 	const again = await searchParts("resistor", { root, fetch: f })
 	assert.equal(calls.length, first.length) // one lookup per catalog resistor, none repeated
 	assert.equal(again.find((p) => p.lcsc === "C25744")?.stock, 5)
+})
+
+// A team library (src/parts-library) reaches the live search a real run's parts agent uses: its banned parts are never
+// offered, and its preferred ones come first for their role, ahead of JLCPCB's basic parts.
+const library = (preferred: { role: string; mpn: string }[], banned: { mpn?: string; pattern?: string; why: string }[] = []): Library => ({ dir: "/lib", preferred: preferred.map((p) => ({ footprint: "x", pins: [], ...p })), banned, rules: { ...DEFAULT_RULES }, problems: [], commit: null, dirty: false })
+
+test("search never offers a part the team library bans", async () => {
+	const all = await searchParts("sensor", { root, fetch: fakeFetch({}) })
+	assert.ok(all.some((p) => p.mpn === "SHT40-AD1B-R2"))
+	const parts = await searchParts("sensor", { root, fetch: fakeFetch({}), library: library([], [{ pattern: "SHT4*", why: "lead time" }]) })
+	assert.deepEqual(parts.map((p) => p.mpn), all.map((p) => p.mpn).filter((m) => m !== "SHT40-AD1B-R2"))
+})
+
+test("search puts the team's preferred part first, even ahead of a JLCPCB basic drop-in", async () => {
+	// Drop-ins (same footprint and pins) sort JLCPCB basic parts first; the team's choice still leads.
+	const resistors = loadCatalog(root).filter((p) => p.role === "resistor" && p.footprint === "0402")
+	const team = resistors.at(-1)!
+	const basic: typeof fetch = (async (input: string | URL | Request) => {
+		const q = new URL(String(input)).searchParams.get("q") ?? ""
+		const components = [{ lcsc: Number(q.slice(1)), stock: 100, price: 1, is_basic: q !== team.lcsc, is_preferred: false }]
+		return new Response(JSON.stringify({ components }), { status: 200 })
+	}) as typeof fetch
+	const plain = await searchParts("resistor", { root, fetch: basic })
+	assert.notEqual(plain[0].mpn, team.mpn)
+	const parts = await searchParts("resistor", { root, fetch: basic, library: library([{ role: "resistor", mpn: team.mpn }]) })
+	assert.equal(parts[0].mpn, team.mpn)
+	assert.equal(parts[0].teamPreferred, true)
 })

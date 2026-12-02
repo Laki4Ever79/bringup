@@ -5,6 +5,7 @@
 // run" when the clone or the platform isn't installed: FluidNC's pinned pioarduino platform is +2.86 GB (measured 27
 // Nov), pulled only for FluidNC designs (the lean-dependencies rule).
 import { pioBuildEnv } from "./pio-env.ts"
+import { cloneSource, firmwareNotice } from "./fw-licence.ts"
 import { cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import type { ContractSnapshot } from "../contract/types.ts"
@@ -114,7 +115,7 @@ export async function buildMachineFirmware(root: string, s: ContractSnapshot, di
 		writeFileSync(join(src, "FluidNC/data/config.yaml"), config)
 		// Its build flags run `python git-version.py`: the venv's python first on PATH (there is no bare `python` beside it).
 		const pio = pioAt(root)
-		const env = { PATH: `${dirname(pio)}${process.platform === "win32" ? ";" : ":"}${process.env.PATH ?? ""}`, PLATFORMIO_CORE_DIR: fluidncCore(root), PLATFORMIO_BUILD_FLAGS: pioBuildEnv(src).PLATFORMIO_BUILD_FLAGS }
+		const env = { PATH: `${dirname(pio)}${process.platform === "win32" ? ";" : ":"}${process.env.PATH ?? ""}`, PLATFORMIO_CORE_DIR: fluidncCore(root), PLATFORMIO_BUILD_FLAGS: pioBuildEnv(src, "", { ...process.env, PLATFORMIO_CORE_DIR: fluidncCore(root) }).PLATFORMIO_BUILD_FLAGS }
 		const bin = join(src, ".pio/build/wifi/firmware.bin")
 		let b = await run(pio, ["run", "-e", "wifi"], { cwd: src, timeoutMs: 30 * 60_000, env })
 		// A library that failed to download (the registry, GitHub, another PlatformIO beside it) fails the build before
@@ -138,9 +139,20 @@ export async function buildMachineFirmware(root: string, s: ContractSnapshot, di
 		}
 		// The first build's complete libraries go back into the clone: later builds copy them and download nothing.
 		seedLibdeps(join(src, ".pio/libdeps/wifi"), join(fluidncClone(root), ".pio/libdeps/wifi"))
+		// The app's images are kept before the filesystem build: `-t buildfs` leaves .pio/build/wifi without firmware.bin
+		// (pioarduino 55.03.39; the gallery's FluidNC rebuild of 1 Dec 2026 reported "built" with no image).
+		for (const [from, to] of keep.filter(([, to]) => to !== "littlefs.bin")) {
+			if (!existsSync(join(src, from))) continue
+			mkdirSync(dir, { recursive: true })
+			cpSync(join(src, from), join(dir, to))
+		}
 		const fs = await run(pio, ["run", "-e", "wifi", "-t", "buildfs"], { cwd: src, timeoutMs: 10 * 60_000, env })
 		const hasFs = fs.code === 0 && existsSync(join(src, ".pio/build/wifi/littlefs.bin"))
-		keepOnly(src, dir, keep)
+		keepOnly(src, dir, keep.filter(([from]) => existsSync(join(src, from))))
+		if (!existsSync(join(dir, "firmware.bin"))) return { firmware: fw, result: "failed", reason: "the build left no firmware.bin", ms: Date.now() - t0 }
+		// The image is GPL-3.0 as a whole (FluidNC): its NOTICE names FluidNC's source at the commit it was built from, and
+		// the ESP32 core's LGPL (lead-6's licence audit, L1).
+		writeFileSync(join(dir, "NOTICE"), firmwareNotice("fluidnc", { source: cloneSource(fluidncClone(root)) ?? undefined }))
 		return { firmware: fw, result: "built", ...pioSizes(out), ms: Date.now() - t0, image: join(dir, "firmware.bin"), ...(hasFs ? { fsImage: join(dir, "littlefs.bin") } : {}) }
 	}
 	if (fw === "marlin") return { firmware: fw, result: "not run", reason: "Marlin's build from the contract isn't written yet (docs/printer.md gap 11)" }

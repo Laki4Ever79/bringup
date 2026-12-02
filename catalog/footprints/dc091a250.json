@@ -1,80 +1,80 @@
 {
- "_about": "XunPu DC-091-A250 DC power jack (LCSC C720588), right angle, through hole, 5.5 x 2.5 mm plug. Millimetres, top view, origin at the centre between the centre-pin hole and the locating hole, y up. Source: JLCPCB/LCSC EasyEDA footprint DC-IN-TH_DC-091-A250 for C720588 (easyeda.com/api/products/C720588/components, 25 Nov 2026; 10 mil units, y flipped to up). Pin numbers as the maker's schematic (datasheet.lcsc.com d518c1ac5815932daf091d84664d5ffa.pdf, XunPu drawing DC-091-A250 rev A): 3 the centre pin (round hole, 1.50 mm), 6 the sleeve on four shield legs, 4 the switch spring. Here pin1 = 3 (VIN), pin2 = 4 (SW), pins 3-6 = the four 6 legs (GND, GND_2..GND_4).",
- "pads": [
-  {
-   "pin": 1,
-   "maker": "3",
-   "shape": "circle",
-   "x": 4.825,
-   "y": 0,
-   "outer": 2.5,
-   "hole": 1.5
-  },
-  {
-   "pin": 2,
-   "maker": "4",
-   "shape": "pill",
-   "x": -1.425,
-   "y": 0,
-   "outerW": 1.6,
-   "outerH": 3.0,
-   "holeW": 0.914,
-   "holeH": 2.0
-  },
-  {
-   "pin": 3,
-   "maker": "6",
-   "shape": "pill",
-   "x": -1.825,
-   "y": 4.725,
-   "outerW": 3.2,
-   "outerH": 1.6,
-   "holeW": 2.4,
-   "holeH": 0.914
-  },
-  {
-   "pin": 4,
-   "maker": "6",
-   "shape": "pill",
-   "x": 2.775,
-   "y": 4.725,
-   "outerW": 3.2,
-   "outerH": 1.6,
-   "holeW": 2.4,
-   "holeH": 0.914
-  },
-  {
-   "pin": 5,
-   "maker": "6",
-   "shape": "pill",
-   "x": -1.825,
-   "y": -4.725,
-   "outerW": 3.2,
-   "outerH": 1.6,
-   "holeW": 2.4,
-   "holeH": 0.914
-  },
-  {
-   "pin": 6,
-   "maker": "6",
-   "shape": "pill",
-   "x": 2.775,
-   "y": -4.725,
-   "outerW": 3.2,
-   "outerH": 1.6,
-   "holeW": 2.4,
-   "holeH": 0.914
-  }
- ],
- "holes": [
-  {
-   "x": -4.825,
-   "y": 0,
-   "d": 1.6
-  }
- ],
- "body": {
-  "w": 13.05,
-  "h": 10.0
- }
+	"_about": "XunPu DC-091-A250 DC power jack (LCSC C720588), right angle, through hole, 5.5 x 2.5 mm plug. Millimetres, top view, origin halfway between the \u00d81.70 mm hole and the centre pin's hole, y up. Source: the maker's drawing DC-091-A250 rev A (datasheet.lcsc.com/datasheet/pdf/d518c1ac5815932daf091d84664d5ffa.pdf), its PCB welding drawing (tolerance \u00b10.05): measured along the jack from the \u00d81.70 hole, slot 4 (1.9 x 0.7) at 2.85, the shield's four slots (1.13 x 1.9) in rows at 2.90 and 7.57 and 4.73 either side of the centre line, the centre pin's \u00d81.50 hole at 9.38. Pads: each hole with a 0.4 mm ring (0.5 on the round centre pin). Pin numbers as the maker's schematic: 3 the centre pin, 4 the switch spring, 6 the sleeve's four shield legs. Here pin1 = 3 (VIN), pin2 = 4 (SW), pins 3-6 = the four 6 legs (GND, GND_2..GND_4). Body 13.05 x 10.00 from the drawing's outline views.",
+	"pads": [
+		{
+			"pin": 1,
+			"maker": "3",
+			"shape": "circle",
+			"x": 4.69,
+			"y": 0,
+			"outer": 2.5,
+			"hole": 1.5
+		},
+		{
+			"pin": 2,
+			"maker": "4",
+			"shape": "pill",
+			"x": -1.84,
+			"y": 0,
+			"outerW": 1.5,
+			"outerH": 2.7,
+			"holeW": 0.7,
+			"holeH": 1.9
+		},
+		{
+			"pin": 3,
+			"maker": "6",
+			"shape": "pill",
+			"x": -1.79,
+			"y": 4.73,
+			"outerW": 2.7,
+			"outerH": 1.93,
+			"holeW": 1.9,
+			"holeH": 1.13
+		},
+		{
+			"pin": 4,
+			"maker": "6",
+			"shape": "pill",
+			"x": 2.88,
+			"y": 4.73,
+			"outerW": 2.7,
+			"outerH": 1.93,
+			"holeW": 1.9,
+			"holeH": 1.13
+		},
+		{
+			"pin": 5,
+			"maker": "6",
+			"shape": "pill",
+			"x": -1.79,
+			"y": -4.73,
+			"outerW": 2.7,
+			"outerH": 1.93,
+			"holeW": 1.9,
+			"holeH": 1.13
+		},
+		{
+			"pin": 6,
+			"maker": "6",
+			"shape": "pill",
+			"x": 2.88,
+			"y": -4.73,
+			"outerW": 2.7,
+			"outerH": 1.93,
+			"holeW": 1.9,
+			"holeH": 1.13
+		}
+	],
+	"holes": [
+		{
+			"x": -4.69,
+			"y": 0,
+			"d": 1.7
+		}
+	],
+	"body": {
+		"w": 13.05,
+		"h": 10.0
+	}
 }

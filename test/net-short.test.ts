@@ -46,7 +46,7 @@ test("a pin named GND that the contract wires elsewhere isn't grounded by its na
 	const { fixtureContract } = await import("./fixture.ts")
 	const base = fixtureContract()
 	// The catalog's KF301 input terminal (pins VIN, GND) as the spindle's plug: its GND pin on the MOSFET's drain.
-	const kf301 = { ref: "J3", role: "connector", mpn: "KF301-5.0-2P", lcsc: "C474881", footprint: "pinrow2_p5_id1.3_od2.6", pins: ["VIN", "GND"], nets: { VIN: "VMOT", GND: "@SPINDLE_N" } }
+	const kf301 = { ref: "J3", role: "connector", mpn: "KF301-5.0-2P", lcsc: "C474881", footprint: "pinrow2_p5_id1.2_od2.6", pins: ["VIN", "GND"], nets: { VIN: "VMOT", GND: "@SPINDLE_N" } }
 	const parts = [...CNC_DESIGN.parts.filter((p) => p.ref !== "J3"), kf301]
 	const s = { ...base, values: { ...base.values, ...CNC_DESIGN, parts, cncTargets: CNC_TARGETS, cnc: CNC_MACHINE } } as typeof base
 	const nets = generatedNets(s)

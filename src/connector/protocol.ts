@@ -37,16 +37,22 @@ const SKIP_DIRS = new Set([".pio", "node_modules", ".work", ".package-work", ".s
 const SKIP_DIRS_ANY_CASE = new Set(["build", "install"])
 const SKIP_TREES = [["ros", "ws", "log"]]
 const underTree = (parts: string[]) => SKIP_TREES.some((t) => parts.some((_, i) => i + t.length < parts.length && t.every((seg, k) => parts[i + k].toLowerCase() === seg)))
+// The run's own local git repo (src/runner/history-repo.ts), the run's and each system board's: history/ at the run root
+// and boards/<name>/history/ only, never synced. A design folder that happens to be named history still syncs.
+export const underHistoryRepo = (parts: string[]) => (parts.length > 1 && parts[0] === "history") || (parts.length > 3 && parts[0] === "boards" && parts[2] === "history")
 export const MAX_FILE_BYTES = 32 * 1024 * 1024
 export const MAX_BIN_BYTES = 4 * 1024 * 1024
 // Files that hold credentials (the firmware template tells people to put WIFI_PASS in include/secrets.h): never synced,
-// and the secret scan (cloud/scrub.ts) holds a design that has one. Keep the two in step through this one function.
+// and the secret scan (src/security/scrub.ts) holds a design that has one. Keep the two in step through this one function.
+// SSH keys by their default names: id_rsa, id_ed25519, id_ecdsa, id_dsa, and anything that starts with one
+// (id_ed25519_old, id_rsa.bak). A name ending in .pub is the public half (id_ed25519.pub): not a secret, so it syncs, and
+// its contents go through the scan like any other file's.
 export function isSecretFileName(name: string): boolean {
-	return /^(?:secrets|credentials)(?:\..*)?$/i.test(name) || /\.(?:pem|key|ppk)$/i.test(name) || /^id_rsa/i.test(name)
+	return /^(?:secrets|credentials)(?:\..*)?$/i.test(name) || /\.(?:pem|key|ppk)$/i.test(name) || (/^id_(?:rsa|ed25519|ecdsa|dsa)/i.test(name) && !/\.pub$/i.test(name))
 }
 export function syncable(path: string, size: number): boolean {
 	const parts = path.split(/[\\/]/)
-	if (parts.some((p) => SKIP_DIRS.has(p) || SKIP_DIRS_ANY_CASE.has(p.toLowerCase())) || underTree(parts)) return false
+	if (parts.some((p) => SKIP_DIRS.has(p) || SKIP_DIRS_ANY_CASE.has(p.toLowerCase())) || underTree(parts) || underHistoryRepo(parts)) return false
 	const name = parts[parts.length - 1]
 	if (name.endsWith(".elf") || isSecretFileName(name)) return false
 	if (name.endsWith(".bin") && size > MAX_BIN_BYTES) return false

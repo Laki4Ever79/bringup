@@ -301,12 +301,15 @@ test("boardParts includes the parts codegen adds, with their LCSC numbers", () =
 	assert.deepEqual(added.map((p) => p.lcsc).sort(), ["C11702", "C25744", "C25744", "C25905", "C25905"])
 })
 
-test("button: A on its GPIO, B to GND, on opposite sides of the switch (pads 1 and 3)", () => {
+test("button: A on its GPIO, B to GND, on opposite sides of the switch (pin1 the top pads, pin2 the bottom ones)", () => {
 	const s = fixtureContract()
-	s.values.parts!.push({ ref: "SW1", role: "button", mpn: "TS-1187A-B-A-B", lcsc: "C318884", footprint: "pushbutton", pins: ["A", "B"] })
+	s.values.parts!.push({ ref: "SW1", role: "button", mpn: "TS-1187A-B-A-B", lcsc: "C318884", footprint: "ts1187a", pins: ["A", "B"] })
 	s.values.pins!.push({ signal: "BUTTON", gpio: 3, partRef: "SW1", partPin: "A" })
 	const src = circuitFromContract(s)
-	assert.match(src, /name="SW1" pinLabels=\{\{ pin1: "A", pin3: "B" \}\}/)
+	assert.match(src, /name="SW1" pinLabels=\{\{ pin1: "A", pin2: "B" \}\}/)
+	// The TS-1187A's own SMD pads (its maker's PCB layout), two per side: not tscircuit's through-hole pushbutton.
+	assert.match(src, /portHints=\{\["pin1"\]\} pcbX="-3mm" pcbY="1.875mm" width="1mm" height="0.75mm"/)
+	assert.doesNotMatch(src, /footprint="pushbutton"/)
 	onNet(src, ".SW1 > .A", "BUTTON")
 	onNet(src, ".SW1 > .B", "GND")
 })

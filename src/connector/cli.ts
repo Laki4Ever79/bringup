@@ -1,7 +1,7 @@
 // `login` and `logout`, one implementation for both front doors: a clone's `npm run bringup -- login` (src/main.ts)
 // and an npm install's `npx bringup-mcp login` (bin/bringup-mcp.js). Public, in the engine: never imports
 // src/dashboard or cloud/.
-import { STUDIO } from "../brand/names.js"
+import { SITE_STUDIO, STUDIO } from "../brand/names.js"
 import { login, logout, openInBrowser, readToken, revokeToken, STUDIO_URL, tokenPath } from "./login.ts"
 
 // argv starts at the subcommand: ["login", "--url", "https://..."] or ["logout"]. Returns the exit code.
@@ -11,7 +11,7 @@ export async function connectorCli(argv: string[], say: { out: (m: string) => vo
 	if (argv[0] === "connect") {
 		const token = readToken()
 		if (!token) {
-			say.err(`bringup: not connected to ${STUDIO}: \`bringup login\` first`)
+			say.err(`bringup: not connected to ${STUDIO}: \`npx -y bringup-mcp login --url <Studio address>\` first`)
 			return 1
 		}
 		const { runsRoot, startMachineListener } = await import("./machine.ts")

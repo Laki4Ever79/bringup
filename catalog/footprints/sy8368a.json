@@ -1,36 +1,32 @@
 {
-	"_about": "SY8368AQQC QFN3x3-12 land pattern, top view, millimetres, origin at the footprint's own origin. Source: JLCPCB/LCSC EasyEDA footprint QFN-12_L3.0-W3.0-P0.45-TL-EP for C207642 (easyeda.com/api/products/C207642/components, 17 Nov 2026; 10 mil units, y flipped to up); it matches Silergy SY8368A Rev. 0.9C page 6 Recommended PCB layout where that is dimensioned (top pads 0.25 x 0.60 at 0.45 pitch, IN pads 1.10 wide, 3.40 x 3.075 overall) and Figure pinout (top view: 12..7 along the top, GND 1 upper left, LX 2 centre, GND 3 lower left, IN 4-6 right).",
+	"_about": "SY8368AQQC QFN3x3-12 land pattern, top view, millimetres, x across, y up, the pattern centred across (x -1.70..1.70) with the top pads' outer end at y 1.50. Source: Silergy SY8368A datasheet Rev. 0.9C (datasheet.lcsc.com/datasheet/pdf/4eda7cd4db7cee928bb4fe84aef93b05.pdf), page 6, Recommended PCB layout (Reference Only). From its dimensions: 3.400 x 3.075 overall; six top pads 0.250 x 0.600 at 0.450 pitch, centred; GND pads (1 upper left, 3 lower left) 1.950 wide from the left edge, 0.700 / 0.750 tall, each a 0.400 / 0.450 full-width band and a 1.020-wide block joined by a 45\u00b0 edge 0.630 from the band's end; the gaps down the left 0.225 (top pads to pin 1) and 0.800 (pin 1 to pin 3); IN pads 1.100 wide at the right edge, 4 at the bottom 0.750 tall, 0.770 below it pin 5, and pin 6, both 0.260 tall at 0.450 pitch; the LX pad (2) an octagon 1.100 x 0.850 (Detail A: 0.491 flats, 135\u00b0 corners) centred across, its top at y 0.000 (measured). Positions the drawing leaves implicit were measured on its embedded image (96.2 px/mm from the 3.400 and 3.075 dimensions, within \u00b10.01 mm). Pin numbers as the datasheet's pinout (top view): 12..7 along the top, GND 1 upper left, LX 2 centre, GND 3 lower left, IN 4-6 right.",
 	"pads": [
 		{
 			"pin": 1,
 			"points": [
 				[
-					-1.7202,
-					0.6501
+					-1.7,
+					0.675
 				],
 				[
-					0.2291,
-					0.6501
+					0.25,
+					0.675
 				],
 				[
-					0.2291,
-					0.2513
+					0.25,
+					0.275
 				],
 				[
-					-0.6988,
-					0.2513
+					-0.38,
+					0.275
 				],
 				[
-					-0.6988,
-					-0.0515
+					-0.68,
+					-0.025
 				],
 				[
-					-1.7206,
-					-0.0515
-				],
-				[
-					-1.7206,
-					0.2488
+					-1.7,
+					-0.025
 				]
 			]
 		},
@@ -38,40 +34,36 @@
 			"pin": 2,
 			"points": [
 				[
-					-0.2556,
-					-0.0251
+					-0.2455,
+					0.0
 				],
 				[
-					0.2351,
-					-0.0251
+					0.2455,
+					0.0
 				],
 				[
-					0.5399,
-					-0.33
+					0.55,
+					-0.3045
 				],
 				[
-					0.5399,
-					-0.5706
+					0.55,
+					-0.5455
 				],
 				[
-					0.2352,
-					-0.8753
+					0.2455,
+					-0.85
 				],
 				[
-					-0.2544,
-					-0.8753
+					-0.2455,
+					-0.85
 				],
 				[
-					-0.5596,
-					-0.5701
+					-0.55,
+					-0.5455
 				],
 				[
-					-0.5596,
-					-0.3302
-				],
-				[
-					-0.2673,
-					-0.0379
+					-0.55,
+					-0.3045
 				]
 			]
 		},
@@ -79,32 +71,28 @@
 			"pin": 3,
 			"points": [
 				[
-					-1.7061,
-					-1.5513
+					-1.7,
+					-0.825
 				],
 				[
-					0.2432,
-					-1.5513
+					-0.68,
+					-0.825
 				],
 				[
-					0.2432,
-					-1.1025
+					-0.38,
+					-1.125
 				],
 				[
-					-0.6847,
-					-1.1025
+					0.25,
+					-1.125
 				],
 				[
-					-0.6847,
-					-0.7995
+					0.25,
+					-1.575
 				],
 				[
-					-1.7065,
-					-0.7995
-				],
-				[
-					-1.7065,
-					-1.15
+					-1.7,
+					-1.575
 				]
 			]
 		},
@@ -112,20 +100,20 @@
 			"pin": 4,
 			"points": [
 				[
-					0.5905,
-					-0.8233
+					0.6,
+					-0.825
 				],
 				[
-					1.6905,
-					-0.8233
+					1.7,
+					-0.825
 				],
 				[
-					1.6905,
-					-1.5734
+					1.7,
+					-1.575
 				],
 				[
-					0.5905,
-					-1.5734
+					0.6,
+					-1.575
 				]
 			]
 		},
@@ -133,20 +121,20 @@
 			"pin": 5,
 			"points": [
 				[
-					0.5905,
-					0.1817
+					0.6,
+					0.205
 				],
 				[
-					1.6905,
-					0.1817
+					1.7,
+					0.205
 				],
 				[
-					1.6905,
-					-0.0783
+					1.7,
+					-0.055
 				],
 				[
-					0.5905,
-					-0.0783
+					0.6,
+					-0.055
 				]
 			]
 		},
@@ -154,20 +142,20 @@
 			"pin": 6,
 			"points": [
 				[
-					0.5905,
-					0.6317
+					0.6,
+					0.655
 				],
 				[
-					1.6905,
-					0.6317
+					1.7,
+					0.655
 				],
 				[
-					1.6905,
-					0.3717
+					1.7,
+					0.395
 				],
 				[
-					0.5905,
-					0.3717
+					0.6,
+					0.395
 				]
 			]
 		},
@@ -175,20 +163,20 @@
 			"pin": 7,
 			"points": [
 				[
-					0.9845,
-					1.5005
+					1.0,
+					1.5
 				],
 				[
-					1.2345,
-					1.5005
+					1.25,
+					1.5
 				],
 				[
-					1.2345,
-					0.9005
+					1.25,
+					0.9
 				],
 				[
-					0.9845,
-					0.9005
+					1.0,
+					0.9
 				]
 			]
 		},
@@ -196,20 +184,20 @@
 			"pin": 8,
 			"points": [
 				[
-					0.5345,
-					1.5005
+					0.55,
+					1.5
 				],
 				[
-					0.7845,
-					1.5005
+					0.8,
+					1.5
 				],
 				[
-					0.7845,
-					0.9005
+					0.8,
+					0.9
 				],
 				[
-					0.5345,
-					0.9005
+					0.55,
+					0.9
 				]
 			]
 		},
@@ -217,20 +205,20 @@
 			"pin": 9,
 			"points": [
 				[
-					0.0845,
-					1.5005
+					0.1,
+					1.5
 				],
 				[
-					0.3345,
-					1.5005
+					0.35,
+					1.5
 				],
 				[
-					0.3345,
-					0.9005
+					0.35,
+					0.9
 				],
 				[
-					0.0845,
-					0.9005
+					0.1,
+					0.9
 				]
 			]
 		},
@@ -238,20 +226,20 @@
 			"pin": 10,
 			"points": [
 				[
-					-0.3655,
-					1.5005
+					-0.35,
+					1.5
 				],
 				[
-					-0.1155,
-					1.5005
+					-0.1,
+					1.5
 				],
 				[
-					-0.1155,
-					0.9005
+					-0.1,
+					0.9
 				],
 				[
-					-0.3655,
-					0.9005
+					-0.35,
+					0.9
 				]
 			]
 		},
@@ -259,20 +247,20 @@
 			"pin": 11,
 			"points": [
 				[
-					-0.8155,
-					1.5005
+					-0.8,
+					1.5
 				],
 				[
-					-0.5655,
-					1.5005
+					-0.55,
+					1.5
 				],
 				[
-					-0.5655,
-					0.9005
+					-0.55,
+					0.9
 				],
 				[
-					-0.8155,
-					0.9005
+					-0.8,
+					0.9
 				]
 			]
 		},
@@ -280,20 +268,20 @@
 			"pin": 12,
 			"points": [
 				[
-					-1.2655,
-					1.5005
+					-1.25,
+					1.5
 				],
 				[
-					-1.0155,
-					1.5005
+					-1.0,
+					1.5
 				],
 				[
-					-1.0155,
-					0.9005
+					-1.0,
+					0.9
 				],
 				[
-					-1.2655,
-					0.9005
+					-1.25,
+					0.9
 				]
 			]
 		}

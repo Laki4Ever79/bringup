@@ -169,6 +169,14 @@ test("a ripple ends at the first design.ready after its request; what the review
 	assert.deepEqual(r.reviewFollowUps, { fieldsChanged: ["requirements", "parts", "rails"], rounds: 3 })
 })
 
+test("warnings (a team library's off-library parts) don't undo 'consistent': only blocking violations do", () => {
+	const warned = (ms: number, revision: number) => ev(ms, "consistency.checked", { revision, violations: [{ kind: "library-off-library", message: "m", affects: [], severity: "warn" }] })
+	const trace = sixtyMmTrace().map((e) => (e.type === "consistency.checked" && (e.payload as { violations: unknown[] }).violations.length === 0 ? warned(Date.parse(e.at) - T0, (e.payload as { revision: number }).revision) : e))
+	const [r] = changeRipples(trace)
+	assert.equal(r.consistentAtMs, 30_000)
+	assert.equal(r.violationsPeak, 2)
+})
+
 test("no change.requested, no ripples", () => {
 	assert.deepEqual(changeRipples(sixtyMmTrace().filter((e) => e.type !== "change.requested")), [])
 })
@@ -197,7 +205,7 @@ test("a mock run with a mid-run 60 mm request writes ripples.json and a Change r
 	const report = readFileSync(join(out, "report.md"), "utf8")
 	assert.match(report, /## Change requests/)
 	assert.match(report, /\| Request \| Fields changed \| Woken \| Consistent again \| After it \|/)
-	assert.match(report, /\| make the board 60 mm wide \| outline \| .* \(\d+ of 14; \d+ more checked, no change: [a-z, ]+\) \| \d+(\.\d)? s \| then 1 review round changed nothing \|/)
+	assert.match(report, /\| make the board 60 mm wide \| outline, connectors \| .* \(\d+ of 14; \d+ more checked, no change: [a-z, ]+\) \| \d+(\.\d)? s \| then 1 review round changed nothing \|/)
 })
 
 test("each scripted change adds its own time to the run's default timeout", async () => {
@@ -245,13 +253,18 @@ test("a --mock --no-hardware run makes no network requests", { timeout: 60_000 }
 
 // Real run 16: the design already used the SHTC3, so "the SHT40 is out of stock" changed nothing, nothing re-armed the
 // settled design, and the run sat idle for the full 20-minute change timeout.
-test("a scripted request that changes nothing re-settles as soon as the agents are done, not after the timeout", { timeout: 60_000 }, async () => {
+// By the order of events, not the wall clock (it took 31-48 s against a 20 s limit on a loaded machine): the request's
+// timeout is far past the test's own, so a run that ended only through it could never pass; the trace shows the design
+// settling again after the request.
+test("a scripted request that changes nothing re-settles as soon as the agents are done, not after the timeout", { timeout: 300_000 }, async () => {
 	const out = tempDir()
 	const env = await detectEnvironment(ROOT)
-	const started = Date.now()
-	const r = await runDesign({ brief: readFileSync(join(ROOT, "briefs/logger.md"), "utf8"), mock: true, noHardware: true, outDir: out, env, changes: ["make it prettier"], changeTimeoutMs: 40_000 })
-	assert.ok(Date.now() - started < 20_000, `took ${Date.now() - started} ms`)
+	const r = await runDesign({ brief: readFileSync(join(ROOT, "briefs/logger.md"), "utf8"), mock: true, noHardware: true, outDir: out, env, changes: ["make it prettier"], changeTimeoutMs: 600_000 })
 	assert.ok(r.settled)
+	const events = readFileSync(join(out, "trace.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l) as { type: string; payload?: { settled?: boolean } })
+	const asked = events.findIndex((e) => e.type === "change.requested")
+	assert.ok(asked >= 0, "the request went out")
+	assert.ok(events.slice(asked + 1).some((e) => e.type === "design.settled" && e.payload?.settled === true), "the design settled again after the request")
 	const [row] = JSON.parse(readFileSync(join(out, "ripples.json"), "utf8")).requests
 	assert.deepEqual(row.fieldsChanged, [])
 	assert.deepEqual(row.checked.includes("architect"), true)

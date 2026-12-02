@@ -13,6 +13,7 @@ import { narrowNets, netCopper } from "./track-widths.ts"
 import { bodyBox, keepoutBoxes, nudgeVias, viasInPads, type Box } from "./via-edge.ts"
 import { alternatePinLabels, hideReferences, pinLabelsToFab, raiseSilkText } from "./silk.ts"
 import { run, tail } from "./exec.ts"
+import { clock, freeroutingPhases, StageTimes } from "./stage-times.ts"
 
 // Contract -> tscircuit source -> placed and autorouted board -> KiCad project, STEP and render.
 // tscircuit's own result is the source of truth for nets and size; KiCad exports are best-effort.
@@ -34,6 +35,22 @@ export { WAITING_ON_CONTRACT }
 // never offers that size, or one inside it, again. Only failures more room can fix (the router gave up, a trace past its
 // length bound, parts or traces too close): not a design error such as a missing port, which no size changes.
 export async function buildBoard(env: Env, dir: string, s: ContractSnapshot, revision: number): Promise<BoardArtifact> {
+	// Where the time went, stage by stage (stage-times.ts): on the board, and beside it as timing.json, failed builds too.
+	const timing = new StageTimes()
+	try {
+		const board = await buildBoardTimed(env, dir, s, revision, timing)
+		return { ...board, timing: timing.toJSON() }
+	} finally {
+		try {
+			mkdirSync(dir, { recursive: true })
+			writeFileSync(join(dir, "timing.json"), JSON.stringify(timing.toJSON()))
+		} catch {
+			// Best effort: a board is never failed for its timing.
+		}
+	}
+}
+
+async function buildBoardTimed(env: Env, dir: string, s: ContractSnapshot, revision: number, timing: StageTimes): Promise<BoardArtifact> {
 	// The backstop (lead-2, 26 Nov 2026): a 2-layer build that falls short is built once more on 4 layers, before the
 	// architect is asked for a bigger board: ground on In1 and the wide rails on In2 leave the router's job (their pads are
 	// stitched to the planes), so both copper and room come back. The design remembers it (boardLayers: "measured").
@@ -43,7 +60,7 @@ export async function buildBoard(env: Env, dir: string, s: ContractSnapshot, rev
 		recordLayerShortfall(s, detail)
 		try {
 			const work = `${dir}-4l`
-			const b4 = await buildBoardAt(env, work, s, revision)
+			const b4 = await buildBoardAt(env, work, s, revision, timing)
 			rmSync(dir, { recursive: true, force: true })
 			cpSync(work, dir, { recursive: true })
 			rmSync(work, { recursive: true, force: true })
@@ -56,7 +73,7 @@ export async function buildBoard(env: Env, dir: string, s: ContractSnapshot, rev
 	}
 	let board: BoardArtifact
 	try {
-		board = await buildBoardAt(env, dir, s, revision)
+		board = await buildBoardAt(env, dir, s, revision, timing)
 	} catch (error) {
 		const message = String(error instanceof Error ? error.message : error)
 		const o = s.values.outline
@@ -132,7 +149,8 @@ export function retryOnFour(message: string, freerouting: boolean): boolean {
 	return freerouting || !(TOO_LONG.test(message) || BOUND_UNSATISFIED.test(message))
 }
 
-async function buildBoardAt(env: Env, dir: string, s: ContractSnapshot, revision: number): Promise<BoardArtifact> {
+async function buildBoardAt(env: Env, dir: string, s: ContractSnapshot, revision: number, timing: StageTimes): Promise<BoardArtifact> {
+	const tPlan = clock()
 	// A pin on a part that isn't there yet would only fail in tscircuit ("Could not find port for selector"), slowly and
 	// in its words: stop with the reason instead (the pin-part-missing check wakes the parts owner).
 	// Connectors whose footprints overlap: tscircuit skips autorouting for the placement error, minutes in, and no layout
@@ -207,7 +225,7 @@ async function buildBoardAt(env: Env, dir: string, s: ContractSnapshot, revision
 	let freeroutingError: string | undefined
 	// A failure ending the search carries Freerouting's own reason too, when it ran and failed.
 	const withFreerouting = (e: unknown): unknown => (freeroutingError && e instanceof Error && !e.message.includes(freeroutingError) ? new Error(`${e.message}\nFreerouting's layout: ${freeroutingError}`) : e)
-	const viaFreerouting = async (placements: PlacementOptions[]) => {
+	const viaFreerouting = async (placements: PlacementOptions[], reason: string) => {
 		if (freerouted) return
 		freerouted = true
 		// No Freerouting here: its layout isn't built at all (it placed the board in tscircuit first, 12-13 s, only for the
@@ -216,13 +234,17 @@ async function buildBoardAt(env: Env, dir: string, s: ContractSnapshot, revision
 			freeroutingError = FREEROUTING_MISSING
 			return
 		}
+		timing.decide(reason)
 		for (const placement of placements) {
 			const work = mkdtempSync(join(tmpdir(), "bringup-board-"))
 			const out = mkdtempSync(join(tmpdir(), "bringup-board-out-"))
+			const tLayout = clock()
+			const layers = boardLayers(s).layers
 			try {
 				tried++
-				const board = await buildIn(env, work, s, revision, out, { ...placement, routingDisabled: true })
+				const board = await buildIn(env, work, s, revision, out, { ...placement, routingDisabled: true }, timing)
 				const errors = faults(board)
+				timing.layout({ n: tried, router: "freerouting", layers, ms: clock() - tLayout, result: errors ? `${errors} faults` : "clean" })
 				// Over a tscircuit board with DRC errors only when it has fewer (it keeps that board's debug-footprint note).
 				if (best && errors >= best.errors) { rmSync(out, { recursive: true, force: true }); return }
 				const note = best ? best.board.debugPortDropped : placement.debugPort === false ? droppedWhy(lastError) : undefined
@@ -230,6 +252,7 @@ async function buildBoardAt(env: Env, dir: string, s: ContractSnapshot, revision
 				best = { board: { ...board, routedBy: "freerouting", ...(note ? { debugPortDropped: note } : {}) }, errors, placement }
 				return
 			} catch (error) {
+				timing.layout({ n: tried, router: "freerouting", layers, ms: clock() - tLayout, result: failedWhy(error) })
 				rmSync(out, { recursive: true, force: true })
 				lastError = error instanceof Error ? new Error(error.message.replaceAll(out, dir)) : error
 				// Its own log, layout-N-freerouting.log, and its reason kept for the final error: a later tscircuit layout's
@@ -248,10 +271,11 @@ async function buildBoardAt(env: Env, dir: string, s: ContractSnapshot, revision
 	// first layout, placed by tscircuit and routed by Freerouting; clean, the search ends there.
 	// A net wider than a track reaching a pin (a servo rail's 2.4 mm) routes at width only in Freerouting, which necks it
 	// down at the pins: such a board goes there first too.
-	if ((routerOrder() === "freerouting-first" || wideTracks(s).length) && fitting.length) await viaFreerouting([fitting[0]])
+	timing.add("plan layouts", clock() - tPlan)
+	if ((routerOrder() === "freerouting-first" || wideTracks(s).length) && fitting.length) await viaFreerouting([fitting[0]], routerOrder() === "freerouting-first" ? "freerouting first (BRINGUP_ROUTER)" : `a net wider than a track: ${wideTracks(s).map(([n]) => n).join(", ")}`)
 	// Every layout out of reach: Freerouting alone, on the nearest one.
 	if (reachError) {
-		await viaFreerouting(fitting)
+		await viaFreerouting(fitting, `every layout leaves a pin capacitor out of reach: ${unreachableCaps(s, fitting[0])[0] ?? ""}`)
 		if (!best) throw withFreerouting(reachError)
 	}
 	for (const placement of reachError ? [] : withPort ? [...fitting, ...fitting.map((p) => ({ ...p, debugPort: false as const }))] : fitting) {
@@ -263,17 +287,17 @@ async function buildBoardAt(env: Env, dir: string, s: ContractSnapshot, revision
 		// Its result ends the search, as at the cap (more tscircuit layouts after it only cost time: the 60×21 rover went
 		// from 3 layouts to 6 for the same 2 errors).
 		if (nonClean >= LAYOUTS_BEFORE_FREEROUTING && !freerouted) {
-			await viaFreerouting([best?.placement ?? fitting[0]])
+			await viaFreerouting([best?.placement ?? fitting[0]], `${nonClean} tscircuit layouts not clean`)
 			if (best) break
 		}
 		// Every layout with the debug footprint failed: Freerouting keeps the footprint before the layouts without it.
 		if (placement.debugPort === false && !best && withPort) {
-			await viaFreerouting([fitting[0]])
+			await viaFreerouting([fitting[0]], "every layout with the debug footprint failed")
 			if (best) break
 		}
 		// The search is bounded: past MAX_TSCIRCUIT_LAYOUTS builds, Freerouting routes the best placement so far and it ends.
 		if (tried >= MAX_TSCIRCUIT_LAYOUTS) {
-			if (!best || best.errors > 0) await viaFreerouting([best?.placement ?? fitting[0]])
+			if (!best || best.errors > 0) await viaFreerouting([best?.placement ?? fitting[0]], `${tried} layouts, the cap`)
 			break
 		}
 		// Without the port only when no layout with it built clean (a board with DRC errors is worse than one without it).
@@ -292,10 +316,13 @@ async function buildBoardAt(env: Env, dir: string, s: ContractSnapshot, revision
 		dropped = placement.debugPort === false
 		const work = mkdtempSync(join(tmpdir(), "bringup-board-"))
 		const out = mkdtempSync(join(tmpdir(), "bringup-board-out-"))
+		const tLayout = clock()
+		const layers = boardLayers(s).layers
 		try {
 			tried++
-			const board = await buildIn(env, work, s, revision, out, placement)
+			const board = await buildIn(env, work, s, revision, out, placement, timing)
 			const errors = faults(board)
+			timing.layout({ n: tried, router: "tscircuit", layers, ms: clock() - tLayout, result: errors ? `${errors} faults` : "clean" })
 			if (!best || errors < best.errors) {
 				if (best) rmSync(best.board.dir, { recursive: true, force: true })
 				const why: string = best ? `the board had ${best.errors} DRC error${best.errors === 1 ? "" : "s"} or unconnected with it${best.board.drc?.firstError ? ` (${best.board.drc.firstError})` : ""}` : droppedWhy(lastError)
@@ -304,6 +331,7 @@ async function buildBoardAt(env: Env, dir: string, s: ContractSnapshot, revision
 			if (errors === 0) break
 			nonClean++
 		} catch (error) {
+			timing.layout({ n: tried, router: "tscircuit", layers, ms: clock() - tLayout, result: failedWhy(error) })
 			// The failed attempt's log goes to the run's folder, and the message points there. Not when an earlier layout
 			// built: its board is what lands in the folder, and a failed layout's log beside it would mislead.
 			if (!best && existsSync(join(out, "build.log"))) {
@@ -350,9 +378,9 @@ async function buildBoardAt(env: Env, dir: string, s: ContractSnapshot, revision
 		}
 	}
 	// No tscircuit layout routed at all: Freerouting, without the footprint too if need be.
-	if (!best && fitting.length) await viaFreerouting(withPort ? [fitting[0], { ...fitting[0], debugPort: false as const }] : [fitting[0]])
+	if (!best && fitting.length) await viaFreerouting(withPort ? [fitting[0], { ...fitting[0], debugPort: false as const }] : [fitting[0]], "no tscircuit layout built")
 	// Every layout built with DRC errors: Freerouting routes the best one's placement, kept when it has fewer.
-	else if (best && best.errors > 0) await viaFreerouting([best.placement])
+	else if (best && best.errors > 0) await viaFreerouting([best.placement], `the best tscircuit layout had ${best.errors} faults`)
 	if (!best) throw withFreerouting(lastError)
 	// Moved into the run's own folder, with every path re-pointed there.
 	mkdirSync(dir, { recursive: true })
@@ -404,14 +432,14 @@ export async function snapshotPictures(env: Env, work: string): Promise<string[]
 	return out
 }
 
-async function buildIn(env: Env, work: string, s: ContractSnapshot, revision: number, dir: string, placement: PlacementOptions): Promise<BoardArtifact> {
+async function buildIn(env: Env, work: string, s: ContractSnapshot, revision: number, dir: string, placement: PlacementOptions, timing: StageTimes): Promise<BoardArtifact> {
 	writeFileSync(join(work, "board.circuit.tsx"), circuitFromContract(s, placement))
 	// tscircuit resolves react and its own packages from the work dir: linked to the repo's pinned install
 	// (tools/node/node_modules), so a build needs no network and uses the versions the repo tested (a mock Eurobot's board
 	// failed overnight on "DNSResolveFailed downloading package manifest react", 18 Nov 2026).
 	const modules = env.nodeModules ?? join(env.root, "tools", "node", "node_modules")
 	if (existsSync(modules) && !existsSync(join(work, "node_modules"))) symlinkSync(modules, join(work, "node_modules"), "dir")
-	const build = await run(env.tsci!, ["build", "board.circuit.tsx", "--kicad-project"], { cwd: work, timeoutMs: 300_000, env: { PATH: toolPath(env) } })
+	const build = await timing.time("tscircuit build", () => run(env.tsci!, ["build", "board.circuit.tsx", "--kicad-project"], { cwd: work, timeoutMs: 300_000, env: { PATH: toolPath(env) } }))
 	const circuitPath = join(work, "dist/board/circuit.json")
 	// A body with no copper allowed under it but its pads (its catalog keepout, from its datasheet: the SHT40's) gets a
 	// rule area on the board before anything routes there: Freerouting routes round it, the pours are cut out of it, and
@@ -419,10 +447,11 @@ async function buildIn(env: Env, work: string, s: ContractSnapshot, revision: nu
 	// board, so a refill in KiCad keeps out of it too (lead-2, 29 Nov 2026: one catalog field drives all three).
 	const sizes = Object.fromEntries((s.values.parts ?? []).flatMap((p) => { const lw = noCopperUnder(p); return lw ? [[p.ref, lw]] : [] }))
 	const kicadPcb = join(work, "dist/board/kicad/board.kicad_pcb")
-	if (Object.keys(sizes).length && existsSync(kicadPcb)) await bodyKeepouts(env.root, work, "dist/board/kicad/board.kicad_pcb", sizes)
+	if (Object.keys(sizes).length && existsSync(kicadPcb)) await timing.time("body keepouts", () => bodyKeepouts(env.root, work, "dist/board/kicad/board.kicad_pcb", sizes))
 	// Placed only: Freerouting routes it (src/tools/freerouting.ts).
 	if (placement.routingDisabled && build.code === 0 && existsSync(circuitPath)) {
-		const why = await freeroute(env.root, work, "dist/board/kicad/board.kicad_pcb", new Map([...routedWidths(s, true)].filter(([n]) => !planeRails(s).includes(n))), boardLayers(s).layers === 4)
+		const why = await timing.time("freerouting", () => freeroute(env.root, work, "dist/board/kicad/board.kicad_pcb", new Map([...routedWidths(s, true)].filter(([n]) => !planeRails(s).includes(n))), boardLayers(s).layers === 4))
+		if (existsSync(join(work, "freerouting.log"))) for (const [k, t] of freeroutingPhases(readFileSync(join(work, "freerouting.log"), "utf8"))) timing.add(k, t.ms, t.n)
 		if (why) {
 			writeFileSync(join(dir, "build.log"), build.stdout + "\n" + build.stderr)
 			throw new Error(`tscircuit build failed (exit 1):\nFreerouting: ${why}`)
@@ -431,6 +460,13 @@ async function buildIn(env: Env, work: string, s: ContractSnapshot, revision: nu
 	// tscircuit exits 1 on a via its own router dropped onto a pad; when that is every error, the board is otherwise
 	// built (its kicad_pcb written): nudgeVias slides a via off its own net's pad, and the DRC below judges the rest.
 	const viaOnPadOnly = build.code !== 0 && existsSync(circuitPath) && existsSync(join(work, "dist/board/kicad/board.kicad_pcb")) && onlyViaOnPad(circuitErrors(circuitPath))
+	// Its router still going at the build's time limit: this layout, not the board (repeat49 at adopt 1b1805e3, 1 Dec
+	// 2026: layout 3 hit the 300 s limit in one of three tries, 20-34 s in the others, and the whole build failed on
+	// "exit -1" where layout 4 routes clean). The next layout gets its turn (layoutSensitive).
+	if (build.code === -1 && /timed out after/.test(build.stderr)) {
+		writeFileSync(join(dir, "build.log"), build.stdout + "\n" + build.stderr)
+		throw new Error(`tscircuit build failed (exit -1):\n${TIMED_OUT} after ${Math.round(build.ms / 1000)} s on this layout\nfull log: ${join(dir, "build.log")}`)
+	}
 	if (!viaOnPadOnly && (build.code !== 0 || !existsSync(circuitPath))) {
 		writeFileSync(join(dir, "build.log"), build.stdout + "\n" + build.stderr)
 		throw new Error(`tscircuit build failed (exit ${build.code}):\n${failureLines(circuitErrors(circuitPath), build.stdout + "\n" + build.stderr).join("\n")}\nfull log: ${join(dir, "build.log")}`)
@@ -449,6 +485,7 @@ async function buildIn(env: Env, work: string, s: ContractSnapshot, revision: nu
 	// them: once nets were read by name the fix-ups moved them too, and the arm and the real CNC run 3's board, DRC 0/0 by
 	// Freerouting before, came out failed and at 92 errors (board-pass on d1bcf652, 30 Nov 2026).
 	const ownRoute = !placement.routingDisabled
+	const tFix = clock()
 	if (existsSync(pcbFile) && !ownRoute) writeFileSync(pcbFile, stripKeepouts(readFileSync(pcbFile, "utf8")))
 	if (existsSync(pcbFile) && ownRoute) {
 		const routed = readFileSync(pcbFile, "utf8")
@@ -458,28 +495,31 @@ async function buildIn(env: Env, work: string, s: ContractSnapshot, revision: nu
 	}
 	// A via still on a pad (nudgeVias found it no clear spot): this layout fails, as tscircuit would have said.
 	const inPads = existsSync(pcbFile) && ownRoute ? viasInPads(readFileSync(pcbFile, "utf8")) : []
+	timing.add("fix-ups", clock() - tFix)
 	if (inPads.length) {
 		writeFileSync(join(dir, "build.log"), build.stdout + "\n" + build.stderr)
 		throw new Error(`tscircuit build failed (exit 1):\n${inPads.join("\n")}\nfull log: ${join(dir, "build.log")}`)
 	}
 
+	const tExport = clock()
 	const step = await kicadCli(env, ["pcb", "export", "step", "-o", "board.step", pcbRel], work, 180_000)
 	const render = await kicadCli(env, ["pcb", "render", "-o", "board.png", "--side", "top", pcbRel], work, 180_000)
 	// Without KiCad (an npx install has no Docker image), tscircuit draws the board itself: a 3D view as board.png, the
 	// PCB and the schematic as SVGs (setup streamlining, 26 Nov 2026: the free tier got no picture of its board).
 	if (!(render.code === 0 && existsSync(join(work, "board.png")))) await snapshotPictures(env, work)
+	timing.add("export", clock() - tExport)
 	const usbRefs = usbRefsOf(s)
-	let drc = await runDrc(env, work, pcbRel, "dist/board/kicad/board.kicad_pro", usbRefs)
+	let drc = await timing.time("drc", () => runDrc(env, work, pcbRel, "dist/board/kicad/board.kicad_pro", usbRefs))
 	// A reference designator on another outline, the edge or a pad: hidden on the silkscreen, then checked again (silk.ts).
 	if (drc?.silkRefs?.length && existsSync(pcbFile)) {
 		writeFileSync(pcbFile, hideReferences(readFileSync(pcbFile, "utf8"), drc.silkRefs))
-		drc = await runDrc(env, work, pcbRel, "dist/board/kicad/board.kicad_pro", usbRefs)
+		drc = await timing.time("drc", () => runDrc(env, work, pcbRel, "dist/board/kicad/board.kicad_pro", usbRefs))
 	}
 	// Pin labels that collide: alternate sides of the header; if they still do, the assembly drawing only.
 	for (const fix of [alternatePinLabels, pinLabelsToFab]) {
 		if (!drc?.labelRefs?.length || !existsSync(pcbFile)) break
 		writeFileSync(pcbFile, fix(readFileSync(pcbFile, "utf8"), drc.labelRefs))
-		drc = await runDrc(env, work, pcbRel, "dist/board/kicad/board.kicad_pro", usbRefs)
+		drc = await timing.time("drc", () => runDrc(env, work, pcbRel, "dist/board/kicad/board.kicad_pro", usbRefs))
 	}
 	// Without Freerouting (the free tier) nothing can route round a body's keepout: tscircuit's router ignores it. A track
 	// or via there is then a warning the report shows, not an error that would fail every layout of the board.
@@ -566,8 +606,11 @@ const SUMMARY = /^Circuits\s+\d+ passed \d+ failed/
 export const TOO_LONG = /exceeding the [\d.]+mm maximum/i
 // tscircuit's (and the placement check's) refusal before routing: a bounded trace whose ends are already too far apart.
 export const BOUND_UNSATISFIED = /[\d.]+mm maximum length for .* cannot be satisfied/
+// A tscircuit build stopped at its time limit (buildIn), its router not done with that layout.
+export const TIMED_OUT = "tscircuit's router did not finish"
+
 export function layoutSensitive(error: string): boolean {
-	return /overlap|clearance|keepout|too close|exceeding the [\d.]+mm maximum|[\d.]+mm maximum length for .* cannot be satisfied/i.test(error)
+	return error.includes(TIMED_OUT) || /overlap|clearance|keepout|too close|exceeding the [\d.]+mm maximum|[\d.]+mm maximum length for .* cannot be satisfied/i.test(error)
 }
 
 // What a failed build says, cause first. tscircuit's own errors (circuit.json) lead, then the log's. But when it skipped
@@ -613,6 +656,9 @@ export function circuitErrors(file: string): string[] {
 }
 
 // Why the debug footprint was left off: the pins the router left without a trace, or its first real error.
+// A failed layout's reason in a few words, for its timing row.
+const failedWhy = (error: unknown): string => `failed: ${(error instanceof Error ? error.message : String(error)).split("\n").map((l) => l.trim()).filter((l) => l && !/^tscircuit build failed|^full log:/.test(l))[0]?.slice(0, 100) ?? "?"}`
+
 function droppedWhy(error: unknown): string {
 	const lines = String(error).split("\n").map((l) => l.trim())
 	const unrouted = lines.filter((l) => ROUTING_FAILURE.test(l)).map((l) => l.replace(/^Port (\S+) on (\S+) is missing a trace$/, "$2.$1"))

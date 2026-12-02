@@ -16,6 +16,8 @@ export interface CatalogEntry {
 	lcsc: string | null
 	footprint?: string
 	pins?: string[]
+	// Why the team's part library bans it (parts-search.ts loadCatalog banned "keep"): taken, never offered as an option.
+	teamBanned?: string
 }
 
 // Single source of truth for the design. Each field has one owning role and a version;
@@ -47,10 +49,14 @@ export class DesignContract {
 	// A catalog part's identity is the catalog's: its MPN spelling, LCSC number, footprint and pin names are
 	// filled in from the entry, whatever the agent typed. Hand-typed pin names ("1" for pin1, RXD0 on the module)
 	// were the commonest grounding finding in real runs, and each fix rewrote the whole parts list.
+	// A team's part library keys (teamPreferred, teamAlternates, teamBanned: the catalog's, for the agents and the library
+	// checks, which read the catalog entry) never enter the contract, so never contract.json (S30).
 	private canonical<F extends FieldName>(field: F, value: ContractValues[F]): ContractValues[F] {
-		if (field !== "parts" || !this.catalog || !Array.isArray(value)) return value
+		if (field !== "parts" || !Array.isArray(value)) return value
+		const parts = (value as ContractValues["parts"]).map(withoutTeamKeys)
+		if (!this.catalog) return parts as ContractValues[F]
 		const catalog = this.catalog
-		return (value as ContractValues["parts"]).map((part) => {
+		return parts.map((part) => {
 			const same = catalog.filter((c) => c.mpn.toLowerCase() === part.mpn.toLowerCase())
 			const entry = same.find((c) => c.role === part.role) ?? same[0]
 			if (!entry) return part
@@ -85,6 +91,8 @@ export class DesignContract {
 	// A design continued from an ended run (bringup continue, continue_design): the contract as that run left it, or as
 	// it was at an earlier revision. Revisions go on from there; snapshotAt has only this one before them.
 	restore(s: ContractSnapshot): void {
+		s = structuredClone(s)
+		if (Array.isArray(s.values.parts)) s.values.parts = s.values.parts.map(withoutTeamKeys)
 		this.values = structuredClone(s.values)
 		this.versions = { ...this.versions, ...structuredClone(s.versions) }
 		this.rev = s.revision
@@ -112,7 +120,7 @@ export class DesignContract {
 			const unknown = (p.value as ContractValues["parts"]).filter((part) => !known.has(part.mpn.toLowerCase()))
 			if (unknown.length > 0) {
 				const options = (role: string) =>
-					this.catalog!.filter((c) => c.role === role).map((c) => `${c.mpn} (${c.lcsc ?? "no LCSC"})`).join(", ") || "none in the catalog"
+					this.catalog!.filter((c) => c.role === role && c.teamBanned === undefined).map((c) => `${c.mpn} (${c.lcsc ?? "no LCSC"})`).join(", ") || "none in the catalog"
 				return `only catalog parts are allowed: ${unknown.map((u) => `${u.ref} ${u.mpn} is not in the catalog; options for role ${u.role}: ${options(u.role)}`).join("; ")}`
 			}
 			// A catalog part written without the pins its entry lists can't be wired, and chip support threw on it (real CNC
@@ -188,6 +196,12 @@ export class DesignContract {
 		this.history[this.history.length - 1] = structuredClone({ revision: this.rev, values: this.values, versions: this.versions })
 		return { status: "applied", version: this.versions[p.field], revision: this.rev }
 	}
+}
+
+// A part without its team* keys (S30): every key starting with "team" is a team's part library's, never the design's.
+function withoutTeamKeys<P extends object>(part: P): P {
+	if (!part || typeof part !== "object" || !Object.keys(part).some((k) => k.startsWith("team"))) return part
+	return Object.fromEntries(Object.entries(part).filter(([k]) => !k.startsWith("team"))) as P
 }
 
 const isNum = (v: unknown) => typeof v === "number" && Number.isFinite(v)

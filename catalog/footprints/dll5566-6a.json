@@ -1,13 +1,64 @@
 {
- "_about": "DLL DLL-5566-6A Mini-Fit (4.2 mm) 2x3 vertical header (LCSC C22365701), through hole: the board side of Mean Well's C6P DC plug (MOLEX 39-01-2060 equivalent). Millimetres, top view, origin at the centre of the six pins, y up. Source: JLCPCB/LCSC EasyEDA footprint CONN-TH_6P-P4.20_DLL-5566-6A for C22365701 (easyeda.com/api/products/C22365701/components, 30 Nov 2026; 10 mil units, y flipped to up): pads 2.2 mm (8.66), holes 1.6 mm (radius 3.15), 4.2 mm pitch (16.535), rows 5.5 mm apart (21.653); pin 1 the square pad there (drawn round here), pins 1-3 one row, 4-6 the other. Body: the footprint's silkscreen box, 13.8 x 11 mm (x -6.9..6.9, y -5..6 about the pin centre; centred here, an estimate within 0.5 mm). No peg holes in JLCPCB's footprint.",
- "pads": [
-  {"pin": 1, "maker": "1", "shape": "circle", "x": -4.2, "y": 2.75, "outer": 2.2, "hole": 1.6},
-  {"pin": 2, "maker": "2", "shape": "circle", "x": 0, "y": 2.75, "outer": 2.2, "hole": 1.6},
-  {"pin": 3, "maker": "3", "shape": "circle", "x": 4.2, "y": 2.75, "outer": 2.2, "hole": 1.6},
-  {"pin": 4, "maker": "4", "shape": "circle", "x": -4.2, "y": -2.75, "outer": 2.2, "hole": 1.6},
-  {"pin": 5, "maker": "5", "shape": "circle", "x": 0, "y": -2.75, "outer": 2.2, "hole": 1.6},
-  {"pin": 6, "maker": "6", "shape": "circle", "x": 4.2, "y": -2.75, "outer": 2.2, "hole": 1.6}
- ],
- "holes": [],
- "body": {"w": 13.8, "h": 11}
+	"_about": "DELI DLL-5566-6A Mini-Fit style (4.2 mm) 2x3 vertical header (LCSC C22365701), through hole: the board side of Mean Well's C6P DC plug. Millimetres, top view, origin at the centre of the six pins, y up. Source: the maker's drawing DL42003 (DLL-5566)-A rev A (datasheet.lcsc.com/datasheet/pdf/0cdeea283c76abe596cbc0c4acf3f98e.pdf, page 10), PCB LAYOUT: \u00d81.4 \u00b10.05 holes at 4.2 \u00b10.1 pitch, the two rows 5.5 \u00b10.1 apart; pads 2.2 mm (a 0.4 mm ring). Pins 1-3 one row, 4-6 the other, as before. Body from the same page: B = 13.8 mm for 6 circuits, 9.8 \u00b10.4 mm deep, centred on the pins; no peg holes on this part. A tight fit, kept because it is the maker's recommendation: the pin tail is 1.14 x 0.7 mm (the same drawing), 1.34 mm across its diagonal, so the \u00d81.4 hole leaves about 0.03 mm a side; tell the assembler (a plated hole finishes near its drill size only within the fab's tolerance).",
+	"pads": [
+		{
+			"pin": 1,
+			"maker": "1",
+			"shape": "circle",
+			"x": -4.2,
+			"y": 2.75,
+			"outer": 2.2,
+			"hole": 1.4
+		},
+		{
+			"pin": 2,
+			"maker": "2",
+			"shape": "circle",
+			"x": 0,
+			"y": 2.75,
+			"outer": 2.2,
+			"hole": 1.4
+		},
+		{
+			"pin": 3,
+			"maker": "3",
+			"shape": "circle",
+			"x": 4.2,
+			"y": 2.75,
+			"outer": 2.2,
+			"hole": 1.4
+		},
+		{
+			"pin": 4,
+			"maker": "4",
+			"shape": "circle",
+			"x": -4.2,
+			"y": -2.75,
+			"outer": 2.2,
+			"hole": 1.4
+		},
+		{
+			"pin": 5,
+			"maker": "5",
+			"shape": "circle",
+			"x": 0,
+			"y": -2.75,
+			"outer": 2.2,
+			"hole": 1.4
+		},
+		{
+			"pin": 6,
+			"maker": "6",
+			"shape": "circle",
+			"x": 4.2,
+			"y": -2.75,
+			"outer": 2.2,
+			"hole": 1.4
+		}
+	],
+	"holes": [],
+	"body": {
+		"w": 13.8,
+		"h": 9.8
+	}
 }

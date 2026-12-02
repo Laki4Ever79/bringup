@@ -327,3 +327,27 @@ test("ripple: a robot's change wakes the mechanics tiles, and its headline names
 	assert.equal(r.consistentAtMs, T0 + 190_000)
 	assert.equal(statusLine({ ripple: r }).headline, "“make it 2 cm narrower”: board, chassis and firmware agree")
 })
+
+// A run recorded before firmware took mechanics as an input (rover-fresh, 11 Nov): "make it 2 cm narrower" changed only
+// mechanics, and the trace has chassis and drive builds but none for firmware. Without ripples.json the band says what
+// the trace shows, not what today's builder table predicts; a round still running keeps the prediction.
+test("ripple: a settled round lists only the builds the trace made, a running one predicts from the table", () => {
+	const rover = [
+		ev(0, "run.started", {}),
+		changed(1, "mechanics", 1, 1, "mechanics"),
+		ev(2, "artifact.ready", { kind: "firmware", revision: 1 }),
+		checked(3, 1, 0),
+		changed(101, "mechanics", 2, 2, "mechanics"),
+		checked(102, 2, 0),
+		ev(130, "artifact.ready", { kind: "chassis", revision: 2 }),
+		ev(190, "artifact.ready", { kind: "drive", revision: 2 }),
+	]
+	const req = [{ at: at(100), text: "make it 2 cm narrower" }]
+	const [live] = liveRipples(rover, req, T0 + 300_000)
+	assert.deepEqual(live.woke, ["mechanics", "build:chassis", "build:firmware", "build:drive", "consistency"])
+	const [r] = liveRipples([...rover, ev(200, "design.settled", { revision: 2, settled: true })], req, T0 + 300_000)
+	assert.deepEqual(r.woke, ["mechanics", "build:chassis", "build:drive", "consistency"])
+	assert.ok(r.stayedIdle.includes("build:firmware"))
+	assert.equal(r.state, "consistent")
+	assert.equal(r.consistentAtMs, T0 + 190_000)
+})

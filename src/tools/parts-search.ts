@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs"
 import { join, resolve } from "node:path"
 import type { Part } from "../contract/types.ts"
 import { readLearned, toCatalogPart } from "../learn/catalog.ts"
+import { bannedMatch, type Library } from "../parts-library/library.ts"
 
 // Exact LCSC lookup: /api/search?q=C<number> returns that one part, including zero and unknown stock.
 // Free-text search there ranks loosely, so the agents only ever look up parts that are already in the catalog.
@@ -21,7 +22,10 @@ interface Live {
 // iqUa: an LDO's typical quiescent current in µA. sleepUa: an MCU's typical deep-sleep current in µA, the lowest
 // sleep current a design can claim. power.ts uses both for battery life. flashMb and notes: facts the reviewer is
 // shown about a part, e.g. that an MCU module's flash can hold the reading history.
-export type CatalogPart = Omit<Part, "ref"> & { ref?: string; iqUa?: number; sleepUa?: number; flashMb?: number; notes?: string } & Live
+// teamPreferred, teamAlternates and teamBanned come from a team's part library (src/parts-library): the team prefers the
+// part, the MPNs it names as its swaps, and why the team bans it (only with loadCatalog's banned: "keep"). They are never
+// "preferred": Live.preferred is JLCPCB's class, set only by a live lookup.
+export type CatalogPart = Omit<Part, "ref"> & { ref?: string; iqUa?: number; sleepUa?: number; flashMb?: number; notes?: string; teamPreferred?: true; teamAlternates?: string[]; teamBanned?: string } & Live
 
 const UNKNOWN: Live = { stock: null, priceUsd: null, inStock: null }
 
@@ -38,12 +42,39 @@ export function catalogEntry<T extends { mpn: string; role?: string }>(catalog: 
 	return same.find((c) => c.role === part.role) ?? same[0]
 }
 
-export function loadCatalog(root: string): CatalogPart[] {
+// With a team library (src/parts-library): its banned parts are dropped, and its preferred parts come first, ahead of the
+// hand catalog's, so each role's first choice is the team's. A preferred entry on an MPN the hand catalog also holds keeps
+// the hand entry's fields (pins, ratings) and gains teamPreferred (and teamAlternates). Without a library the output is
+// what it always was. banned: "keep" keeps a banned part, marked teamBanned with the library's why: the contract still
+// takes it and grounding still knows it, so the library check (contract/library-check.ts) can name it and block, rather
+// than the contract refusing it as "not in the catalog". Whatever offers parts to choose from drops them (the default).
+export function loadCatalog(root: string, library?: Library | null, opts: { banned?: "drop" | "keep" } = {}): CatalogPart[] {
 	const entries = JSON.parse(readFileSync(join(root, "catalog/parts.json"), "utf8")) as CatalogPart[]
 	// Then the parts Bringup learned by itself (catalog/learned/); a hand entry wins on the same MPN.
 	const hand = new Set(entries.map((e) => e.mpn))
 	const learned = readLearned(root).filter((p) => !hand.has(p.mpn)).map(toCatalogPart)
-	return [...entries, ...learned].map((e) => ({ ...e, ...UNKNOWN }))
+	const base = [...entries, ...learned].map((e) => ({ ...e, ...UNKNOWN }))
+	if (!library) return base
+	const banOf = (mpn: string) => library.banned.find((b) => bannedMatch(b, mpn))
+	const keep = opts.banned === "keep"
+	const mark = (p: CatalogPart): CatalogPart => {
+		const b = banOf(p.mpn)
+		return b ? { ...p, teamBanned: b.why } : p
+	}
+	const kept = keep ? base.map(mark) : base.filter((p) => !banOf(p.mpn))
+	const lib = keep ? library.preferred : library.preferred.filter((p) => !banOf(p.mpn))
+	const merged = new Set<CatalogPart>()
+	const firsts = lib.map((l): CatalogPart => {
+		const team = { teamPreferred: true as const, ...(l.alternates?.length ? { teamAlternates: [...l.alternates] } : {}) }
+		const mine = (p: CatalogPart) => !merged.has(p) && p.mpn.toUpperCase() === l.mpn.toUpperCase()
+		const same = kept.find((p) => mine(p) && p.role === l.role) ?? kept.find(mine)
+		if (same) {
+			merged.add(same)
+			return { ...same, ...team }
+		}
+		return mark({ role: l.role, mpn: l.mpn, lcsc: l.lcsc ?? null, footprint: l.footprint, pins: l.pins, ...(l.note ? { notes: l.note } : {}), ...UNKNOWN, ...team })
+	})
+	return [...firsts, ...kept.filter((p) => !merged.has(p))]
 }
 
 // A part's stock from its LCSC product page: the page embeds every listed product's stockNumber; the part's own sits
@@ -92,9 +123,10 @@ async function lookup(lcsc: string, f: typeof fetch, timeoutMs: number): Promise
 
 // Catalog parts for a role, with live stock and unit price from JLCPCB where reachable. Never throws on the network:
 // an offline run gets the catalog with nulls.
-export async function searchParts(role: string, opts: { fetch?: typeof fetch; root?: string; timeoutMs?: number } = {}): Promise<CatalogPart[]> {
+// With the run's team library: its banned parts are never offered, and its preferred parts come first for their role.
+export async function searchParts(role: string, opts: { fetch?: typeof fetch; root?: string; timeoutMs?: number; library?: Library | null } = {}): Promise<CatalogPart[]> {
 	const f = opts.fetch ?? fetch
-	const parts = loadCatalog(opts.root ?? ROOT).filter((p) => p.role === role)
+	const parts = loadCatalog(opts.root ?? ROOT, opts.library).filter((p) => p.role === role)
 	// JLCPCB basic and preferred parts first: they load with no feeder fee ($3.07 a unique extended part), the biggest
 	// avoidable line in a small order (run 9's package: 8 extended parts, $24.56 of a $51.45 order). Stable otherwise.
 	const found = await Promise.all(parts.map(async (p) => (p.lcsc ? { ...p, ...(await lookup(p.lcsc, f, opts.timeoutMs ?? TIMEOUT_MS)) } : p)))
@@ -104,5 +136,7 @@ export async function searchParts(role: string, opts: { fetch?: typeof fetch; ro
 	const group = (p: (typeof found)[number]) => `${p.footprint}|${[...p.pins].sort().join(",")}`
 	const firstOf = new Map<string, number>()
 	found.forEach((p, i) => { if (!firstOf.has(group(p))) firstOf.set(group(p), i) })
-	return found.map((p, i) => ({ p, i })).sort((a, b) => firstOf.get(group(a.p))! - firstOf.get(group(b.p))! || free(a.p) - free(b.p) || a.i - b.i).map((x) => x.p)
+	// The team's preferred parts lead whatever JLCPCB's class says: the library is the team's decision.
+	const team = (p: (typeof found)[number]) => (p.teamPreferred ? 0 : 1)
+	return found.map((p, i) => ({ p, i })).sort((a, b) => team(a.p) - team(b.p) || firstOf.get(group(a.p))! - firstOf.get(group(b.p))! || free(a.p) - free(b.p) || a.i - b.i).map((x) => x.p)
 }

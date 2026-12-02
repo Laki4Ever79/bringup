@@ -37,10 +37,12 @@ function setup(build: (revision: number) => Promise<unknown>) {
 	return { state, events, builds, change }
 }
 
-// A build's payload without its duration (ms varies run to run); the duration itself is checked once below.
+// A build's payload without its duration and its wait for the build lock (both vary run to run), each a time ≥ 0 and
+// the wait part of the duration; the duration itself is checked once below.
 const noMs = (p: unknown) => {
-	const { ms, ...rest } = p as { ms?: number }
+	const { ms, waitMs, ...rest } = p as { ms?: number; waitMs?: number }
 	assert.ok(ms === undefined || (Number.isFinite(ms) && ms >= 0), `ms: ${ms}`)
+	assert.ok(waitMs === undefined || (Number.isFinite(waitMs) && waitMs >= 0 && (ms === undefined || waitMs <= ms)), `waitMs: ${waitMs}`)
 	return rest
 }
 

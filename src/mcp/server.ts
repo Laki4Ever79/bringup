@@ -1,4 +1,6 @@
 import { providerProblem } from "../inference/providers.ts"
+import { openViolations, warningsOf } from "../contract/violations.js"
+import { PRODUCT } from "../brand/names.js"
 import { continueSeed } from "../runner/continue.ts"
 import { armPictures, armSimPictures, assemblyPictures, casePictures, cncSimPictures, drivePictures, overviewPicture } from "../package/assembly-pictures.ts"
 import { comparePictures } from "../package/compare-pictures.ts"
@@ -18,6 +20,12 @@ import type { RunProcessArgs } from "../runner/spawn-run.ts"
 import { runSummary } from "../runner/summary.ts"
 import { bringupHome, detectEnvironment } from "../tools/env.ts"
 import { approveHere } from "../connector/spend.ts"
+import { git as gitCmd } from "../runner/git.ts"
+import { HISTORY_DIR, HISTORY_GIT_TIMEOUT_MS } from "../runner/history-repo.ts"
+
+// The run's history marks its last commit "<product> rev N: final files" (src/runner/history-repo.ts); only that exact
+// subject is a final commit, never a change request whose text happens to end the same way.
+const FINAL_SUBJECT = new RegExp(`^${PRODUCT.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} rev \\d+: final files$`)
 
 export interface BringupMcpDeps {
 	// Starts one run (by default a `tsx src/main.ts` child, see startRunProcess). Exit 0 settled, 2 unsettled.
@@ -96,6 +104,42 @@ function boardDir(dir: string, runId: string, board: string | undefined): { dir:
 	if (!existsSync(sub)) return { error: `run ${runId} has no board ${pick} yet${names.length ? ` (it has ${names.join(", ")})` : ""}` }
 	return { dir: sub, system }
 }
+
+export interface HistoryCommit {
+	sha: string
+	revision: number | null
+	subject: string
+	final: boolean
+	requestId: string | null
+	fields: string[]
+	// violations: the blocking ones; warnings: a team library's (null in a trailer written before they were counted).
+	checks: { violations: number | null; warnings: number | null; drc: number | null; sim: string | null } | null
+	source: string | null
+}
+
+// The commits of a run's history repo (newest first), parsed from the subject and the Bringup-* trailers. "none" in
+// a trailer means no value. A missing or broken repo gives no commits and a note; never throws.
+export function readHistory(repo: string): { commits: HistoryCommit[]; note?: string } {
+	if (!existsSync(join(repo, ".git"))) return { commits: [], note: "this run has no history (no git on the machine when it ran, or it predates history)" }
+	try {
+		const t = (k: string) => `%(trailers:key=${k},valueonly,separator=%x2C)`
+		const log = gitCmd(repo, ["log", `--format=%H%x1f%s%x1f${t("Bringup-Revision")}%x1f${t("Bringup-Request")}%x1f${t("Bringup-Source")}%x1f${t("Bringup-Fields")}%x1f${t("Bringup-Checks")}%x1e`], undefined, { timeoutMs: HISTORY_GIT_TIMEOUT_MS })
+		const num = (v: string | undefined) => (v !== undefined && /^\d+$/.test(v) ? Number(v) : null)
+		const commits = log.split("\x1e").map((r) => r.trim()).filter(Boolean).map((r) => {
+			const [sha, subject, rev, req, src, fields, checks] = r.split("\x1f").map((x) => x.trim())
+			const kv = (k: string) => new RegExp(`${k}=([^;\\s]+)`).exec(checks ?? "")?.[1]
+			const f = (fields ?? "").split(/\s*,\s*/).filter((x) => x && x !== "none")
+			return {
+				sha, revision: num(rev), subject, final: FINAL_SUBJECT.test(subject), requestId: req || null, fields: f,
+				checks: checks ? { violations: num(kv("violations")), warnings: num(kv("warnings")), drc: num(kv("drc")), sim: kv("sim") && kv("sim") !== "none" ? kv("sim")! : null } : null,
+				source: src || null,
+			}
+		})
+		return { commits }
+	} catch (e) {
+		return { commits: [], note: `the history could not be read: ${String((e as Error)?.message ?? e).split("\n")[0]}` }
+	}
+}
 export const SERVER_VERSION = (() => {
 	try { return JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")).version as string } catch { return "0.0.0" }
 })()
@@ -124,10 +168,10 @@ async function readTrace(dir: string): Promise<TraceLine[]> {
 	return lines
 }
 
-function summarise(trace: TraceLine[]) {
+export function summarise(trace: TraceLine[]) {
 	const counts = { events: trace.length, proposed: 0, approved: 0, rejected: 0, artifactsBuilt: 0, artifactsFailed: 0, checks: 0, halted: 0 }
 	let revision = 0
-	let violations: unknown[] = []
+	let violations: { severity?: string }[] = []
 	let settled: { revision: number; settled: boolean } | null = null
 	// change.resolved is the outcome; change.decided is one vote (there can be two). Older traces have only votes.
 	const resolved = trace.some((e) => e.type === "change.resolved")
@@ -145,7 +189,8 @@ function summarise(trace: TraceLine[]) {
 			case "agent.halted": counts.halted++; break
 		}
 	}
-	return { counts, revision, violations, settled: settled as { revision: number; settled: boolean } | null }
+	// Open violations hold the design; warnings (a team library's) are listed apart (contract/violations.js).
+	return { counts, revision, violations: openViolations(violations), warnings: warningsOf(violations), settled: settled as { revision: number; settled: boolean } | null }
 }
 
 // The connector's one-time notice that Free designs are public (src/connector/client.ts), once per machine: the first
@@ -366,9 +411,9 @@ export function createBringupMcpServer(deps: BringupMcpDeps): McpServer {
 			const state = runs.get(runId)
 			const failed = state?.status === "failed" ? { error: state.error } : {}
 			const one = async (dir: string) => {
-				const { counts, revision, violations, settled } = summarise(await readTrace(dir))
+				const { counts, revision, violations, warnings, settled } = summarise(await readTrace(dir))
 				// For runs this server did not start, the trace's design.settled is all there is to go on.
-				return { status: settled ? (settled.settled ? "settled" : "unsettled") : "unknown", revision, violations, counts, settledAt: settled?.revision }
+				return { status: settled ? (settled.settled ? "settled" : "unsettled") : "unknown", revision, violations, ...(warnings.length ? { warnings } : {}), counts, settledAt: settled?.revision }
 			}
 			// A run kept up for changes (stay) is still running after it settles: report the settle of its latest revision,
 			// and that it stays up (25 Nov 2026: an npx probe saw "running" for 8 minutes after the logger settled).
@@ -398,6 +443,26 @@ export function createBringupMcpServer(deps: BringupMcpDeps): McpServer {
 			const text = await readFile(join(b.dir, "contract.json"), "utf8").catch(() => null)
 			if (text === null) return fail(`run ${runId} has no contract.json yet`)
 			return ok(text)
+		},
+	)
+
+	server.registerTool(
+		"design_history",
+		{
+			description: "A run's local git history, newest first: one commit per settled revision, with the change it came from (request, source), the contract fields it touched and its checks (violations, DRC errors, simulation). A plain run ends with a second 'final files' commit for the same revision. A system board: pass board, or runId as '<system>.<board>'.",
+			inputSchema: { runId: z.string(), board: BOARD },
+		},
+		async ({ runId, board }) => {
+			let id = runId
+			let b = board
+			const m = /^([\w-]+)\.([\w-]+)$/.exec(runId)
+			if (m) { id = m[1]; b = b ?? m[2] }
+			if (!RUN_ID.test(id)) return fail(`unknown runId ${runId}`)
+			const r = await runDir(id)
+			if ("error" in r) return fail(r.error)
+			const d = boardDir(r.dir, id, b)
+			if ("error" in d) return fail(d.error)
+			return ok(readHistory(join(d.dir, HISTORY_DIR)))
 		},
 	)
 

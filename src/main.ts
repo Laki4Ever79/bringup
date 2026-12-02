@@ -4,10 +4,11 @@ import { cliPaidGate } from "./system/plan-gate.ts"
 import { createInterface } from "node:readline/promises"
 import "dotenv/config"
 import { loadSpec, specErrors } from "./system/spec.ts"
+import { discoverLibrary } from "./parts-library/library.ts"
 import { runSystem } from "./system/run.ts"
 import { addedForYou } from "./contract/added.ts"
-import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
-import { basename, join, resolve } from "node:path"
+import { existsSync, readdirSync, statSync, readFileSync, writeFileSync } from "node:fs"
+import { basename, dirname, join, resolve } from "node:path"
 import { missingBuilders } from "./tools/stubs.ts"
 import { studioConnector } from "./connector/client.ts"
 import { readToken } from "./connector/login.ts"
@@ -39,7 +40,15 @@ function revisionEnv(runDir: string, revDir: string, purpose: FirmwarePurpose = 
 	return envFor(mcuProfileOf(c?.values?.parts), purpose)
 }
 
-const USAGE = "usage: npm run bringup -- status <runDir> | continue <runDir> [--rev N] [--mock] | bench-log <runDir> <serial log> | bench-stream <runDir> <device> | package <contract.json> <outDir> | link <runDir> <dir> | simulate <runDir> | verify-model <modelDir> <contract.json> [--firmware <dir> [--device]] | collect-firmware <runDir> | <brief.md> [--mock] [--no-hardware] [--no-scorecard] [--stub-missing] [--docker-toolchain] [--no-review] [--engineer-approval] [--review-rounds N] [--max-revisions N] [--out <dir>] [--bench [real|fake|replay]] [--bench-replay <bench.jsonl>] [--bench-no-meter] [--bench-no-imu] [--change <request>]... [--change-delay <s>] [--stay] [--link <dir>] [--no-cloud] [--offline] | login [--url <studio>] | logout"
+const isDirectory = (p: string) => {
+	try {
+		return statSync(p).isDirectory()
+	} catch {
+		return false
+	}
+}
+
+const USAGE = "usage: npm run bringup -- status <runDir> | continue <runDir> [--rev N] [--mock] | bench-log <runDir> <serial log> | bench-stream <runDir> <device> | package <contract.json> <outDir> | link <runDir> <dir> | simulate <runDir> | verify-model <modelDir> <contract.json> [--firmware <dir> [--device]] | collect-firmware <runDir> | <brief.md> [--mock] [--no-hardware] [--no-scorecard] [--stub-missing] [--docker-toolchain] [--no-review] [--engineer-approval] [--review-rounds N] [--max-revisions N] [--out <dir>] [--bench [real|fake|replay]] [--bench-replay <bench.jsonl>] [--bench-no-meter] [--bench-no-imu] [--change <request>]... [--change-delay <s>] [--stay] [--link <dir>] [--library <dir>] [--no-cloud] [--offline] | login [--url <studio>] | logout"
 
 const BENCH_SOURCES = ["real", "fake", "replay"] as const
 
@@ -53,6 +62,8 @@ export interface CliArgs {
 	review: boolean
 	engineerApproval: boolean
 	outDir?: string
+	// --library <dir>: a team part library folder (oposum-library/), instead of finding one (parts-library/library.ts).
+	library?: string
 	reviewRounds?: number
 	// The revision budget before a run gives up (agents/consistency.ts MAX_REVISIONS by default).
 	maxRevisions?: number
@@ -88,6 +99,9 @@ export function parseArgs(argv: string[]): CliArgs | { error: string } {
 	const linkIndex = argv.indexOf("--link")
 	const link = linkIndex >= 0 ? argv[linkIndex + 1] : undefined
 	if (linkIndex >= 0 && (!link || link.startsWith("--"))) return { error: "--link needs a folder" }
+	const libIndex = argv.indexOf("--library")
+	const library = libIndex >= 0 ? argv[libIndex + 1] : undefined
+	if (libIndex >= 0 && (!library || library.startsWith("--") || !isDirectory(library))) return { error: "--library needs a folder" }
 	const changeIndexes = argv.flatMap((a, i) => (a === "--change" ? [i] : []))
 	const changes = changeIndexes.map((i) => argv[i + 1]?.trim() ?? "")
 	if (changes.some((c) => !c || c.startsWith("--"))) return { error: "--change needs the request text" }
@@ -97,11 +111,11 @@ export function parseArgs(argv: string[]): CliArgs | { error: string } {
 	const capIndex = argv.indexOf("--max-revisions")
 	const maxRevisions = capIndex >= 0 ? Number(argv[capIndex + 1]) : undefined
 	if (capIndex >= 0 && !(Number.isInteger(maxRevisions) && maxRevisions! >= 1)) return { error: "--max-revisions needs a whole number of at least 1" }
-	const valueAt = new Set([outIndex, linkIndex, roundsIndex, replayIndex, delayIndex, capIndex, ...changeIndexes, ...(benchSource ? [benchIndex] : [])].filter((i) => i >= 0).map((i) => i + 1))
+	const valueAt = new Set([outIndex, linkIndex, libIndex, roundsIndex, replayIndex, delayIndex, capIndex, ...changeIndexes, ...(benchSource ? [benchIndex] : [])].filter((i) => i >= 0).map((i) => i + 1))
 	const briefPath = argv.find((a, i) => !a.startsWith("--") && !valueAt.has(i))
 	if (!briefPath) return { error: "no brief given" }
 	if (!existsSync(briefPath)) return { error: `brief not found: ${briefPath}` }
-	return { briefPath, mock: argv.includes("--mock"), noHardware: argv.includes("--no-hardware"), ...(argv.includes("--no-scorecard") ? { noScorecard: true } : {}), ...(argv.includes("--stub-missing") ? { stubMissing: true } : {}), review: !argv.includes("--no-review"), engineerApproval: argv.includes("--engineer-approval"), ...(outDir ? { outDir } : {}), ...(reviewRounds ? { reviewRounds } : {}), ...(maxRevisions ? { maxRevisions } : {}), ...(benchIndex >= 0 || benchReplay ? { bench: benchSource ?? (benchReplay ? "replay" : "real") } : {}), ...(benchReplay ? { benchReplay } : {}), ...(argv.includes("--bench-no-meter") ? { benchNoMeter: true } : {}), ...(argv.includes("--bench-no-imu") ? { benchNoImu: true } : {}), ...(changes.length > 0 ? { changes } : {}), ...(delayS !== undefined ? { changeDelayMs: delayS * 1000 } : {}), ...(argv.includes("--stay") ? { stay: true } : {}), ...(link ? { link } : {}) }
+	return { briefPath, mock: argv.includes("--mock"), noHardware: argv.includes("--no-hardware"), ...(argv.includes("--no-scorecard") ? { noScorecard: true } : {}), ...(argv.includes("--stub-missing") ? { stubMissing: true } : {}), review: !argv.includes("--no-review"), engineerApproval: argv.includes("--engineer-approval"), ...(outDir ? { outDir } : {}), ...(reviewRounds ? { reviewRounds } : {}), ...(maxRevisions ? { maxRevisions } : {}), ...(benchIndex >= 0 || benchReplay ? { bench: benchSource ?? (benchReplay ? "replay" : "real") } : {}), ...(benchReplay ? { benchReplay } : {}), ...(argv.includes("--bench-no-meter") ? { benchNoMeter: true } : {}), ...(argv.includes("--bench-no-imu") ? { benchNoImu: true } : {}), ...(changes.length > 0 ? { changes } : {}), ...(delayS !== undefined ? { changeDelayMs: delayS * 1000 } : {}), ...(argv.includes("--stay") ? { stay: true } : {}), ...(link ? { link } : {}), ...(library ? { library: resolve(library) } : {}) }
 }
 
 // A run started by the hub or the demo (spawn-run.ts) has a stdin pipe from it: when that closes, its parent is
@@ -312,6 +326,11 @@ export async function main(argv: string[], deps: { detect?: (root: string) => Pr
 			console.error("bringup: usage: bringup system <system.json> [--mock] [--no-hardware] [--no-review] [--review-rounds N] [--out <dir>] [--timeout-min <n>] [--stay]")
 			return 1
 		}
+		const libAt = argv.indexOf("--library")
+		if (libAt >= 0 && (!argv[libAt + 1] || argv[libAt + 1].startsWith("--") || !isDirectory(argv[libAt + 1]))) {
+			console.error("bringup system: --library needs a folder")
+			return 1
+		}
 		const spec = loadSpec(path)
 		const errors = specErrors(spec)
 		if (errors.length) {
@@ -349,7 +368,10 @@ export async function main(argv: string[], deps: { detect?: (root: string) => Pr
 				}
 			: undefined
 		if (stay) console.log("bringup system: --stay; after the system settles it keeps taking system-level change requests. Ctrl-C ends it.")
-		const r = await runSystem({ spec, outDir: out, mock: flag("--mock"), ...(stay ? { stay } : {}), ...(argv.includes("--timeout-min") && minutes > 0 ? { timeoutMs: minutes * 60_000 } : {}), boardArgs: [...(flag("--no-hardware") ? ["--no-hardware"] : []), ...(flag("--no-review") ? ["--no-review"] : []), ...rounds], ...(env ? { linkTest: { root: ROOT, pio: env.pio, qemu: Boolean(env.qemu), renode: Boolean(env.renode) } } : {}) })
+		// Each board runs in its own process (cwd = the repo), so the library found from the spec's folder, the cwd or the
+		// system's out folder is handed down with --library; every board then reads the same one.
+		const sysLib = discoverLibrary({ flag: libAt >= 0 ? argv[libAt + 1] : undefined, briefDir: dirname(resolve(path)), cwd: process.cwd(), outDir: out })
+		const r = await runSystem({ spec, outDir: out, mock: flag("--mock"), ...(stay ? { stay } : {}), ...(argv.includes("--timeout-min") && minutes > 0 ? { timeoutMs: minutes * 60_000 } : {}), boardArgs: [...(sysLib ? ["--library", sysLib.dir] : []), ...(flag("--no-hardware") ? ["--no-hardware"] : []), ...(flag("--no-review") ? ["--no-review"] : []), ...rounds], ...(env ? { linkTest: { root: ROOT, pio: env.pio, qemu: Boolean(env.qemu), renode: Boolean(env.renode) } } : {}) })
 		console.log(`\n${r.ok ? "settled" : "UNSETTLED"}: ${r.findings.filter((f) => f.kind !== "link-pending" && f.level !== "warning").length} system finding(s)${r.findings.some((f) => f.level === "warning") ? ` and ${r.findings.filter((f) => f.level === "warning").length} warning(s)` : ""}${r.linkTests.length ? `; link tests: ${r.linkTests.map((t) => `${t.link} ${!t.ran ? "not run" : t.passed ? "pass" : "FAIL"}`).join(", ")}` : ""}\nreport: ${r.reportPath}`)
 		return r.ok ? 0 : 2
 	}
@@ -456,7 +478,7 @@ export async function main(argv: string[], deps: { detect?: (root: string) => Pr
 	// connector never fails the run: Studio down only delays what it shows.
 	const studio = studioConnector(outDir, basename(outDir), { offline, token: readToken(), log: (m) => console.warn(`bringup: ${m}`) })
 	if (studio) console.log(`bringup: streaming to ${STUDIO} (${readToken()!.url}); --offline to keep this run local`)
-	const result = await runDesign({ brief: readFileSync(args.briefPath, "utf8"), mock: args.mock, outDir, env, noHardware: args.noHardware, ...(args.noScorecard ? { noScorecard: true } : {}), ...(args.stubMissing ? { stubMissing: true } : {}), review: args.review, engineerApproval: args.engineerApproval, maxReviewRounds: args.reviewRounds, ...(args.maxRevisions ? { maxRevisions: args.maxRevisions } : {}), bench, changes: args.changes, changeDelayMs: args.changeDelayMs, ...(args.stay ? { stay: { until } } : {}), ...(args.link ? { link: resolve(args.link) } : {}), ...(seed ? { seed } : {}) })
+	const result = await runDesign({ brief: readFileSync(args.briefPath, "utf8"), mock: args.mock, outDir, env, noHardware: args.noHardware, ...(args.noScorecard ? { noScorecard: true } : {}), ...(args.stubMissing ? { stubMissing: true } : {}), review: args.review, engineerApproval: args.engineerApproval, maxReviewRounds: args.reviewRounds, ...(args.maxRevisions ? { maxRevisions: args.maxRevisions } : {}), bench, changes: args.changes, changeDelayMs: args.changeDelayMs, ...(args.stay ? { stay: { until } } : {}), ...(args.link ? { link: resolve(args.link) } : {}), ...(args.library ? { library: args.library } : {}), briefDir: dirname(resolve(args.briefPath)), ...(seed ? { seed } : {}) })
 	await studio?.stop()
 	console.log(`\n${result.settled ? "settled" : "UNSETTLED"} at revision ${result.revision} with ${result.violations.length} violation(s)${result.held?.length ? `, held by ${result.held.length} more (report: "Held by")` : ""}\nreport: ${result.reportPath}`)
 	// What Bringup added without being asked, in one line each; the report's "Added for you" says how each shows and

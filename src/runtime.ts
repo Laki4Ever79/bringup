@@ -13,6 +13,7 @@ import { ApprovalRegistry } from "./approvals.ts"
 import type { Artifacts } from "./contract/consistency.ts"
 import { DesignContract } from "./contract/contract.ts"
 import type { GroundingFinding } from "./contract/grounding.ts"
+import type { LibraryContext } from "./contract/library-check.ts"
 import type { AgentRole, FieldName } from "./contract/types.ts"
 import { makeEvent, type ReviewFinding, type ReviewVerdict } from "./events.ts"
 import { Outbox } from "./outbox.ts"
@@ -50,6 +51,9 @@ export class BringupState extends RuntimeState {
 	groundedVersions: { parts: number; pins: number } | null = null
 	// Per artifact: the error of its last build, if that build failed.
 	readonly artifactFailures: Partial<Record<ArtifactKind, string>> = {}
+	// The run's team part library and its catalog (run.ts), for the library checks (contract/library-check.ts); null
+	// without one.
+	library: LibraryContext | null = null
 	// The grounding check's latest findings: part pins and pin assignments that no datasheet source backs.
 	groundingFindings: GroundingFinding[] = []
 	// The brief review gate (set up by runDesign). round counts reviews started; results holds each verdict.

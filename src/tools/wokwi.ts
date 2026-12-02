@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process"
+import { gitArgs } from "../runner/git.ts"
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { SIM_READING, wokwiProject } from "../codegen/wokwi.ts"
@@ -41,7 +42,7 @@ export function loadWokwiToken(root: string): boolean {
 	if (process.env.WOKWI_CLI_TOKEN) return true
 	const files = [join(root, ".env")]
 	try {
-		const common = execFileSync("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim()
+		const common = execFileSync("git", gitArgs(["rev-parse", "--path-format=absolute", "--git-common-dir"]), { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim()
 		files.push(join(dirname(common), ".env"))
 	} catch {
 		// not a git checkout: the repo's own .env only

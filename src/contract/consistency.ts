@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs"
 import type { ArmDriveArtifact, DriveArtifact } from "../tools/drive.ts"
 import type { CncSimArtifact } from "../tools/cnc-sim.ts"
 import type { MachineFwArtifact } from "../tools/machine-fw.ts"
@@ -9,6 +10,7 @@ import { defaultCheckCatalog, mechanicsChecks, type MechViolation } from "../mec
 import { byMpn } from "../mechanics/catalog.ts"
 import { drivenWheels, packOhm } from "../mechanics/model.ts"
 import { motionBriefChecks } from "../mechanics/brief.ts"
+import { mustHaveChecks } from "./must-haves.ts"
 import { dutyCycleCheckLines, estimatePower } from "./power.ts"
 import { linkChecks, type LinkViolation } from "./links.ts"
 import { powerTree, VIN_OR_NET, connectorAlongMm, connectorBoxes, connectorExtents, downloadStrap, generatedNets, netName, powerPlaneRegions, supplyWidths, MIC_PORT, moduleBlocked, partPads, recoveryBootPin, recoveryPads, sharesBootPin, supportParts, usbWake } from "../codegen/circuit.ts"
@@ -24,6 +26,8 @@ import { blockedPins, spaceChecks, type SpaceViolation } from "./space.ts"
 import { connectivityChecks, radioPeakMa, type ConnectivityViolation } from "./connectivity.ts"
 import type { TestPoint } from "../codegen/circuit.ts"
 import { mcuPinName } from "../mcu/pins.ts"
+import { libraryFindings, type LibraryContext } from "./library-check.ts"
+import { openViolations } from "./violations.js"
 
 export interface BoardArtifact {
 	revision: number
@@ -59,6 +63,8 @@ export interface BoardArtifact {
 	layoutsTried?: number
 	// Who routed it: tscircuit (unset) or Freerouting, when no tscircuit layout routed (src/tools/freerouting.ts).
 	routedBy?: "freerouting"
+	// Where the build's time went, stage by stage, each layout tried, and why it went to Freerouting (stage-times.ts).
+	timing?: import("../tools/stage-times.ts").BoardTiming
 }
 
 export interface PrintCheck {
@@ -177,6 +183,8 @@ export type ViolationKind =
 	| "boot-pin-taken"
 	| "usb-wake-pin-taken"
 	| "button-unreachable"
+	| "button-actuation"
+	| "brief-must-have"
 	| "field-missing"
 	| "connector-clash"
 	| "module-blocked"
@@ -196,6 +204,7 @@ export type ViolationKind =
 	| "part-pinned-blocked"
 	| "connector-off-edge"
 	| "arm-supply"
+	| LibraryViolationKind
 	| ModelViolation["kind"]
 	| TestViolation["kind"]
 	| CaseViolation["kind"]
@@ -215,7 +224,19 @@ export interface Violation {
 	// is behind the contract the violation wakes no agent. Once it's built for this revision and still disagrees, the
 	// consistency participant hands it to an owner (src/agents/recipients.ts routeWaiting).
 	waitsOn?: "board" | "firmware" | "chassis" | "enclosure" | "arm" | "armsim" | "cncsim" | "machinefw"
+	// "warn": reported, never holds the design (it settles with it) and wakes nobody (a team library's off-library part
+	// under the default rules: contract/library-check.ts). Absent: it blocks, as every other violation does.
+	severity?: "warn"
+	// The swap a team library's finding offers (library-banned, library-off-library under "block"), as data: an agent's
+	// script takes it from here, never from the message text, which quotes the library's own words.
+	swapTo?: { ref: string; mpn: string; lcsc: string | null }
 }
+
+// A team part library's findings (contract/library-check.ts).
+export type LibraryViolationKind = "library-problem" | "library-off-library" | "library-banned" | "library-passive" | "library-supplier" | "library-no-allowed-part"
+
+// The violations that hold a design: all but the warnings (the shared rule: contract/violations.js).
+export const blocking = <V extends { severity?: "warn" }>(v: V[]): V[] => openViolations(v)
 
 const OUTLINE_TOLERANCE_MM = 0.1
 const CUTOUT_TOLERANCE_MM = 0.5
@@ -234,15 +255,17 @@ const MOUNTING_PAIR_MM = 5
 // quick: the board page's per-move check, which leaves out the smallest-board search (spaceChecks).
 // opts.boardStale: the board artifact was built from older inputs than the contract's (the consistency participant knows
 // from the build inputs). Its net findings are then judged against what the current contract generates.
-export function checkConsistency(c: ContractSnapshot, a: Artifacts, brief = "", opts: { quick?: boolean; boardStale?: boolean; boardFailed?: boolean; chassisStale?: boolean; armStale?: boolean; armsimStale?: boolean; cncsimStale?: boolean; machinefwStale?: boolean } = {}): Violation[] {
+// opts.library: the run's team part library (BringupState.library), whose findings join the rest (library-check.ts).
+export function checkConsistency(c: ContractSnapshot, a: Artifacts, brief = "", opts: { quick?: boolean; boardStale?: boolean; boardFailed?: boolean; chassisStale?: boolean; armStale?: boolean; armsimStale?: boolean; cncsimStale?: boolean; machinefwStale?: boolean; library?: LibraryContext | null } = {}): Violation[] {
 	const v: Violation[] = []
+	v.push(...libraryFindings(c.values.parts ?? [], opts.library))
 	// A failed firmware-in-the-loop drive (docs/mechanics.md): the mechanics must change. "not run" (no QEMU, a stubbed
 	// run) wakes nobody: the report says "not proven in simulation". Not the firmware reviewer: the rover's firmware is
 	// generated from the contract, so its only lever was the pin map (real rover run 8, 15 Nov: it rewired pins on a
 	// guess that the sensor was off the bus, and the next drive crawled at 0.09 m/s).
 	if (a.drive?.result === "fail")
 		v.push({ kind: "mech-drive", message: `the simulated drive failed: ${a.drive.reason}`, fields: ["mechanics"], affects: ["mechanics"] })
-	v.push(...unconnectedParts(c), ...connectorsWithoutParts(c), ...plugsWithoutEdge(c), ...bootPinTaken(c), ...downloadPinLow(c), ...usbWakePinTaken(c), ...unreachableButtons(c), ...connectorClashes(c), ...connectorsOffEdge(c), ...pinnedBlocked(c), ...moduleEdgeBlocked(c), ...ledOnCathode(c), ...underratedRails(c), ...supplyWiring(c, { boardFailed: opts.boardFailed }), ...packVoltage(c), ...modelChecks(c), ...testChecks(c), ...fixtureChecks(c, a.board, a.testkit), ...caseChecks(c), ...builtFeatureChecks(c, a.enclosure), ...spaceChecks(c, opts), ...connectivityChecks(c), ...linkChecks(c), ...mechanicsChecks(c), ...armPowerChecks(c), ...motionBriefChecks(c, brief))
+	v.push(...unconnectedParts(c), ...connectorsWithoutParts(c), ...plugsWithoutEdge(c), ...bootPinTaken(c), ...downloadPinLow(c), ...usbWakePinTaken(c), ...unreachableButtons(c), ...buttonActuationChecks(c), ...connectorClashes(c), ...connectorsOffEdge(c), ...pinnedBlocked(c), ...moduleEdgeBlocked(c), ...ledOnCathode(c), ...underratedRails(c), ...supplyWiring(c, { boardFailed: opts.boardFailed }), ...packVoltage(c), ...modelChecks(c), ...testChecks(c), ...fixtureChecks(c, a.board, a.testkit), ...caseChecks(c), ...builtFeatureChecks(c, a.enclosure), ...spaceChecks(c, opts), ...connectivityChecks(c), ...linkChecks(c), ...mechanicsChecks(c), ...armPowerChecks(c), ...motionBriefChecks(c, brief), ...mustHaveChecks(c, brief))
 	// A built chassis (not a stub) whose standoffs miss a board's mounting holes.
 	// The chassis built for an older contract disagrees until it's rebuilt: addressed to nobody meanwhile, as net-missing
 	// on a stale board (rover mock, 26 Nov 2026: it woke the mechanics agent at the revision before the rebuild).
@@ -738,6 +761,27 @@ export function unreachableButtons(c: ContractSnapshot): Violation[] {
 			fields: ["connectors", "parts"] as FieldName[],
 			affects: ["architect"] as AgentRole[],
 		}))
+}
+
+// A button pressed from the top (catalog actuation "top", the TS-1187A) can't be pressed through an edge opening, and one
+// pressed from the side (the TS-1086S) only works at an edge, its key at the wall's flexure key (py/enclosure.py): a
+// mismatch the reviewer can't pass (lead-2, 1 Dec 2026: the logger and beacon put a top-pressed switch behind a side
+// opening). Only in a closed case; a part the catalog doesn't know is not judged.
+let buttonActuation: Map<string, string> | null = null
+export function buttonActuationChecks(c: ContractSnapshot): Violation[] {
+	if (enclosureMode(c.values) !== "case") return []
+	buttonActuation ??= new Map((JSON.parse(readFileSync(new URL("../../catalog/parts.json", import.meta.url), "utf8")) as { role?: string; mpn: string; actuation?: string }[]).filter((e) => e.role === "button" && e.actuation).map((e) => [e.mpn, e.actuation!]))
+	const onEdge = new Set((c.values.connectors ?? []).filter((k) => k.kind === "button").map((k) => k.ref))
+	const out: Violation[] = []
+	for (const p of c.values.parts ?? []) {
+		if (p.role !== "button") continue
+		const how = buttonActuation.get(p.mpn)
+		if (how === "top" && onEdge.has(p.ref))
+			out.push({ kind: "button-actuation", message: `${p.ref} (${p.mpn}) is pressed from the top, but its opening is in the case's ${(c.values.connectors ?? []).find((k) => k.ref === p.ref)!.edge} wall, which can't reach it: use a side-pressed switch (TS-1086S-B3) for a button on an edge`, fields: ["parts"], affects: ["parts"] })
+		if (how === "side" && !onEdge.has(p.ref))
+			out.push({ kind: "button-actuation", message: `${p.ref} (${p.mpn}) is pressed from the side, so it needs an edge: list it in connectors (kind "button", on the edge it is pressed from), or use a top-pressed switch (TS-1187A-B-A-B) under the lid`, fields: ["connectors", "parts"], affects: ["architect"] })
+	}
+	return out
 }
 
 // Every ref something connects: a contract pin, a net the board generator wires, or a support part's end.

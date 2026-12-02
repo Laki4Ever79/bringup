@@ -1,3 +1,4 @@
+import { openViolations } from "../contract/violations.js"
 // Pure view-model helpers for the dashboard (docs/design/dashboard.md): the revision scrubber, pull-request
 // cards with before→after diffs, the changed refs that glow on the PCB, the three check pills, the battery gauge.
 // Plain ES module with no dependencies: the page imports it from /model.js and the tests import it in Node.
@@ -179,7 +180,8 @@ export function checkPills(events) {
 		if (e.type === "artifact.ready" && e.payload.kind === "board") board = e.payload
 		if (e.type === "run.started") started = e.payload
 	}
-	const v = consistency?.violations ?? []
+	// Open violations only: a team library's warnings don't turn the pill red (contract/violations.js).
+	const v = openViolations(consistency?.violations)
 	const f = grounding?.findings ?? []
 	const rf = review?.findings ?? []
 	const reviewRunning = ready && (!review || review.revision < ready.revision)
@@ -434,8 +436,9 @@ export function runPhase({ settled, stay, alive, benchLive, stopped }) {
 	if (!settled) return { bar: "live", pill: "LIVE", open: true }
 	if (stopped) return { bar: "stopped", pill: word, open: false }
 	if (benchLive) return { bar: "bench", pill: `${word} · bench live`, open: true }
-	// "open": it still takes changes (the composer says so at length; the header stays compact).
-	if (stay && alive) return { bar: "waiting", pill: `${word} · open`, open: true }
+	// "taking changes": the design still takes changes (the composer says so at length). It once read "open", which a
+	// newcomer couldn't place (the walk, 2 Dec 2026).
+	if (stay && alive) return { bar: "waiting", pill: `${word} · taking changes`, open: true }
 	return { bar: "settled", pill: word, open: false }
 }
 

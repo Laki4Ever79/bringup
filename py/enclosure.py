@@ -105,6 +105,65 @@ def slot_extent(conn, d):
     return off, along, up, zc, length
 
 
+FLEX_SLOT_MM = 0.6   # the U-slot around a flexure key: narrower slots fuse shut with a 0.4 mm nozzle
+FLEX_GAP_MM = 0.3    # the nub's rest gap to the switch's key
+PIN_HOLE_MM = 1.5    # the fallback where a tongue doesn't fit: pressed with a pin
+
+
+def wall_box(d, edge, n0, n1, a0, a1, z0, z1):
+    """A box against the wall on `edge`: n inward from the wall's inner face (the wall is n in [-wall, 0], the board edge
+    is at n = clear), a along the edge (the Connector frame's offset), z up."""
+    cn, cz, ca = (n0 + n1) / 2, (z0 + z1) / 2, (a0 + a1) / 2
+    sn, sa, sz = n1 - n0, a1 - a0, z1 - z0
+    if edge == "left":
+        return Pos(-d["clear"] + cn, ca, cz) * Box(sn, sa, sz)
+    if edge == "right":
+        return Pos(d["w"] + d["clear"] - cn, ca, cz) * Box(sn, sa, sz)
+    if edge == "bottom":
+        return Pos(ca, -d["clear"] + cn, cz) * Box(sa, sn, sz)
+    return Pos(ca, d["h"] + d["clear"] - cn, cz) * Box(sa, sn, sz)
+
+
+def flexure(conn, d):
+    """A side-pressed button's key in the wall (lead-2, 1 Dec 2026): a U-shaped slot (FLEX_SLOT_MM wide) leaves a tongue
+    the wall's thickness, hinged at its bottom so the print's layers run along the hinge; a nub on its inside rests
+    FLEX_GAP_MM off the switch's key (its tip at the board edge); two posts rising from the floor beside the nub stop the
+    tongue just past the key's travel, so a hard press can't crush the switch. Where the tongue doesn't fit (a short
+    wall, a crowded edge) a pin-hole at the key instead. Returns (cut, add, report)."""
+    p, edge, off = conn["press"], conn["edge"], float(conn["offsetMm"])
+    length = d["h"] if edge in ("left", "right") else d["w"]
+    zk = board_z(d) + d["t"] + float(p["keyZMm"])
+    kw, travel, s = float(p["keyWidthMm"]), float(p["travelMm"]), FLEX_SLOT_MM
+    tw = max(kw + 2.4, 5.0)
+    hinge, top = zk - 3.0, zk + 1.5
+    fits = (off - tw / 2 - s >= -d["clear"] + 0.5 and off + tw / 2 + s <= length + d["clear"] - 0.5
+            and hinge >= d["wall"] + 0.5 and top + s <= d["height"] - d["lip"] - 0.5)
+    through = (-d["wall"] - 0.5, 0.5)
+    if not fits:
+        if edge in ("left", "right"):
+            cyl = Pos(-d["clear"] - d["wall"] / 2 if edge == "left" else d["w"] + d["clear"] + d["wall"] / 2, off, zk) * Rot(0, 90, 0) * Cylinder(PIN_HOLE_MM / 2, d["wall"] * 3)
+        else:
+            cyl = Pos(off, -d["clear"] - d["wall"] / 2 if edge == "bottom" else d["h"] + d["clear"] + d["wall"] / 2, zk) * Rot(90, 0, 0) * Cylinder(PIN_HOLE_MM / 2, d["wall"] * 3)
+        return cyl, None, {"kind": "pinhole", "diameterMm": PIN_HOLE_MM, "zMm": round(zk, 3), "why": "no room for a flexure key in this wall: press the button with a pin"}
+    cut = (wall_box(d, edge, *through, off - tw / 2 - s, off - tw / 2, hinge, top + s)
+           + wall_box(d, edge, *through, off + tw / 2, off + tw / 2 + s, hinge, top + s)
+           + wall_box(d, edge, *through, off - tw / 2 - s, off + tw / 2 + s, top, top + s))
+    nub_w = kw + 0.4
+    nub = wall_box(d, edge, -0.01, d["clear"] - FLEX_GAP_MM, off - nub_w / 2, off + nub_w / 2, zk - 0.8, zk + 0.8)
+    # The tongue turns about its hinge: at the posts' top (top - 0.5) it has moved (gap + travel) scaled by the lever.
+    post_top = top - 0.5
+    reach = (FLEX_GAP_MM + travel) * (post_top - hinge) / (zk - hinge) + 0.1
+    post_w = max(min((tw - nub_w) / 2 - 0.4, 1.2), 0.6)
+    posts = None
+    for side in (-1, 1):
+        a0 = off + side * (nub_w / 2 + 0.3) if side > 0 else off - nub_w / 2 - 0.3 - post_w
+        post = wall_box(d, edge, reach, reach + 1.0, a0, a0 + post_w, d["wall"] - 0.01, post_top)
+        posts = post if posts is None else posts + post
+    report = {"kind": "flexure", "tongueMm": [round(tw, 3), round(top - hinge, 3)], "slotMm": s, "hingeZMm": round(hinge, 3),
+              "zMm": round(zk, 3), "nubGapMm": FLEX_GAP_MM, "stopMm": round(reach, 3), "travelMm": travel}
+    return cut, nub + posts, report
+
+
 def slot(conn, d):
     """Box that pierces the wall on the connector's edge, centred on the connector."""
     off, along, up, zc, _ = slot_extent(conn, d)
@@ -441,7 +500,14 @@ def thin_wall_issues(d, conns):
     }
     by_edge = {}
     for c in conns:
-        off, along, up, zc, length = slot_extent(c, d)
+        if c.get("press"):
+            # A flexure key's extent is its tongue and slot (flexure()): the walls beside and above are measured from it.
+            p = c["press"]
+            off, length = float(c["offsetMm"]), d["h"] if c["edge"] in ("left", "right") else d["w"]
+            zk = board_z(d) + d["t"] + float(p["keyZMm"])
+            along, up, zc = max(float(p["keyWidthMm"]) + 2.4, 5.0) + 2 * FLEX_SLOT_MM, 4.5 + FLEX_SLOT_MM, zk - 0.75 + FLEX_SLOT_MM / 2
+        else:
+            off, along, up, zc, length = slot_extent(c, d)
         features[f"{c['ref']}: wall above the cutout"] = d["height"] - (zc + up / 2)
         features[f"{c['ref']}: wall beside the cutout"] = min(off - along / 2 + d["clear"], length + d["clear"] - (off + along / 2))
         by_edge.setdefault(c["edge"], []).append((off - along / 2, off + along / 2, c["ref"]))
@@ -498,7 +564,18 @@ def main():
 
     blank, iw, ih = build_case(d, holes)
     case, cutouts, slots = blank, [], []
+    presses = []
     for conn in conns:
+        if conn.get("press"):
+            cut, add, rep = flexure(conn, d)
+            case = case - cut
+            if add is not None:
+                case = case + add
+            hc = cut.center()
+            conn["_at"] = (hc.X, hc.Y, hc.Z)
+            presses.append({"ref": conn["ref"], "edge": conn["edge"], "offsetMm": round(float(conn["offsetMm"]), 3), **rep})
+            slots.append((conn["ref"], cut))
+            continue
         s = slot(conn, d)
         hole = blank & s
         if hole.volume <= 0:
@@ -512,7 +589,7 @@ def main():
 
     removed = blank.volume - case.volume
     expected = sum(c["widthMm"] * c["heightMm"] * d["wall"] for c in cutouts)
-    if abs(removed - expected) > 0.01 * max(expected, 1):
+    if not presses and abs(removed - expected) > 0.01 * max(expected, 1):
         fail(f"cutouts removed {removed:.1f} mm3, expected {expected:.1f} mm3 (overlapping slots?)")
 
     for port in d["ports"]:
@@ -558,6 +635,10 @@ def main():
         issues.append(f"lid clearance {clearance:.2f} mm per side (needs {lo}-{hi} mm)")
     check = {"ok": not issues, "issues": issues, "minWallMm": round(min_wall, 3), "lidClearanceMm": round(clearance, 3)}
 
+    # A flexure key (or its pin-hole) is the button's opening: listed with its tongue as the opening's size.
+    for p in presses:
+        w, h = (p["tongueMm"] if p["kind"] == "flexure" else [p["diameterMm"], p["diameterMm"]])
+        cutouts.append({"ref": p["ref"], "edge": p["edge"], "offsetMm": p["offsetMm"], "widthMm": w, "heightMm": h, "zMm": p["zMm"], **{k: v for k, v in p.items() if k not in ("ref", "edge", "offsetMm", "zMm")}})
     (out / "cutouts.json").write_text(json.dumps(cutouts, indent=2) + "\n")
     (out / "standoffs.json").write_text(json.dumps(standoffs, indent=2) + "\n")
     (out / "vents.json").write_text(json.dumps(vents, indent=2) + "\n")

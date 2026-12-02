@@ -17,6 +17,8 @@ export const STUDIO = env.BRINGUP_STUDIO_NAME || `${PRODUCT} Studio`
 // Where they live: the open engine's site and the hosted Studio (oposumstudio.com only redirects to SITE_STUDIO).
 export const SITE = "https://oposum.dev"
 export const SITE_STUDIO = "https://studio.oposum.dev"
+// The folder a team keeps its part library in, inside its git repo.
+export const LIBRARY_DIR = "oposum-library"
 
 // Text in the configured names: the product's words, old or new ("Bringup", "Bringup Studio", "Oposum's"…), become
 // PRODUCT and STUDIO. Only the capitalised words: lowercase identifiers (bringup-mcp, `npm run bringup`, BRINGUP_*,

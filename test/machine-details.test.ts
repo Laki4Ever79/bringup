@@ -3,6 +3,7 @@
 // only in logs, report.md and trace.jsonl; never a common word.
 import { test } from "node:test"
 import assert from "node:assert/strict"
+import { randomBytes } from "node:crypto"
 import { isLogLike, machineIds, stripMachine, stripMachineText } from "../src/machine-details.ts"
 
 const ids = { runDirs: ["/srv/runs/r1"], homes: ["/home/fakeuser", "C:\\Users\\Fakeuser"], users: ["fakeuser"], hosts: ["fakehost-7410"] }
@@ -119,4 +120,105 @@ test("S16-R1: common words stay, whatever key they sit under", () => {
 	const t = '{"user":"pi","owner":"root"}\nUSER=pi\nHOSTNAME=raspberrypi\nhostname: raspberrypi\n%2Fhome%2Fpi%2Fx\n'
 	assert.equal(stripMachineText(t, named, log), t)
 	assert.equal(stripMachine(Buffer.from(t), named, "fw/platformio.ini").toString(), t)
+})
+
+// Item 8, part 5 (audit twenty-fifth pass, "still kept"): in files that are not logs too. Names made at run time.
+test("item 8: a host in a \"host\" value, a YAML user line, a doubly encoded home and an upper-cased Windows home are stripped", () => {
+	const tag = randomBytes(4).toString("hex")
+	const u = `zq${tag}`, h = `zq${tag}-laptop`
+	const own = { runDirs: [], homes: [`/home/${u}`], users: [u], hosts: [h] }
+	const contract = `{"machine": {"host": "${h}", "hostname": "${h}", 'host': '${h}'}}\n`
+	assert.equal(stripMachine(Buffer.from(contract), own, "contract.json").toString(), `{"machine": {"host": "host", "hostname": "host", 'host': 'host'}}\n`)
+	const yaml = `hostname: ${h}\nuser: ${u}\n  username: "${u}"  # me\n- user: ${u}\nuser: ${u}x\nuser: other\nnote: user: ${u} is me\n`
+	assert.equal(stripMachine(Buffer.from(yaml), own, "ros/ws/src/a/config.yaml").toString(), `hostname: host\nuser: user\n  username: "user"  # me\n- user: user\nuser: ${u}x\nuser: other\nnote: user: ${u} is me\n`)
+	assert.equal(stripMachine(Buffer.from(`HOSTNAME=${h}\n`), own, "fw/src/main.cpp").toString(), "HOSTNAME=host\n")
+	assert.equal(stripMachineText(`a=%252Fhome%252F${u}%252Fx b=%25252FUsers%25252F${u}%25252Fy`, own), "a=%252Fhome%252Fuser%252Fx b=%25252FUsers%25252Fuser%25252Fy")
+	const up = u.toUpperCase(), mixed = u[0].toUpperCase() + u.slice(1)
+	const win = `C:\\USERS\\${up}\\Desktop\nc:/users/${mixed}/x\nC:\\\\Users\\\\${up}\\\\y\n`
+	assert.equal(stripMachine(Buffer.from(win), own, "fab/README.txt").toString(), "C:\\USERS\\user\\Desktop\nc:/users/user/x\nC:\\\\Users\\\\user\\\\y\n")
+	// A host under another key, or a longer value, stays; so does a name inside a word.
+	const keep = `{"hosts": "${h}", "host": "${h}x", "board": "${h}"}\nthe ${u}s file\n`
+	assert.equal(stripMachine(Buffer.from(keep), own, "contract.json").toString(), keep)
+})
+
+test("item 8: harmless text stays: DENY names under the new keys, USER=root, a user LED", () => {
+	const named = machineIds(undefined, { HOME: "/home/pi", USER: "pi", HOSTNAME: "raspberrypi" })
+	const t = 'user: pi\n{"host": "raspberrypi"}\n%252Fhome%252Fpi%252Fx\nC:\\USERS\\PI\\x\n'
+	assert.equal(stripMachine(Buffer.from(t), named, "net.yaml").toString(), t)
+	const own = { runDirs: [], homes: ["/home/fakeuser"], users: ["fakeuser"], hosts: ["fakehost-7410"] }
+	const parts = 'USER=root\n{"part": "user LED", "host": "localhost"}\nuser: root\n'
+	assert.equal(stripMachine(Buffer.from(parts), own, "bom.yaml").toString(), parts)
+})
+
+// Item 11, part 4 (audit, thirty-fourth pass): the scrubber's leftovers. Names made at run time.
+const item11 = () => {
+	const tag = randomBytes(4).toString("hex")
+	const u = `zq${tag}`, h = `zq${tag}-box`
+	return { u, h, own: { runDirs: [], homes: [`/home/${u}`], users: [u], hosts: [h] } }
+}
+test("item 11: an unquoted YAML/ini host line and a <key>_host: <host>.local value are stripped in any text file", () => {
+	const { h, own } = item11()
+	const yaml = `host: ${h}\n  host: "${h}"  # broker\nmqtt_host: ${h}.local\n- broker-host: ${h}.local\nMQTT_HOST: '${h}'\n`
+	assert.equal(stripMachine(Buffer.from(yaml), own, "fw/data/config.yaml").toString(), `host: host\n  host: "host"  # broker\nmqtt_host: host\n- broker-host: host\nMQTT_HOST: 'host'\n`)
+	assert.equal(stripMachine(Buffer.from(`[mqtt]\r\nhost = ${h}\r\nota_host=${h}.local\r\n`), own, "fw/platformio.ini").toString(), "[mqtt]\r\nhost = host\r\nota_host=host\r\n")
+	assert.equal(stripMachine(Buffer.from(`{"mqtt_host": "${h}.local", "host": "${h}"}\n`), own, "contract.json").toString(), `{"mqtt_host": "host", "host": "host"}\n`)
+	// Not exactly the name, another key, the name inside prose, or a longer value: left alone.
+	const keep = `host: ${h}x\nhost: ${h}.example.org\nhosts: ${h}\nghost: ${h}\nnote: host: ${h} is mine\nmqtt_host: other.local\nhost: localhost\n`
+	assert.equal(stripMachine(Buffer.from(keep), own, "fw/data/config.yaml").toString(), keep)
+})
+
+test("item 11: an upper-cased /HOME/<USER> and an upper-cased host name are stripped", () => {
+	const { u, h, own } = item11()
+	const U = u.toUpperCase(), H = h.toUpperCase()
+	const t = `cache: /HOME/${U}/x\nHOSTNAME=${H}\nprompt ${U}@${H}:~$\nhost: ${H}\n{"host": "${H}"}\n`
+	assert.equal(stripMachine(Buffer.from(t), own, "fab/README.txt").toString(), `cache: ~/x\nHOSTNAME=host\nprompt user@host:~$\nhost: host\n{"host": "host"}\n`)
+	assert.equal(stripMachine(Buffer.from(`built on ${H}\n`), own, "board/rev-1/build.log").toString(), "built on host\n")
+	// Outside a log, a bare upper-cased host name stays, as a lower-case one does.
+	assert.equal(stripMachine(Buffer.from(`board = ${H}\n`), own, "fw/platformio.ini").toString(), `board = ${H}\n`)
+})
+
+test("item 11: a UNC path \\\\<host>\\share is stripped, as written and JSON-escaped; DENY hosts stay", () => {
+	const { h, own } = item11()
+	const t = `copy to \\\\${h}\\share\\fw.bin\n{"p": "\\\\\\\\${h}\\\\share"}\nsmb \\\\${h.toUpperCase()}.local\\x\n`
+	assert.equal(stripMachine(Buffer.from(t), own, "docs/flash.md").toString(), `copy to \\\\host\\share\\fw.bin\n{"p": "\\\\\\\\host\\\\share"}\nsmb \\\\host\\x\n`)
+	// The name as a share or folder, or inside a longer name, stays.
+	const keep = `\\\\server\\${h}\\x\nC:\\a${h}\\x\n\\\\${h}x\\y\n`
+	assert.equal(stripMachine(Buffer.from(keep), own, "docs/flash.md").toString(), keep)
+	const named = machineIds(undefined, { HOME: "/home/pi", USER: "pi", HOSTNAME: "raspberrypi" })
+	const deny = "host: raspberrypi\nmqtt_host: raspberrypi.local\n\\\\raspberrypi\\share\nHOSTNAME=RASPBERRYPI\n"
+	assert.equal(stripMachine(Buffer.from(deny), named, "net.yaml").toString(), deny)
+})
+
+// Item 11, part 5: every new rule on a crafted 1 MB input stays well under a second (no overlapping neighbouring
+// quantifiers, scan review C1).
+test("item 11: the new scrubber rules stay fast on crafted 1 MB inputs", () => {
+	const { u, h, own } = item11()
+	const MB = 1024 * 1024
+	for (const [name, body] of [
+		["a.yaml", `host` + " ".repeat(MB) + h],
+		["b.yaml", `host:` + " \t".repeat(MB / 2) + h],
+		["c.yaml", "a_".repeat(MB / 2) + `host: ${h}`],
+		["d.yaml", ("a_b-c_d_host: " + h + " ").repeat(MB / 40)],
+		["e.yaml", (`host: ${h}` + " ".repeat(30) + "\n").repeat(MB / 50)],
+		["f.yaml", (`"x_host": "` + h).repeat(MB / 30)],
+		["g.md", "\\".repeat(MB) + h],
+		["h.md", ("\\\\" + h).repeat(MB / 20)],
+		["i.md", ("\\\\\\\\" + h + ".local").repeat(MB / 30)],
+		["j.md", (`/HOME/${u.toUpperCase()}`).repeat(MB / 20)],
+		["k.log", (h.toUpperCase() + " ").repeat(MB / 20)],
+	] as const) {
+		const s = performance.now()
+		stripMachine(Buffer.from(body), own, name)
+		const ms = performance.now() - s
+		assert.ok(ms < 1000, `${name} took ${ms.toFixed(0)} ms`)
+	}
+})
+
+// Item 11 fix round 1 (review M3): the ROS log-folder rule (-<host>-<pid>) matches any case only in logs.
+test("item 11: an upper-cased -<host>-<digits> token stays in source and config, and is stripped in a log", () => {
+	const { h, own } = item11()
+	const H = h.toUpperCase()
+	const src = `#define BOARD "XIAO-${H}-32"\nlog dir 2026-11-16-${h}-58\n`
+	assert.equal(stripMachine(Buffer.from(src), own, "fw/src/main.cpp").toString(), `#define BOARD "XIAO-${H}-32"\nlog dir 2026-11-16-host-58\n`)
+	assert.equal(stripMachine(Buffer.from(`ros log 2026-11-16-${H}-58\n`), own, "ros/launch.log").toString(), "ros log 2026-11-16-host-58\n")
 })

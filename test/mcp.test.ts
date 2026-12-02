@@ -395,7 +395,7 @@ test("bin/bringup-mcp.js speaks MCP on stdio: handshake, every tool listed, safe
 		assert.match(instructions, /start_design[\s\S]*design_status[\s\S]*run_summary/)
 		assert.match(instructions, /free/)
 		assert.match(instructions, /ask the user first/)
-		assert.deepEqual(names, ["approve_plan", "continue_design", "design_status", "export_package", "get_pictures", "get_report", "list_events", "list_part_refs", "list_starters", "plan_design", "read_contract", "request_change", "run_summary", "start_design", "start_system", "stop_design"])
+		assert.deepEqual(names, ["approve_plan", "continue_design", "design_history", "design_status", "export_package", "get_pictures", "get_report", "list_events", "list_part_refs", "list_starters", "plan_design", "read_contract", "request_change", "run_summary", "start_design", "start_system", "stop_design"])
 		const refused: any = await client.callTool({ name: "start_design", arguments: { brief: "x", mock: false } })
 		assert.equal(refused.isError, true)
 	} finally {
@@ -671,4 +671,52 @@ test("get_pictures returns the newest board's 3D picture as an image and lists e
 	} finally {
 		await mcp.close()
 	}
+})
+
+test("design_history lists a run's commits with parsed trailers", async () => {
+	const { execFileSync } = await import("node:child_process")
+	const c = await connect(exitWith(0, ""))
+	const g = (d: string, ...a: string[]) => execFileSync("git", ["-C", d, "-c", "user.name=Oposum", "-c", "user.email=bringup@localhost", "-c", "commit.gpgsign=false", ...a], { stdio: "ignore" })
+	const mk = (d: string) => {
+		mkdirSync(join(d, "history"), { recursive: true })
+		const h = join(d, "history")
+		g(h, "init", "-q")
+		writeFileSync(join(h, "a"), "1")
+		g(h, "add", "-A")
+		g(h, "commit", "-q", "-m", "Oposum rev 1: the design from the brief\n\nBringup-Revision: 1\nBringup-Source: brief\nBringup-Fields: none\nBringup-Checks: violations=0; drc=none; sim=none")
+		writeFileSync(join(h, "a"), "2")
+		g(h, "commit", "-qam", "Oposum rev 2: make it 40 mm\n\nBringup-Revision: 2\nBringup-Request: r7\nBringup-Source: typed\nBringup-Fields: outline, pins\nBringup-Checks: violations=1; drc=3; sim=pass")
+		g(h, "commit", "-q", "--allow-empty", "-m", "Oposum rev 2: final files\n\nBringup-Revision: 2\nBringup-Source: brief\nBringup-Fields: none\nBringup-Checks: violations=none; drc=none; sim=none")
+		g(h, "commit", "-q", "--allow-empty", "-m", "Oposum rev 3: only warnings\n\nBringup-Revision: 3\nBringup-Source: brief\nBringup-Fields: parts\nBringup-Checks: violations=0; warnings=2; drc=0; sim=none")
+	}
+	mkdirSync(join(c.outRoot, "plain"))
+	mk(join(c.outRoot, "plain"))
+	mkdirSync(join(c.outRoot, "sys", "boards", "logger"), { recursive: true })
+	mk(join(c.outRoot, "sys", "boards", "logger"))
+	mkdirSync(join(c.outRoot, "empty"))
+	mkdirSync(join(c.outRoot, "broken", "history", ".git"), { recursive: true })
+
+	const all = (await c.call("design_history", { runId: "plain" })).json()
+	assert.deepEqual(all.commits[0].checks, { violations: 0, warnings: 2, drc: 0, sim: null })
+	const r = { commits: all.commits.slice(1) }
+	assert.equal(r.commits.length, 3)
+	assert.equal(r.commits[0].final, true)
+	assert.equal(r.commits[1].revision, 2)
+	assert.equal(r.commits[1].requestId, "r7")
+	assert.equal(r.commits[1].source, "typed")
+	assert.deepEqual(r.commits[1].fields, ["outline", "pins"])
+	// Trailers written before warnings were counted still parse: warnings null.
+	assert.deepEqual(r.commits[1].checks, { violations: 1, warnings: null, drc: 3, sim: "pass" })
+	assert.deepEqual(r.commits[2].fields, [])
+	assert.deepEqual(r.commits[2].checks, { violations: 0, warnings: null, drc: null, sim: null })
+	assert.equal(r.commits[0].checks.violations, null)
+
+	assert.equal((await c.call("design_history", { runId: "sys.logger" })).json().commits.length, 4)
+	assert.equal((await c.call("design_history", { runId: "sys", board: "logger" })).json().commits.length, 4)
+	const e = (await c.call("design_history", { runId: "empty" })).json()
+	assert.deepEqual(e.commits, [])
+	assert.ok(e.note)
+	assert.deepEqual((await c.call("design_history", { runId: "broken" })).json().commits, [])
+	for (const bad of ["../x", "plain/..", "a/b", "plain..x"]) assert.equal((await c.call("design_history", { runId: bad })).isError, true)
+	await c.close()
 })

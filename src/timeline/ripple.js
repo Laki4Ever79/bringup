@@ -4,6 +4,7 @@
 // that file wins where it has an answer, and this live view from the trace fills in while a ripple is in flight.
 // Plain ES module with no dependencies but lanes.js: the page imports it from /ripple.js, the tests in Node.
 import { BUILDS, LANES, agreeLine, applyLaneEvent, createLanes, shownLanes } from "./lanes.js"
+import { blockingCount, openViolations } from "../contract/violations.js"
 
 const KEYS = LANES.map((l) => l.key)
 const AGENTS = new Set(["architect", "parts", "ml", "test", "enclosure", "mechanics", "connectivity", "firmware", "reviewer"])
@@ -35,7 +36,7 @@ export function liveRipples(events, requests, now = Date.now()) {
 		for (const w of windows) if (t < w.from) { w.cleanIn = clean; w.writtenIn = new Set(written) }
 		if (e.type === "contract.changed") written.add(e.payload.field)
 		for (const w of windows) if (t < w.to) w.benchSource = benchSource
-		if (e.type === "consistency.checked") clean = (e.payload.violations ?? []).length === 0
+		if (e.type === "consistency.checked") clean = blockingCount(e.payload.violations) === 0
 		const w = windows.find((x) => t >= x.from && t < x.to)
 		if (w) w.events.push(e)
 	}
@@ -74,9 +75,16 @@ function ripple({ r, i, from, to, events: all, cleanIn, benchSource, writtenIn =
 	// An optional builder wakes only once its field exists, before the request or during it (as the builder does).
 	const exists = (k) => !BUILD_GATE[k] || writtenIn.has(BUILD_GATE[k]) || fields.includes(BUILD_GATE[k])
 	const touched = (inputs) => fields.some((f) => inputs.includes(f))
+	// A round that has settled is no longer a prediction: a build counts as woken only if the trace made one (artifact
+	// ready or failed, or the firmware's boot) between the request and the settle. Today's builder table says firmware
+	// takes mechanics, but a run recorded before that rule never rebuilt it (same pattern as lanes.js, 627d0545).
+	// Still running (no settle yet): the table predicts.
+	const settleAt = all.findIndex((e) => e.type === "design.settled")
+	const made = settleAt < 0 ? null : new Set(all.slice(0, settleAt + 1).filter((e) => e.type === "artifact.ready" || e.type === "artifact.failed" || e.type === "firmware.booted").map((e) => `build:${e.type === "firmware.booted" ? "firmware" : e.payload?.kind}`))
+	const expected = (k) => exists(k) && (made === null || made.has(k))
 	// Woke: changed or proposed a field (agents), or had its inputs change (builders, grounding, consistency).
 	// Checked: took a turn and changed nothing. Same three-way split as the runner's ripples.json.
-	const wakes = (k) => (AGENTS.has(k) ? acted.has(k) : BUILD_INPUTS[k] ? exists(k) && touched(BUILD_INPUTS[k]) : k === "grounding" ? touched(["parts", "pins"]) : fields.length > 0)
+	const wakes = (k) => (AGENTS.has(k) ? acted.has(k) : BUILD_INPUTS[k] ? expected(k) && touched(BUILD_INPUTS[k]) : k === "grounding" ? touched(["parts", "pins"]) : fields.length > 0)
 	const woke = KEYS.filter(wakes)
 	// Reading: took a turn, still at it, nothing changed or proposed yet; it ends as woke or checked. Live only.
 	const reading = to === Infinity && readyAt < 0 ? KEYS.filter((k) => turned.has(k) && !wakes(k) && ACTIVE.has(lanes[k]?.status)) : []
@@ -97,14 +105,14 @@ function ripple({ r, i, from, to, events: all, cleanIn, benchSource, writtenIn =
 		seen.push(e)
 		if (e.type === "contract.changed") consistentAtMs = null
 		if (e.type === "consistency.checked") {
-			const n = (e.payload.violations ?? []).length
+			const n = blockingCount(e.payload.violations)
 			if (seq.at(-1) !== n) seq.push(n)
 			lastCount = n
 			clean = n === 0
 			if (!clean) consistentAtMs = null
 		}
 		const sofar = changes.filter((c) => c.at <= t)
-		if (consistentAtMs === null && sofar.length && clean && caughtUp(seen, sofar, exists)) consistentAtMs = t
+		if (consistentAtMs === null && sofar.length && clean && caughtUp(seen, sofar, expected)) consistentAtMs = t
 	}
 	const state = consistentAtMs !== null ? "consistent" : unsettled ? "unsettled" : fields.length ? "rippling" : settled || to !== Infinity || readyAt >= 0 ? "no-change" : "sent"
 	const checks = []
@@ -308,7 +316,9 @@ function problem(violations, n) {
 	return kinds.length && PROBLEM[kinds[0]] ? PROBLEM[kinds[0]] : null
 }
 
-export function statusLine({ ripple: r, now = Date.now(), stubbed = false, violations = [], settled = null, revision = 0, firstAtMs = null, endAtMs = null, workingCount = 0, open = true, benchAsk = null }) {
+export function statusLine({ ripple: r, now = Date.now(), stubbed = false, violations: all = [], settled = null, revision = 0, firstAtMs = null, endAtMs = null, workingCount = 0, open = true, benchAsk = null }) {
+	// Open violations only: a team library's warnings are not mismatches (contract/violations.js).
+	const violations = openViolations(all)
 	if (!r) {
 		if (firstAtMs === null) return { state: "initial", headline: "Starting up", detail: "" }
 		if (!settled) return { state: "rippling", headline: "Designing from the brief", detail: `${workingCount} agent${workingCount === 1 ? "" : "s"} working · rev ${revision} · ${secs(now - firstAtMs)}` }

@@ -6,6 +6,18 @@ import { join } from "node:path"
 import { promisify } from "node:util"
 import type { EnclosureArtifact } from "../contract/consistency.ts"
 import type { ContractSnapshot } from "../contract/types.ts"
+import { readFileSync } from "node:fs"
+
+// A catalog button pressed from the side (catalog/parts.json actuation "side"): where its key is, for the case's flexure
+// key. null for a top-pressed one or an unknown part (its opening stays a plain cutout).
+type Press = { keyZMm: number; keyWidthMm: number; travelMm: number }
+type ButtonEntry = { role?: string; mpn: string; actuation?: string; keyMm?: { widthMm: number; outMm: number; zMm: number }; travelMm?: number }
+let buttonCatalog: ButtonEntry[] | null = null
+export function sidePress(mpn: string | undefined): Press | null {
+	const cat = (buttonCatalog ??= (JSON.parse(readFileSync(new URL("../../catalog/parts.json", import.meta.url), "utf8")) as ButtonEntry[]).filter((e) => e.role === "button"))
+	const e = mpn ? cat.find((b) => b.mpn === mpn) : undefined
+	return e?.actuation === "side" && e.keyMm ? { keyZMm: e.keyMm.zMm, keyWidthMm: e.keyMm.widthMm, travelMm: e.travelMm ?? 0.25 } : null
+}
 import { antennaOverhang, micPorts, mountingHoles, placedByRole } from "../codegen/circuit.ts"
 import { CASE_CLEARANCE_MM, caseOf, caseView, holeCentreZ, LANYARD_TAB, LID, MOUNT_TAB, STANDOFF, TEXT, type BuiltFeature } from "../contract/case.ts"
 
@@ -57,7 +69,11 @@ export function enclosureSpec(s: ContractSnapshot): object {
 	return structuredClone({
 		// The size only: py/enclosure.py has no use for the reason behind it.
 		outline: { widthMm: outline.widthMm, heightMm: outline.heightMm, thicknessMm: outline.thicknessMm },
-		connectors: view.values.connectors ?? [],
+		// A side-pressed button's opening is a printed flexure key (py/enclosure.py): its key's height, width and travel.
+		connectors: (view.values.connectors ?? []).map((k) => {
+			const press = k.kind === "button" ? sidePress((view.values.parts ?? []).find((p) => p.ref === k.ref)?.mpn) : null
+			return press ? { ...k, press } : k
+		}),
 		holes,
 		sensors,
 		ports,

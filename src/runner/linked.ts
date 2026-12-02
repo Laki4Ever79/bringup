@@ -13,6 +13,7 @@ import { boardEdits, pinsEdits } from "./file-sync.ts"
 import { commitPaths, ensureRepo, git, lastBringupCommit, showAt } from "./git.ts"
 import { appendRequest, REQUESTS_FILE, watchJsonl } from "./requests.ts"
 import { changeRipples, type TraceEvent } from "./ripple.ts"
+import { blockingCount, warningCount } from "../contract/violations.js"
 
 // One working copy: a git repo the engineer owns. The contract is the only truth; the files are views of it. Each view
 // has a generator (the builders' output for the settled revision) and, for some, a reader that maps edits back to
@@ -108,7 +109,8 @@ export function rippleMessage(events: TraceEvent[], revision: number): string {
 		lines.push(`Woke: ${last.woke.join(", ") || "none"}${last.checked.length ? ` (checked, no change: ${last.checked.join(", ")})` : ""}`)
 		lines.push(`Consistent again: ${last.durationMs === null ? "not reached" : `${(last.durationMs / 1000).toFixed(1)} s`}`)
 	}
-	lines.push(`Checks: ${checked ? `${checked.payload.violations.length} violation(s)` : "none run"}${review ? `; brief review ${review.payload.verdict}` : ""}`)
+	const warned = checked ? warningCount(checked.payload.violations) : 0
+	lines.push(`Checks: ${checked ? `${blockingCount(checked.payload.violations)} violation(s)${warned ? `, ${warned} warning(s)` : ""}` : "none run"}${review ? `; brief review ${review.payload.verdict}` : ""}`)
 	// Trailers: the revision (the base for every later save), and the request with where it came from (the Files panel).
 	const request = events.findLast((e) => e.type === "change.requested")
 	const source = !request ? "brief" : request.payload.source?.kind === "file" ? "file" : "typed"

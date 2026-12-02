@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { OWNERS, type FieldName } from "../contract/types.ts"
 import { join } from "node:path"
 import { createHuman, type Human } from "@mozaik-ai/core"
-import { checkConsistency, type Violation } from "../contract/consistency.ts"
+import { blocking, checkConsistency, type Violation } from "../contract/consistency.ts"
 import { isEvent, makeEvent, type ArtifactKind, type Payloads } from "../events.ts"
 import { emit, roleOf, state } from "../runtime.ts"
 import { when } from "../change-control.ts"
@@ -117,7 +117,7 @@ export function createConsistencyParticipant(opts: { quietMs: number; maxRevisio
 		writeFileSync(join(s.outDir, "contract.json"), JSON.stringify(snapshot, null, 2))
 		writeRevisions(snapshot.revision)
 		// A disagreement that waits on a rebuild goes to an owner once its artifact is current (recipients.ts routeWaiting).
-		violations = routeWaiting(checkConsistency(snapshot, s.artifacts, readBrief(s.outDir), { boardStale: s.artifacts.board !== undefined && !current("board"), boardFailed: s.artifactFailures.board !== undefined, chassisStale: s.artifacts.chassis !== undefined && !current("chassis"), armStale: s.artifacts.arm !== undefined && !current("arm"), armsimStale: s.artifacts.armsim !== undefined && !current("armsim"), cncsimStale: s.artifacts.cncsim !== undefined && !current("cncsim") , machinefwStale: s.artifacts.machinefw !== undefined && !current("machinefw") }), (kind) => current(kind as ArtifactKind))
+		violations = routeWaiting(checkConsistency(snapshot, s.artifacts, readBrief(s.outDir), { boardStale: s.artifacts.board !== undefined && !current("board"), boardFailed: s.artifactFailures.board !== undefined, chassisStale: s.artifacts.chassis !== undefined && !current("chassis"), armStale: s.artifacts.arm !== undefined && !current("arm"), armsimStale: s.artifacts.armsim !== undefined && !current("armsim"), cncsimStale: s.artifacts.cncsim !== undefined && !current("cncsim") , machinefwStale: s.artifacts.machinefw !== undefined && !current("machinefw"), library: s.library }), (kind) => current(kind as ArtifactKind))
 		const report = JSON.stringify({ revision: snapshot.revision, violations })
 		if (report !== lastReport) {
 			lastReport = report
@@ -181,12 +181,14 @@ export function createConsistencyParticipant(opts: { quietMs: number; maxRevisio
 		}
 		const busy = agentsBusy || stale.length > 0 || !grounding
 		if (busy) return
-		const consistent = violations.length === 0 && s.groundingFindings.length === 0 && KINDS.every((k) => s.artifactFailures[k] === undefined)
+		// Warnings (a team library's off-library parts) are reported, never held against the design.
+		const holding = blocking(violations)
+		const consistent = holding.length === 0 && s.groundingFindings.length === 0 && KINDS.every((k) => s.artifactFailures[k] === undefined)
 		// Quiet with violations still open: the owners are told again, up to REMIND_ROUNDS times, before the run ends
 		// unsettled. An agent whose turn ended without fixing its finding (its proposal timed out, or it thought it was
 		// done) heard nothing more, because the report hadn't changed (real rover run 2 on the Claude subscription, 15 Nov:
 		// it ended with a missing sensor part and a connector clash that nobody was working on).
-		if (!consistent && violations.length > 0 && reminders < REMIND_ROUNDS) {
+		if (!consistent && holding.length > 0 && reminders < REMIND_ROUNDS) {
 			reminders++
 			emit(makeEvent("consistency.checked", self.id, { revision: s.contract.revision, violations }), self.id)
 			return

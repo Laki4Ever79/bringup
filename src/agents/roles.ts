@@ -4,6 +4,8 @@ import { OWNERS, type AgentRole, type FieldName } from "../contract/types.ts"
 import { ownerReviewsChanges, when } from "../change-control.ts"
 import { state } from "../runtime.ts"
 import { searchParts } from "../tools/parts-search.ts"
+import type { Library } from "../parts-library/library.ts"
+import { libraryPrompt } from "../contract/library-check.ts"
 import { CASE_SHAPE } from "../contract/case.ts"
 import { ROUTING_FAILURE } from "../contract/space.ts"
 import { WAITING_ON_CONTRACT } from "../contract/consistency.ts"
@@ -190,14 +192,15 @@ export function createArchitectAgent(opts: { mock: boolean }): Agent {
 	return agent
 }
 
-function searchPartsTool(): Tool {
+// library: the run's team part library; its banned parts are never listed and its preferred ones come first.
+function searchPartsTool(library?: Library | null): Tool {
 	return {
 		type: "function",
 		name: "search_parts",
 		description: "List vetted catalog parts for a role (mcu, sensor, ldo, charger, battery, usb-c, led, resistor, capacitor, button) with live JLCPCB stock and price; LDOs include iqUa (quiescent current, µA).",
 		parameters: { type: "object", properties: { role: { type: "string" } }, required: ["role"] },
 		strict: false,
-		invoke: async ({ role }: { role: string }) => searchParts(role),
+		invoke: async ({ role }: { role: string }) => searchParts(role, { library }),
 	}
 }
 
@@ -305,12 +308,15 @@ function engineerRequests(guidance: string, role?: AgentRole): SituationHandler 
 	}
 }
 
-export function createPartsAgent(opts: { mock: boolean }): Agent {
+// library: the team's part library (src/parts-library). The agent is told its preferred parts per role and its bans
+// (contract/library-check.ts libraryPrompt), and search_parts honours it.
+export function createPartsAgent(opts: { mock: boolean; library?: Library | null }): Agent {
+	const team = libraryPrompt(opts.library)
 	return createRoleAgent({
 		role: "parts",
 		mock: opts.mock,
-		instruction: `You select the parts for a hardware design. Use search_parts for every role the requirements and rails need, and choose only those: no part for something the brief puts out of scope (no sensor when the brief rules sensors out). A robot (the contract has a motion field) also needs what its checks ask for, even when requirements.peripherals don't list them: the motor driver (role motor-driver), one plug per motor as JM1 and JM2 (the 2-pin JST PH, or the 6-pin JST SH SM06B-SRSS-TB(LF)(SN) when the motor carries an encoder: one plug for motor and encoder, never a separate encoder plug), the battery connector, and the distance sensor's 4-pin connector under the ref mechanics.sensor.connector names. Keep them once added; a robot check that asks for one is never extraneous. A robot arm (the contract has armTargets or arm) needs the PCA9685 (role pwm-driver) on the I2C bus and no motor driver: the contract tools add the servo plugs, the servo rails' chips and the brick's input jack for the arm with each parts write, so keep them. Prefer in-stock parts, and write the complete parts list with one propose_contract_change. Keep the reference designators below. You own the parts list: when another discipline asks to change it, decide with decide_change.\n${CONTRACT_SHAPES}`,
-		tools: [searchPartsTool(), compareMcusTool()],
+		instruction: `You select the parts for a hardware design. Use search_parts for every role the requirements and rails need, and choose only those: no part for something the brief puts out of scope (no sensor when the brief rules sensors out). A robot (the contract has a motion field) also needs what its checks ask for, even when requirements.peripherals don't list them: the motor driver (role motor-driver), one plug per motor as JM1 and JM2 (the 2-pin JST PH, or the 6-pin JST SH SM06B-SRSS-TB(LF)(SN) when the motor carries an encoder: one plug for motor and encoder, never a separate encoder plug), the battery connector, and the distance sensor's 4-pin connector under the ref mechanics.sensor.connector names. Keep them once added; a robot check that asks for one is never extraneous. A robot arm (the contract has armTargets or arm) needs the PCA9685 (role pwm-driver) on the I2C bus and no motor driver: the contract tools add the servo plugs, the servo rails' chips and the brick's input jack for the arm with each parts write, so keep them. Prefer in-stock parts, and write the complete parts list with one propose_contract_change. Keep the reference designators below. You own the parts list: when another discipline asks to change it, decide with decide_change.${team ? `\n${team}` : ""}\n${CONTRACT_SHAPES}`,
+		tools: [searchPartsTool(opts.library), compareMcusTool()],
 		handlers: [
 			ownerFixesReview("parts"),
 			ownerReviewsChanges("parts"),

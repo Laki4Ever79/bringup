@@ -21,6 +21,9 @@ export interface PartReason {
 	role: string | null
 	value: string | null
 	why: string
+	// Why a part outside the team's part library was picked (Part.libraryReason): the owner's and the team's; a reader's
+	// copy never has it (cloud/reader.ts).
+	libraryReason?: string
 	source: { kind: "recorded" | "added" | "datasheet" | "rule" | "none"; detail: string }
 	// Bringup put it there on its own (a support passive, a pad, the debug footprint): it isn't in the parts list.
 	generated: boolean
@@ -96,6 +99,7 @@ export function partReasons(s: ContractSnapshot, brief = ""): PartReason[] {
 			what: part ? `${part.mpn} (${part.role})` : `${b.footprint} connector`,
 			why: recorded ?? (link ? `The cable link to the other board (${link.kind}${link.peer ? `, to ${link.peer}` : ""}): docs/system.md.` : rule ?? "No reason was recorded for this part."),
 			source: recorded ? { kind: "recorded", detail: "written when the part was chosen" } : link || rule ? { kind: "rule", detail: link ? "the system's link (links field)" : "the generator's rule for this role" } : { kind: "none", detail: "nothing was recorded when it was chosen" },
+			...(part?.libraryReason?.trim() ? { libraryReason: part.libraryReason.trim() } : {}),
 			generated: false,
 			added: null,
 		})

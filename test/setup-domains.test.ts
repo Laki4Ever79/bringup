@@ -157,6 +157,13 @@ test("the CNC packs: listed under their own heading with their sizes, and not in
 	assert.match(DOMAINS.grblhal.needs!, /firmware domain first/)
 })
 
+// git's subcommand and its own arguments: the safe -c pairs every call starts with (runner/git.ts gitArgs) dropped.
+const own = (args: string[]) => {
+	let i = 0
+	while (args[i] === "-c") i += 2
+	return args.slice(i)
+}
+
 test("a CNC pack needs the firmware domain first, and a clone that isn't at the pinned commit installs nothing", async () => {
 	const home = tempDir()
 	await assert.rejects(installDomain("grblhal", { home, exec: async () => 0, log: () => {} }), /needs the firmware domain first: npx bringup-mcp setup firmware/)
@@ -164,7 +171,8 @@ test("a CNC pack needs the firmware domain first, and a clone that isn't at the 
 	writeFileSync(join(home, ".venv", "bin", "pio"), "")
 	// git clone "works" but HEAD isn't the pinned sha: git's ancestry check fails; no shell is used.
 	const calls: string[] = []
-	const exec = async (cmd: string, args: string[]) => {
+	const exec = async (cmd: string, all: string[]) => {
+		const args = cmd === "git" ? own(all) : all
 		calls.push(cmd)
 		if (cmd === "git" && args[0] === "clone") mkdirSync(args[3], { recursive: true })
 		return cmd === "git" && args.includes("merge-base") && args[args.length - 1] === "HEAD" ? 1 : 0
@@ -174,7 +182,7 @@ test("a CNC pack needs the firmware domain first, and a clone that isn't at the 
 	assert.equal(existsSync(join(home, "tools", "FluidNC.installing")), false)
 	assert.ok(calls.every((c) => c === "git"), "git alone, no shell")
 	// A clone that fails leaves no temporary folder either.
-	await assert.rejects(installDomain("fluidnc", { home, exec: async (cmd: string, args: string[]) => { if (args[0] === "clone") mkdirSync(args[3], { recursive: true }); return args[0] === "checkout" || args[2] === "checkout" ? 1 : 0 }, log: () => {} }), /has no commit/)
+	await assert.rejects(installDomain("fluidnc", { home, exec: async (cmd: string, all: string[]) => { const args = own(all); if (args[0] === "clone") mkdirSync(args[3], { recursive: true }); return args[0] === "checkout" || args[2] === "checkout" ? 1 : 0 }, log: () => {} }), /has no commit/)
 	assert.equal(existsSync(join(home, "tools", "FluidNC.installing")), false)
 })
 
@@ -184,7 +192,8 @@ test("fluidnc: the pinned clone and its platform install into FluidNC's own Plat
 	mkdirSync(join(home, ".venv", "bin"), { recursive: true })
 	writeFileSync(join(home, ".venv", "bin", "pio"), "")
 	const calls: { argv: string[]; core?: string }[] = []
-	const exec = async (cmd: string, args: string[], opts: { env?: Record<string, string> } = {}) => {
+	const exec = async (cmd: string, all: string[], opts: { env?: Record<string, string> } = {}) => {
+		const args = cmd === "git" ? own(all) : all
 		calls.push({ argv: [cmd, ...args], core: opts.env?.PLATFORMIO_CORE_DIR })
 		if (cmd === "git" && args[0] === "clone") {
 			mkdirSync(join(args[3], "FluidNC", "src"), { recursive: true })

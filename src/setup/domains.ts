@@ -6,6 +6,7 @@
 //
 // Sizes and times were measured on a clean node:24-bookworm container (26 Nov 2026); they are what a person is told
 // before saying yes.
+import { gitArgs } from "../runner/git.ts"
 import { PRODUCT } from "../brand/names.js"
 import { spawn } from "node:child_process"
 import { createHash } from "node:crypto"
@@ -200,12 +201,12 @@ async function pinnedClone(home: string, src: (typeof CNC_SOURCES)[keyof typeof 
 	rmSync(tmp, { recursive: true, force: true })
 	mkdirSync(join(home, "tools"), { recursive: true })
 	try {
-		if ((await d.exec("git", ["clone", "-q", src.url, tmp])) !== 0) throw new Error(`couldn't clone ${src.url} (git, and the network to GitHub, are needed)`)
-		if ((await d.exec("git", ["-C", tmp, "checkout", "-q", src.sha])) !== 0) throw new Error(`${src.url} has no commit ${src.sha}: nothing installed`)
+		if ((await d.exec("git", gitArgs(["clone", "-q", src.url, tmp], { fetch: true }))) !== 0) throw new Error(`couldn't clone ${src.url} (git, and the network to GitHub, are needed)`)
+		if ((await d.exec("git", gitArgs(["-C", tmp, "checkout", "-q", src.sha]))) !== 0) throw new Error(`${src.url} has no commit ${src.sha}: nothing installed`)
 		// HEAD is the sha exactly when each is an ancestor of the other.
-		const isPinned = (await d.exec("git", ["-C", tmp, "rev-parse", "--verify", "-q", `${src.sha}^{commit}`])) === 0 && (await d.exec("git", ["-C", tmp, "merge-base", "--is-ancestor", "HEAD", src.sha])) === 0 && (await d.exec("git", ["-C", tmp, "merge-base", "--is-ancestor", src.sha, "HEAD"])) === 0
+		const isPinned = (await d.exec("git", gitArgs(["-C", tmp, "rev-parse", "--verify", "-q", `${src.sha}^{commit}`]))) === 0 && (await d.exec("git", gitArgs(["-C", tmp, "merge-base", "--is-ancestor", "HEAD", src.sha]))) === 0 && (await d.exec("git", gitArgs(["-C", tmp, "merge-base", "--is-ancestor", src.sha, "HEAD"]))) === 0
 		if (!isPinned) throw new Error(`${src.url}: HEAD isn't the pinned ${src.sha} after checkout, so nothing was installed`)
-		if (src.submodules && (await d.exec("git", ["-C", tmp, "submodule", "update", "-q", "--init", "--recursive"])) !== 0) throw new Error(`${src.url}'s submodules didn't fetch`)
+		if (src.submodules && (await d.exec("git", gitArgs(["-C", tmp, "submodule", "update", "-q", "--init", "--recursive"], { fetch: true }))) !== 0) throw new Error(`${src.url}'s submodules didn't fetch`)
 		rmSync(dest, { recursive: true, force: true })
 		renameSync(tmp, dest)
 	} finally {

@@ -88,7 +88,7 @@ Needs Node 22 or later. Nothing else to install first.
    your designs' runs (`.bringup\runs`), whose builds Defender slows the same way (about 1.4× per build on GitHub's runner). With Docker, Oposum builds everything in its own
    toolchain image instead (a few GB, once).
 
-4. **Oposum Studio** (from 0.2.3): `npx -y bringup-mcp login --url <studio address>` connects this machine, and every
+4. **Oposum Studio** (from 0.2.3): `npx -y bringup-mcp login --url https://studio.oposum.dev` connects this machine, and every
    run streams there ([docs/studio.md](docs/studio.md)). Designing, every file and every change's ripple stay free;
    Studio adds editing, the 3D simulation, debugging and run history.
 

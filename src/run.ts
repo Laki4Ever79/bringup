@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join, basename } from "node:path"
 import { fileURLToPath } from "node:url"
 import { OWNERS, type ContractSnapshot, type FieldName } from "./contract/types.ts"
-import { checkConsistency, type Violation } from "./contract/consistency.ts"
+import { blocking, checkConsistency, type Violation } from "./contract/consistency.ts"
 import { createChangeDesk } from "./change-control.ts"
 import { BuildLock, buildsInFlight, createBoardBuilder, createArmBuilder, createArmSimBuilder, createCncSimBuilder, createMachineFwBuilder, createChassisBuilder, createDriveBuilder, createEnclosureBuilder, createFirmwareBuilder, createTestkitBuilder } from "./agents/builders.ts"
 import { createConsistencyParticipant, MAX_REVISIONS, type Settlement } from "./agents/consistency.ts"
@@ -21,12 +21,14 @@ import { heldBy, writeReport } from "./report.ts"
 import { createEmulatorCheck, emulatorEnabled } from "./agents/emulator.ts"
 import { appendRequest, watchRequests } from "./runner/requests.ts"
 import { createRippleRecorder } from "./runner/ripple.ts"
+import { createHistoryRecorder } from "./runner/history-repo.ts"
 import { createFileSync } from "./runner/file-sync.ts"
 import { createLinkedSync } from "./runner/linked.ts"
 import { watchDecisions } from "./runner/decisions.ts"
 import { createSteerDesk } from "./runner/steer-run.ts"
 import { steerTools } from "./runner/steer-tools.ts"
 import { loadCatalog } from "./tools/parts-search.ts"
+import { discoverLibrary, libraryLine, readLibrary, type Library, type LibraryFound } from "./parts-library/library.ts"
 import { createEngineer } from "./agents/engineer.ts"
 import { startCloudSession } from "./runner/cloud.ts"
 import { createActivityParticipant } from "./agents/activity.ts"
@@ -83,6 +85,10 @@ export interface RunOptions {
 	// A git working copy the engineer owns (runner/linked.ts): each settled revision is committed there, and edits to
 	// it sync back. Without it, a staying run can still be linked later with `bringup link <run> <dir>`.
 	link?: string
+	// A team's part library (src/parts-library): --library's folder, and the brief's folder, where the search for one
+	// starts. The cwd and the out folder are tried after them (discoverLibrary). A board in a system gets --library.
+	library?: string
+	briefDir?: string
 	// Continue a design (bringup continue, continue_design): start from this contract, from the run in `from`, instead of
 	// drafting from the brief. The builders rebuild from it, the checks run, and the design settles again before taking
 	// change requests.
@@ -123,6 +129,12 @@ export function runTimeoutMs(opts: Pick<RunOptions, "timeoutMs" | "changes" | "c
 	return opts.timeoutMs ?? baseRunMs(env) + (opts.changes ?? []).length * (opts.changeTimeoutMs ?? CHANGE_TIMEOUT_MS)
 }
 
+const MAX_PROBLEM_LIST = 50
+// The run's library.used event: which team part library it reads, at which commit, how it was found.
+export function announceLibrary(library: Library, found: LibraryFound, producerId: string): void {
+	emit(makeEvent("library.used", producerId, { dir: library.dir, commit: library.commit, dirty: library.dirty, preferred: library.preferred.length, banned: library.banned.length, problems: library.problems.length, problemList: library.problems.slice(0, MAX_PROBLEM_LIST), found }), producerId)
+}
+
 // Runs one design from a brief until the consistency participant reports design.settled.
 // Everything after sendMessage is event-driven; this function only waits for the outcome.
 export async function runDesign(opts: RunOptions): Promise<RunResult> {
@@ -133,7 +145,19 @@ export async function runDesign(opts: RunOptions): Promise<RunResult> {
 	const env = opts.env ?? (await detectEnvironment(ROOT))
 	const state = new BringupState(opts.outDir, opts.approvalTimeoutMs ?? APPROVAL_TIMEOUT_MS)
 	state.engineerApproval = opts.engineerApproval ?? false
-	state.contract.setCatalog(loadCatalog(ROOT))
+	const found = discoverLibrary({ flag: opts.library, briefDir: opts.briefDir, cwd: process.cwd(), outDir: opts.outDir })
+	const library = found ? readLibrary(found.dir) : null
+	if (library && found) {
+		console.log(libraryLine(library, found.found))
+		// Every problem, at run start: one in banned.jsonl blocks the design (library-check.ts), so it must be seen.
+		for (const p of library.problems) console.log(`  ${p.file} line ${p.line}: ${p.why}${p.file === "banned.jsonl" ? " (blocks: bans must be read in full)" : ""}`)
+	}
+	// The contract keeps the library's banned parts (marked), so one written anyway is named and blocked by the library
+	// check (contract/library-check.ts) rather than refused as "not in the catalog"; the choosers (search_parts, the
+	// BOM's swaps) never offer them.
+	const catalog = loadCatalog(ROOT, library, { banned: "keep" })
+	state.contract.setCatalog(catalog)
+	state.library = library ? { library, catalog } : null
 	state.review.enabled = opts.review ?? true
 	state.review.maxRounds = opts.maxReviewRounds ?? MAX_REVIEW_ROUNDS
 	if (opts.seed) {
@@ -166,6 +190,9 @@ export async function runDesign(opts: RunOptions): Promise<RunResult> {
 	joinRuntime(createActivityParticipant())
 	// Keeps <outDir>/ripples.json current once a change request arrives.
 	joinRuntime(createRippleRecorder(opts.outDir))
+	// Commits each settled revision into <outDir>/history, a local git repo (none without git; the run goes on).
+	const history = createHistoryRecorder(opts.outDir)
+	joinRuntime(history)
 
 	let resolveSettled: (s: Settlement) => void = () => {}
 	const settledPromise = new Promise<Settlement>((r) => (resolveSettled = r))
@@ -255,11 +282,11 @@ export async function runDesign(opts: RunOptions): Promise<RunResult> {
 	// Boots each new compiled firmware in QEMU when it is installed; never holds up settling.
 	const emulator = emulatorEnabled(env, opts.noHardware ?? false) ? createEmulatorCheck(env) : null
 	if (emulator) joinRuntime(emulator)
-	joinRuntime(createGroundingCheck(env))
-	const bom = createBomWriter({ root: env.root, fetch: opts.bomFetch, live: !opts.mock || opts.bomFetch !== undefined })
+	joinRuntime(createGroundingCheck(env, library))
+	const bom = createBomWriter({ root: env.root, fetch: opts.bomFetch, live: !opts.mock || opts.bomFetch !== undefined, library })
 	joinRuntime(bom)
 	createArchitectAgent({ mock: opts.mock })
-	createPartsAgent({ mock: opts.mock })
+	createPartsAgent({ mock: opts.mock, library })
 	createMlAgent({ mock: opts.mock })
 	createTestAgent({ mock: opts.mock })
 	createCaseAgent({ mock: opts.mock })
@@ -274,6 +301,7 @@ export async function runDesign(opts: RunOptions): Promise<RunResult> {
 	const steerDesk = createSteerDesk({ outDir: opts.outDir, tools: opts.noHardware ? null : steerTools(env) })
 	joinRuntime(steerDesk)
 
+	if (library && found) announceLibrary(library, found.found, engineer.getId())
 	emit(makeEvent("run.started", engineer.getId(), { review: state.review.enabled, engineerApproval: state.engineerApproval, noHardware: opts.noHardware ?? false, bench: Boolean(opts.bench), stay: Boolean(opts.stay), mock: opts.mock }), engineer.getId())
 	if (opts.seed) {
 		// The continued design as its fields' changes, so every builder builds it and the checks look at it; no agent is
@@ -337,11 +365,14 @@ export async function runDesign(opts: RunOptions): Promise<RunResult> {
 	await rosAfterRun(env, opts.outDir, state.contract.snapshot(), state.artifacts)
 	const settled = (latest as Settlement | null)?.settled ?? outcome.settled
 	const reportPath = writeOutputs(settled)
+	// The report and fab/ are written after the settle's commit on a run that ends: the last settled revision once more.
+	await history.finalCommit()
 	return {
 		settled,
 		outDir: opts.outDir,
 		revision: state.contract.revision,
-		violations: checkConsistency(state.contract.snapshot(), state.artifacts, readBrief(opts.outDir)),
+		// The ones that hold the design; the report lists the warnings too.
+		violations: blocking(checkConsistency(state.contract.snapshot(), state.artifacts, readBrief(opts.outDir), { library: state.library })),
 		held: settled ? [] : heldBy(state),
 		reportPath,
 	}

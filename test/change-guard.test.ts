@@ -26,7 +26,8 @@ async function change(brief: string, request: string) {
 
 test("a board size request reaches the outline", { timeout: 120_000 }, async () => {
 	const r = await change("briefs/logger.md", "make the board 60 mm wide")
-	assert.deepEqual(r.ripple.fieldsChanged, ["outline"])
+	// The logger's wake button (SW1, top edge) keeps its place along the wider edge: connectors follow the outline.
+	assert.deepEqual(r.ripple.fieldsChanged, ["outline", "connectors"])
 	assert.equal((r.b.contract?.outline as { widthMm: number }).widthMm, 60)
 	assert.match(r.summary, /^board \d+×\d+ → 60×\d+ mm/)
 })

@@ -101,7 +101,7 @@ What a run builds depends on the machine (`hardware`, `auto` by default):
 Runs go to `~/.bringup/runs`, or to `out/` in a git clone. Set `BRINGUP_OUT` to choose another folder.
 
 Connect the machine to Oposum Studio, and every run the MCP starts streams there ([docs/studio.md](studio.md)):
-`npx -y bringup-mcp login --url https://<studio address>`; `npx -y bringup-mcp logout` disconnects it.
+`npx -y bringup-mcp login --url https://studio.oposum.dev`; `npx -y bringup-mcp logout` disconnects it.
 
 ## Safe by default
 
@@ -125,6 +125,7 @@ Connect the machine to Oposum Studio, and every run the MCP starts streams there
 | `run_summary` | One screen: the status, the open violations, and each artifact's own verdict (board DRC, the case's print check, the chassis' interference, the simulated drive, the ROS test), with the files to open |
 | `read_contract` | The live design contract: outline, connectors, rails, parts, pins, mechanics |
 | `get_report` | The run's consistency report, written when it ends |
+| `design_history` | The run's local git history (`<run>/history/`), newest first: one commit per settled revision with its request, changed fields and checks. A plain run makes two commits for its last settled revision: the change (or the brief) and "rev N: final files", which `design_history` marks `final: true` |
 | `list_events` | The trace: every proposal, decision, check and build |
 | `list_part_refs` | The printed features a change can name: each opening, hole, tab and standoff of the case; each standoff, motor mount, rail and bracket of the chassis. Each one comes with its place and the line of code that makes it |
 | `request_change` | Change one thing in a running design ("make it 50 mm wide"). `ref` names the printed feature the change is about; `board` picks a system's board |

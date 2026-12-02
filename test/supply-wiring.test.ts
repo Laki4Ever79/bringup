@@ -65,6 +65,6 @@ test("the checks: a nets entry on a missing pin or rail, a rail wired to nothing
 })
 
 test("through-hole footprints keep the bottom test pads off their holes", () => {
-	for (const fp of ["pinrow2_p5_id1.3_od2.6", "pinrow4", "jst2_ph", "pinrow40_rows2_female_pinnumbering(columnmajor)"]) assert.match(fp, THROUGH_HOLE_FOOTPRINT)
+	for (const fp of ["pinrow2_p5_id1.2_od2.6", "pinrow4", "jst2_ph", "pinrow40_rows2_female_pinnumbering(columnmajor)"]) assert.match(fp, THROUGH_HOLE_FOOTPRINT)
 	for (const fp of ["0402", "sot23_5", "jst4_sh", "usbcmidmount"]) assert.doesNotMatch(fp, THROUGH_HOLE_FOOTPRINT)
 })

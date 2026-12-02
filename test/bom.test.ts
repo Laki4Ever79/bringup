@@ -8,6 +8,7 @@ import { createChangeDesk } from "../src/change-control.ts"
 import { makeEvent } from "../src/events.ts"
 import { LOGGER_DESIGN } from "../src/inference/scripts.ts"
 import { tempDir, waitFor } from "./helpers.ts"
+import { DEFAULT_RULES, type Library } from "../src/parts-library/library.ts"
 
 afterEach(() => new Promise((r) => setTimeout(r, 100)))
 
@@ -22,12 +23,12 @@ function fakeFetch(prices: Record<string, { stock: number; price: number }>, cal
 	}) as typeof fetch
 }
 
-function setup(f: typeof fetch, live = true) {
+function setup(f: typeof fetch, live = true, library?: Library) {
 	const state = new BringupState(tempDir())
 	startRuntime(state, undefined, null)
 	const desk = createChangeDesk()
 	joinRuntime(desk)
-	const writer = createBomWriter({ fetch: f, debounceMs: 20, root, live })
+	const writer = createBomWriter({ fetch: f, debounceMs: 20, root, live, ...(library ? { library } : {}) })
 	joinRuntime(writer)
 	const setParts = () => {
 		const r = state.contract.propose({ field: "parts", value: LOGGER_DESIGN.parts, by: "parts", baseVersion: state.contract.version("parts") })
@@ -126,4 +127,37 @@ test("a robot's mechanics put its motors, wheels, caster, battery and sensor in 
 	assert.ok(!bom.robot?.notes?.some((n) => /sensor bracket|printed cradle|battery/.test(n)), (bom.robot?.notes ?? []).join("\n"))
 	// This contract's board has no motor plugs: no leads to list, and the notes say so.
 	assert.ok(bom.robot?.notes?.some((n) => /2 of the motors have no 2-pin plug on the board/.test(n)), (bom.robot?.notes ?? []).join("\n"))
+})
+
+// A team library (src/parts-library) reaches the parts panel's swap suggestions: a banned part is never suggested, live
+// or mock, and a part's own library alternates come first.
+const teamLibrary = (preferred: { role: string; mpn: string; alternates?: string[] }[], banned: { mpn?: string; pattern?: string; why: string }[] = []): Library => ({ dir: "/lib", preferred: preferred.map((p) => ({ footprint: "x", pins: [], ...p })), banned, rules: { ...DEFAULT_RULES }, problems: [], commit: null, dirty: false })
+
+for (const live of [false, true])
+	test(`${live ? "live" : "mock"}: the BOM never suggests a banned part, and offers the library's alternates first`, async () => {
+		const lib = teamLibrary([{ role: "resistor", mpn: "0402WGF1001TCE", alternates: ["0402WGF4701TCE"] }], [{ mpn: "SHTC3-TR-2.5KS", why: "recalled" }])
+		const t = setup(fakeFetch({}), live, lib)
+		t.setParts()
+		await waitFor(() => existsSync(t.path))
+		const bom = t.read()
+		const all = bom.items.flatMap((i) => i.alternatives ?? []).map((a) => a.mpn)
+		assert.ok(!all.includes("SHTC3-TR-2.5KS"), "the banned sensor is never offered")
+		assert.equal(bom.items.find((i) => i.ref === "R1")!.alternatives![0].mpn, "0402WGF4701TCE")
+		// Every alternative from the library is marked (a reader's copy drops them; Studio's reader filter): R1's team
+		// alternate, and the team's preferred resistor offered for the other resistors; the rest aren't.
+		assert.equal(bom.libraryMarked, true)
+		assert.equal(bom.items.find((i) => i.ref === "R1")!.alternatives![0].fromLibrary, true)
+		const others = bom.items.filter((i) => i.role === "resistor" && i.mpn !== "0402WGF1001TCE").flatMap((i) => i.alternatives ?? [])
+		assert.ok(others.some((a) => a.mpn === "0402WGF1001TCE" && a.fromLibrary === true), "the team's preferred part is marked")
+		assert.ok(bom.items.flatMap((i) => i.alternatives ?? []).filter((a) => a.mpn !== "0402WGF1001TCE" && a.mpn !== "0402WGF4701TCE").every((a) => a.fromLibrary === undefined))
+		// What a reader gets from this bom.json is tested privately: test/studio-reader-bom.test.ts.
+	})
+
+test("without a library the BOM marks nothing", async () => {
+	const t = setup(fakeFetch({}), false)
+	t.setParts()
+	await waitFor(() => existsSync(t.path))
+	const bom = t.read()
+	assert.equal(bom.libraryMarked, undefined)
+	assert.ok(bom.items.flatMap((i) => i.alternatives ?? []).every((a) => a.fromLibrary === undefined))
 })
