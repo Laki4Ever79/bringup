@@ -3,12 +3,16 @@
 // src/dashboard or cloud/.
 import { SITE_STUDIO, STUDIO } from "../brand/names.js"
 import { login, logout, openInBrowser, readToken, revokeToken, STUDIO_URL, tokenPath } from "./login.ts"
+import { printableLines } from "./safe-text.ts"
 
 // argv starts at the subcommand: ["login", "--url", "https://..."] or ["logout"]. Returns the exit code.
 // confirm: asks the person a yes/no question on this terminal (tests answer it); none, or no terminal: only --yes says yes.
 // ask/tty: `connect`'s questions (tests answer them); by default this terminal's.
 interface Say { out: (m: string) => void; err: (m: string) => void; confirm?: (q: string) => Promise<boolean>; ask?: (q: string) => Promise<string>; tty?: boolean }
-export async function connectorCli(argv: string[], say: Say = { out: (m) => console.log(m), err: (m) => console.error(m), confirm: terminalConfirm }): Promise<number> {
+export async function connectorCli(argv: string[], raw: Say = { out: (m) => console.log(m), err: (m) => console.error(m), confirm: terminalConfirm }): Promise<number> {
+	// Everything these commands print can carry Studio's text (the account, its errors, a plan made from its command, the
+	// listener's log): printable characters only, line breaks kept (audit S36a).
+	const say: Say = { ...raw, out: (m) => raw.out(printableLines(m)), err: (m) => raw.err(printableLines(m)) }
 	// listen: take Studio's commands for this machine until Ctrl-C, no setup (people without an MCP client open).
 	if (argv[0] === "listen") return listenHere(say)
 	// connect: set up whatever is missing (login, the agents, the board tools; src/connector/connect.ts), then listen
@@ -50,7 +54,7 @@ export async function connectorCli(argv: string[], say: Say = { out: (m) => cons
 		if (argv[0] === "approve") {
 			// The plan from this machine's own store (Studio only names it): its subject and cost, then the person's y/N.
 			const id = argv[1] ?? ""
-			const { planText, readRunPlan } = await import("../system/plan-gate.ts")
+			const { planMode, planText, readRunPlan } = await import("../system/plan-gate.ts")
 			const plan = /^[A-Za-z0-9_-]{1,64}$/.test(id) ? readRunPlan(id) : null
 			if (!plan) {
 				say.err(`bringup: no plan ${id || "(none given)"} on this machine: approve the id ${STUDIO} shows beside its Start button`)
@@ -58,13 +62,16 @@ export async function connectorCli(argv: string[], say: Say = { out: (m) => cons
 			}
 			say.out(planText(plan))
 			const { plainLine } = await import("../system/plan-gate.ts")
-			const yes = argv.includes("--yes") || (say.confirm ? await say.confirm(`Start "${plainLine(plan.title, 120)}"${plan.change ? " with the change above" : ""} from ${STUDIO} with a real model? [y/N] `) : false)
+			// The question names the plan's mode: a free draft's yes is never asked as a real run's, or the reverse (RR-M1).
+			const free = planMode(plan) === "mock"
+			const question = free ? `Start this free draft (scripted agents, no AI cost)? [y/N] ` : `Start "${plainLine(plan.title, 120)}"${plan.change ? " with the change above" : ""} from ${STUDIO} with a real model? [y/N] `
+			const yes = argv.includes("--yes") || (say.confirm ? await say.confirm(question) : false)
 			if (!yes) {
 				say.err(`bringup: not approved (no terminal to ask on? add --yes after reading the plan above)`)
 				return 1
 			}
 			approveHere(file, id)
-			say.out(`bringup: yes to plan ${id} on this machine for the next hour: press Start again in ${STUDIO} (one start; real-model runs cost your model provider)`)
+			say.out(free ? `bringup: yes to free draft ${id} on this machine for the next hour: press Start again in ${STUDIO} (one start, no AI cost)` : `bringup: yes to plan ${id} on this machine for the next hour: press Start again in ${STUDIO} (one start; real-model runs cost your model provider)`)
 			return 0
 		}
 		const mode = argv[1]

@@ -18,9 +18,9 @@ question with yes). An AI agent with Oposum open listens too; `npx -y bringup-mc
 type (the board tools, an agent you leave out) is remembered in `~/.bringup/connect-choices.json` and not asked
 again; `--yes` or `--clients=` undo it, and installing the board tools clears theirs.
 
-Run by a service or a script (no terminal to ask on), `connect` adds Oposum to every AI agent it finds that lacks it,
-each time it starts, so an agent you removed Oposum from gets it back: pass `--clients=` with the agents you want (or
-use `npx -y bringup-mcp listen`, which sets up nothing). When an AI agent's Oposum server is already listening for this
+Run by a service, a script or an AI agent (no terminal to ask on), `connect` changes no AI agent's settings: it says
+which agents it would add Oposum to and goes on to the login and listening. Pass `--yes` (every agent found) or
+`--clients=` with the agents you want to have them added (or use `npx -y bringup-mcp listen`, which sets up nothing). When an AI agent's Oposum server is already listening for this
 machine, `connect` and `listen` say so and exit 0 (not a failure; a service that restarts on failure won't restart).
 
 By hand, the same steps: `npx -y bringup-mcp login --url https://studio.oposum.dev`, then Oposum in your agent

@@ -12,6 +12,8 @@ prints the files written, one per line."""
 
 import json
 import math
+import os
+import re
 import struct
 import sys
 from pathlib import Path
@@ -161,12 +163,36 @@ def render(parts, path, yaw, pitch, floor_z, extent=None, size=SIZE, ss=SS, span
 KIND_COLOURS = {"printed": COLOURS["plate"], "bought": (58, 60, 66)}
 
 
+# A step's name becomes a PNG's file name (step-<k>-<name>.png): a plain name, never a path (S38 class: a run folder
+# from someone else). The arm's are base, turntable, upper-arm and the like.
+STEP_NAME = re.compile(r"^[A-Za-z][A-Za-z0-9_-]{0,63}$")
+FILE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$")
+
+
+class GroupsError(ValueError):
+    pass
+
+
+def listed_file(src, f):
+    """A file groups.json lists: a bare file name inside src, its real path (symlinks followed) inside src's real path."""
+    if not isinstance(f, str) or not FILE_NAME.match(f) or Path(f).name != f:
+        raise GroupsError(f"groups.json lists {json.dumps(str(f))[:80]}: a file is a plain file name in its folder")
+    root = Path(os.path.realpath(src))
+    real = Path(os.path.realpath(src / f))
+    if real.parent != root and root not in real.parents:
+        raise GroupsError(f"groups.json lists {f}, which leads outside its folder")
+    return real
+
+
 def file_groups(src):
     """A posed assembly from groups.json: {step: [(triangles, colour)]} in its order, and its floor height."""
     spec = json.loads((src / "groups.json").read_text())
     g = {}
     for step in spec["steps"]:
-        g[step["name"]] = [(read_stl(src / f), KIND_COLOURS.get(kind, COLOURS["top"])) for f, kind in step["files"]]
+        name = step.get("name") if isinstance(step, dict) else None
+        if not isinstance(name, str) or not STEP_NAME.match(name):
+            raise GroupsError(f"groups.json has a step named {json.dumps(str(name))[:80]}: a step name is letters, digits, _ and -")
+        g[name] = [(read_stl(listed_file(src, f)), KIND_COLOURS.get(kind, COLOURS["top"])) for f, kind in step["files"]]
     return g, spec["floorZ"]
 
 
@@ -221,7 +247,11 @@ def main():
         return
     if len(sys.argv) == 4 and sys.argv[1] == "--groups":
         src, out = Path(sys.argv[2]), Path(sys.argv[3])
-        g, floor_z = file_groups(src)
+        try:
+            g, floor_z = file_groups(src)
+        except GroupsError as e:
+            print(f"stills.py: {e}", file=sys.stderr)
+            sys.exit(2)
         print("\n".join(draw_steps(g, list(g), out, floor_z)))
         return
     if len(sys.argv) != 4:

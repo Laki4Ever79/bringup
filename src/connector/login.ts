@@ -8,6 +8,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync }
 import { spawn } from "node:child_process"
 import { homedir, hostname } from "node:os"
 import { dirname, join } from "node:path"
+import { printable } from "./safe-text.ts"
 
 // Studio's address. No public domain is settled yet (26 Nov 2026), so there is no default: a guessed domain could send
 // someone's pairing to a server that isn't ours. BRINGUP_STUDIO_URL or `bringup login --url` names it.
@@ -19,6 +20,54 @@ export interface StudioToken {
 	url: string
 	token: string
 	account: string
+}
+
+// Studio's answers to a pairing are a few hundred bytes; anything over this is refused unread (audit S36b).
+export const PAIR_BODY_MAX = 8 * 1024
+// A token as Studio issues them (32 random bytes as hex today; room for another URL-safe shape of a sane length).
+export const TOKEN_SHAPE = /^[A-Za-z0-9_-]{32,128}$/
+export const DEVICE_CODE_SHAPE = /^[A-Za-z0-9_-]{16,128}$/
+// The account's name or id as shown and saved, and Studio's error text as shown: printable only, this long at most.
+export const ACCOUNT_MAX = 64
+export const ERROR_MAX = 300
+// How long a pairing is waited for (Studio says 10 minutes; never more than this whatever it says), and the poll's pace.
+export const PAIR_WAIT_MAX_S = 15 * 60
+export const PAIR_WAIT_DEFAULT_S = 10 * 60
+export const POLL_MIN_S = 1
+export const POLL_MAX_S = 30
+export const clampWait = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) && v > 0 ? Math.min(v, PAIR_WAIT_MAX_S) : PAIR_WAIT_DEFAULT_S)
+export const clampPoll = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) ? Math.min(POLL_MAX_S, Math.max(POLL_MIN_S, v)) : 3)
+// The account as it may be printed and saved: text, printable only, at most ACCOUNT_MAX; "" for none. null: not text.
+export const safeAccount = (v: unknown): string | null => (v === undefined || v === null ? "" : printable(v, ACCOUNT_MAX))
+
+// A body read with a byte cap: the declared length first, then a counter while reading. Throws past max.
+async function cappedJson(res: Response, max: number, what: string): Promise<Record<string, unknown>> {
+	const declared = Number(res.headers.get("content-length"))
+	const tooBig = () => new Error(`${what}'s answer is over ${Math.round(max / 1024)} KB, more than a pairing needs: refused`)
+	if (Number.isFinite(declared) && declared > max) {
+		await res.body?.cancel().catch(() => {})
+		throw tooBig()
+	}
+	if (!res.body) return {}
+	const reader = res.body.getReader()
+	const parts: Uint8Array[] = []
+	let n = 0
+	for (;;) {
+		const { done, value } = await reader.read()
+		if (done) break
+		n += value.byteLength
+		if (n > max) {
+			await reader.cancel().catch(() => {})
+			throw tooBig()
+		}
+		parts.push(value)
+	}
+	try {
+		const v = JSON.parse(Buffer.concat(parts).toString("utf8")) as unknown
+		return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {}
+	} catch {
+		return {}
+	}
 }
 
 // Where a token may go: Studio over https, or plain http only on this machine (a local Studio). Anything else would
@@ -35,7 +84,8 @@ export function secureStudioUrl(url: string): boolean {
 export function readToken(path = tokenPath()): StudioToken | null {
 	try {
 		const t = JSON.parse(readFileSync(path, "utf8")) as StudioToken
-		return typeof t.url === "string" && typeof t.token === "string" && t.token && secureStudioUrl(t.url) ? t : null
+		// The account is shown in messages: an older file's (saved raw) is cleaned on the way in.
+		return typeof t.url === "string" && typeof t.token === "string" && t.token && secureStudioUrl(t.url) ? { ...t, account: safeAccount(t.account) ?? "" } : null
 	} catch {
 		return null
 	}
@@ -43,7 +93,7 @@ export function readToken(path = tokenPath()): StudioToken | null {
 
 export function saveToken(t: StudioToken, path = tokenPath()): void {
 	mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
-	writeFileSync(path, JSON.stringify(t), { mode: 0o600 })
+	writeFileSync(path, JSON.stringify({ url: t.url, token: t.token, account: safeAccount(t.account) ?? "" }), { mode: 0o600 })
 	chmodSync(path, 0o600) // a file that existed keeps its old mode through writeFileSync
 }
 
@@ -84,7 +134,7 @@ export async function login(url: string, open: (u: string) => void, opts: { fetc
 		const res = await f(`${base}${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(20_000) }).catch((e: unknown) => {
 			throw new Error(`couldn't reach ${STUDIO} at ${base} (${e instanceof Error ? e.message : String(e)}): check the address and your connection`)
 		})
-		return { status: res.status, body: (await res.json().catch(() => ({}))) as Record<string, unknown> }
+		return { status: res.status, body: await cappedJson(res, PAIR_BODY_MAX, `${STUDIO} at ${base}`) }
 	}
 	// The machine's name and system for Studio's machine picker, nothing else (the joint spec 2026-11-28).
 	const start = await post("/api/connector/pair", { machine: { name: hostname(), platform: process.platform, arch: process.arch } })
@@ -93,23 +143,29 @@ export async function login(url: string, open: (u: string) => void, opts: { fetc
 	// Where to approve: built here from --url and a code of the expected shape, never the server's own link (audit S21:
 	// a hostile or spoofed server could hand any URL, even a file or a command line, to the browser opener).
 	const code = typeof p.userCode === "string" && /^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(p.userCode) ? p.userCode : null
-	if (!code || typeof p.deviceCode !== "string") throw new Error(`${STUDIO} at ${base} answered a pairing this version doesn't understand`)
+	if (!code || typeof p.deviceCode !== "string" || !DEVICE_CODE_SHAPE.test(p.deviceCode)) throw new Error(`${STUDIO} at ${base} answered a pairing this version doesn't understand`)
 	const verify = approvalUrl(base, code)
 	say(`Open ${verify ?? `${base}/pair`} and enter the code ${code} to connect this machine to ${STUDIO}.`)
 	if (verify) open(verify)
 	else say(`(Not opened by itself: ${base} isn't https. Open it yourself only if you trust it.)`)
-	const deadline = Date.now() + (p.expiresInS ?? 600) * 1000
+	// However long Studio says, never more than PAIR_WAIT_MAX_S; the poll every 1 to 30 s (audit S36b).
+	const deadline = Date.now() + clampWait(p.expiresInS) * 1000
+	const every = clampPoll(p.intervalS)
 	while (Date.now() < deadline) {
-		await sleep(Math.max(1, p.intervalS) * 1000)
+		await sleep(every * 1000)
 		const r = await post("/api/connector/pair/poll", { deviceCode: p.deviceCode })
-		if (r.status === 200 && typeof r.body.token === "string") {
-			saveToken({ url: base, token: r.body.token, account: String(r.body.account ?? "") }, opts.path)
-			return { account: String(r.body.account ?? "") }
+		if (r.status === 200 && r.body.token !== undefined) {
+			if (typeof r.body.token !== "string" || !TOKEN_SHAPE.test(r.body.token)) throw new Error(`${STUDIO} at ${base} sent a token this version doesn't recognise (not 32 to 128 letters, digits, - or _); nothing was saved`)
+			const account = safeAccount(r.body.account)
+			if (account === null) throw new Error(`${STUDIO} at ${base} sent an account that isn't text; nothing was saved`)
+			saveToken({ url: base, token: r.body.token, account }, opts.path)
+			return { account }
 		}
 		if (r.status === 202 || r.body.pending) continue
 		// Studio's rate limit (many machines behind one address): wait a little longer and ask again.
 		if (r.status === 429) { await sleep(5000); continue }
-		throw new Error(`${STUDIO} refused the pairing: ${String(r.body.error ?? `HTTP ${r.status}`)}`)
+		// Studio's own words, printable only and short; anything but text is replaced by the status.
+		throw new Error(`${STUDIO} refused the pairing: ${printable(r.body.error, ERROR_MAX) || `HTTP ${r.status}`}`)
 	}
 	throw new Error(`the pairing code expired before it was approved: run \`npx -y bringup-mcp login --url ${base}\` again`)
 }

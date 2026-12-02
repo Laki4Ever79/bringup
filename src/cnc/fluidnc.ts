@@ -15,6 +15,7 @@ import { profileForPart } from "../mcu/profile.ts"
 import { SPINDLE_PWM_HZ, grblhalSettings } from "./grblhal.ts"
 import { CNC_SIGNALS, cncSignals } from "./signals.ts"
 import { cncMotors, senseResistor } from "./board.ts"
+import { ident, int, num as checked } from "../codegen/emit.ts"
 
 // The same signals as grblHAL's map (the scripted design's names).
 export const FLUIDNC_SIGNALS = CNC_SIGNALS
@@ -50,8 +51,9 @@ export function fluidncPinProblems(s: ContractSnapshot): string[] {
 	return out
 }
 
-const pin = (n: number | undefined, attrs = "") => (n === undefined ? "NO_PIN" : `gpio.${n}${attrs}`)
-const num = (v: number) => (Number.isInteger(v) ? v.toFixed(1) : String(+v.toFixed(3)))
+const pin = (n: number | undefined, attrs = "") => (n === undefined ? "NO_PIN" : `gpio.${int(n, "a FluidNC pin")}${attrs}`)
+// Every number through emit.ts (S38): a value that isn't one stops the config.
+const num = (v: number) => (Number.isInteger(checked(v, "a FluidNC number")) ? v.toFixed(1) : String(+v.toFixed(3)))
 
 // config.yaml, or null without a machine, its settings or a pin for every signal.
 export function fluidncConfig(s: ContractSnapshot, mech: MechCatalog): string | null {
@@ -99,7 +101,8 @@ export function fluidncConfig(s: ContractSnapshot, mech: MechCatalog): string | 
 		const limit = found.get(`LIMIT_${ax}`)
 		const mine = motors.filter((x) => x.axis === a.name)
 		lines.push(
-			`  ${a.name}:`,
+			// The axis's name is a YAML key: an identifier or nothing is written.
+			`  ${ident(a.name, "a CNC axis name")}:`,
 			`    steps_per_mm: ${num(set(100 + i) ?? 0)}`,
 			`    max_rate_mm_per_min: ${num(set(110 + i) ?? 1000)}`,
 			`    acceleration_mm_per_sec2: ${num(set(120 + i) ?? 25)}`,
@@ -121,11 +124,11 @@ export function fluidncConfig(s: ContractSnapshot, mech: MechCatalog): string | 
 				...(k === 0 ? [`      ${a.homeAt === "max" ? "limit_pos_pin" : "limit_neg_pin"}: ${pin(limit, ":pu")}`, "      hard_limits: true", "      pulloff_mm: 1.0"] : ["      hard_limits: false"]),
 				"      tmc_2209:",
 				"        uart_num: 1",
-				`        addr: ${mo.addr}`,
-				`        r_sense_ohms: ${r ? r.ohms : 0.11}`,
+				`        addr: ${int(mo.addr, "a TMC2209's UART address")}`,
+				`        r_sense_ohms: ${checked(r ? r.ohms : 0.11, "a sense resistor")}`,
 				`        run_amps: ${num(mo.currentA)}`,
 				`        hold_amps: ${num(mo.currentA / 2)}`,
-				`        microsteps: ${a.driver.microsteps}`,
+				`        microsteps: ${int(a.driver.microsteps, "an axis's microsteps")}`,
 				"        use_enable: false",
 				"        run_mode: StealthChop",
 				"        homing_mode: StealthChop",
@@ -145,7 +148,7 @@ export function fluidncConfig(s: ContractSnapshot, mech: MechCatalog): string | 
 		"  enable_pin: NO_PIN",
 		"  direction_pin: NO_PIN",
 		"  off_on_alarm: true",
-		...(rpm ? [`  speed_map: 0=0.000% ${rpm}=100.000%`] : []),
+		...(rpm ? [`  speed_map: 0=0.000% ${checked(rpm, "the spindle's rpm")}=100.000%`] : []),
 		"",
 		"# The e-stop's trip line (high when pressed or its cable is cut): FluidNC's hard stop and critical alarm. The board's",
 		"# P-FET has already cut the motors' and the spindle's power.",

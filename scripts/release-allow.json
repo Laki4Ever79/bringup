@@ -1,0 +1,134 @@
+[
+	{
+		"file": ".env.example",
+		"what": "env-file",
+		"sha": "82077e65adb56696",
+		"why": "template: every value is blank"
+	},
+	{
+		"file": "src/bench/report.ts",
+		"what": "password",
+		"sha": "6fa7b567307ef3ec",
+		"why": "the word pass in a test verdict or a reader pass name"
+	},
+	{
+		"file": "src/connector/login.ts",
+		"what": "generic-secret",
+		"sha": "e888caeb35244883",
+		"why": "a regex or a git format string, no value"
+	},
+	{
+		"file": "src/learn/extract.ts",
+		"what": "password",
+		"sha": "c917bffaa3ad6cc7",
+		"why": "the word pass in a test verdict or a reader pass name"
+	},
+	{
+		"file": "src/learn/reader.ts",
+		"what": "password",
+		"sha": "efff4130281bd455",
+		"why": "the word pass in a test verdict or a reader pass name"
+	},
+	{
+		"file": "src/machine-details.ts",
+		"what": "generic-secret",
+		"sha": "7d25386c34f5ed5f",
+		"why": "a regex or a git format string, no value"
+	},
+	{
+		"file": "src/main.ts",
+		"what": "password",
+		"sha": "379a8834fc63c087",
+		"why": "the word pass in a test verdict or a reader pass name"
+	},
+	{
+		"file": "src/mcp/server.ts",
+		"what": "generic-secret",
+		"sha": "17b90d6d13f29e33",
+		"why": "a regex or a git format string, no value"
+	},
+	{
+		"file": "src/mcp/server.ts",
+		"what": "password",
+		"sha": "595a03a758d52d43",
+		"why": "the word pass in a test verdict or a reader pass name"
+	},
+	{
+		"file": "src/mcp/server.ts",
+		"what": "password",
+		"sha": "d887c070e23487ff",
+		"why": "the word pass in a test verdict or a reader pass name"
+	},
+	{
+		"file": "src/mechanics/report.ts",
+		"what": "password",
+		"sha": "4e56b9663337bb05",
+		"why": "the word pass in a test verdict or a reader pass name"
+	},
+	{
+		"file": "src/modules/library.ts",
+		"what": "password",
+		"sha": "ddb2ed3acc542280",
+		"why": "the word pass in a test verdict or a reader pass name"
+	},
+	{
+		"file": "src/ros/cli.ts",
+		"what": "password",
+		"sha": "aa3b23f6a590f41c",
+		"why": "the word pass in a test verdict or a reader pass name"
+	},
+	{
+		"file": "src/ros/cli.ts",
+		"what": "password",
+		"sha": "2dd7849896aa8a70",
+		"why": "the word pass in a test verdict or a reader pass name"
+	},
+	{
+		"file": "src/ros/report.ts",
+		"what": "password",
+		"sha": "51b2b9564d1b73cd",
+		"why": "the word pass in a test verdict or a reader pass name"
+	},
+	{
+		"file": "src/ros/report.ts",
+		"what": "password",
+		"sha": "4aa6936bce019fa4",
+		"why": "the word pass in a test verdict or a reader pass name"
+	},
+	{
+		"file": "src/runner/linked.ts",
+		"what": "generic-secret",
+		"sha": "ea3a052cab492649",
+		"why": "a regex or a git format string, no value"
+	},
+	{
+		"file": "src/runner/summary.ts",
+		"what": "password",
+		"sha": "76ab5ba920e0b9bf",
+		"why": "the word pass in a test verdict or a reader pass name"
+	},
+	{
+		"file": "src/security/scrub.ts",
+		"what": "auth-header",
+		"sha": "2859024314b19080",
+		"why": "the scanner describes its own rules in a comment"
+	},
+	{
+		"file": "src/security/scrub.ts",
+		"what": "private-key",
+		"sha": "f19943c2627c0ec8",
+		"why": "the scanner describes its own rules in a comment"
+	},
+	{
+		"file": "src/system/outputs.ts",
+		"what": "password",
+		"sha": "a3699d0193cadc42",
+		"why": "the word pass in a test verdict or a reader pass name"
+	},
+	{
+		"file": "src/tools/cnc-sim.ts",
+		"what": "password",
+		"sha": "c1da7c4f5fcf05aa",
+		"why": "the word pass in a test verdict or a reader pass name"
+	}
+]

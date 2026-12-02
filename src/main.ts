@@ -7,6 +7,7 @@ import { loadSpec, specErrors } from "./system/spec.ts"
 import { discoverLibrary } from "./parts-library/library.ts"
 import { runSystem } from "./system/run.ts"
 import { addedForYou } from "./contract/added.ts"
+import { checkedSnapshot } from "./contract/checked.ts"
 import { existsSync, readdirSync, statSync, readFileSync, writeFileSync } from "node:fs"
 import { basename, dirname, join, resolve } from "node:path"
 import { missingBuilders } from "./tools/stubs.ts"
@@ -48,7 +49,7 @@ const isDirectory = (p: string) => {
 	}
 }
 
-const USAGE = "usage: npm run bringup -- status <runDir> | continue <runDir> [--rev N] [--mock] | bench-log <runDir> <serial log> | bench-stream <runDir> <device> | package <contract.json> <outDir> | link <runDir> <dir> | simulate <runDir> | verify-model <modelDir> <contract.json> [--firmware <dir> [--device]] | collect-firmware <runDir> | <brief.md> [--mock] [--no-hardware] [--no-scorecard] [--stub-missing] [--docker-toolchain] [--no-review] [--engineer-approval] [--review-rounds N] [--max-revisions N] [--out <dir>] [--bench [real|fake|replay]] [--bench-replay <bench.jsonl>] [--bench-no-meter] [--bench-no-imu] [--change <request>]... [--change-delay <s>] [--stay] [--link <dir>] [--library <dir>] [--no-cloud] [--offline] | connect [--url <studio>] | listen | login [--url <studio>] | logout"
+const USAGE = "usage: npm run bringup -- status <runDir> | continue <runDir> [--rev N] [--mock] | bench-log <runDir> <serial log> | bench-stream <runDir> <device> | package <contract.json> <outDir> | link <runDir> <dir> | simulate <runDir> | verify-model <modelDir> <contract.json> [--firmware <dir> [--device]] | collect-firmware <runDir> | <brief.md> [--mock] [--no-hardware] [--no-scorecard] [--stub-missing] [--docker-toolchain] [--no-review] [--engineer-approval] [--review-rounds N] [--max-revisions N] [--max-cost <usd>] [--out <dir>] [--bench [real|fake|replay]] [--bench-replay <bench.jsonl>] [--bench-no-meter] [--bench-no-imu] [--change <request>]... [--change-delay <s>] [--stay] [--link <dir>] [--library <dir>] [--no-cloud] [--offline] | connect [--url <studio>] | listen | login [--url <studio>] | logout"
 
 const BENCH_SOURCES = ["real", "fake", "replay"] as const
 
@@ -67,6 +68,8 @@ export interface CliArgs {
 	reviewRounds?: number
 	// The revision budget before a run gives up (agents/consistency.ts MAX_REVISIONS by default).
 	maxRevisions?: number
+	// --max-cost <usd>: stop the run as "needs you" before a model call would pass this spend (inference/run-cap.ts).
+	maxCostUsd?: number
 	// --bench: bring-up on the desk after settling, until Ctrl-C. real falls back to a replay, then the fake bench.
 	bench?: BenchSource
 	benchReplay?: string
@@ -111,11 +114,14 @@ export function parseArgs(argv: string[]): CliArgs | { error: string } {
 	const capIndex = argv.indexOf("--max-revisions")
 	const maxRevisions = capIndex >= 0 ? Number(argv[capIndex + 1]) : undefined
 	if (capIndex >= 0 && !(Number.isInteger(maxRevisions) && maxRevisions! >= 1)) return { error: "--max-revisions needs a whole number of at least 1" }
-	const valueAt = new Set([outIndex, linkIndex, libIndex, roundsIndex, replayIndex, delayIndex, capIndex, ...changeIndexes, ...(benchSource ? [benchIndex] : [])].filter((i) => i >= 0).map((i) => i + 1))
+	const costIndex = argv.indexOf("--max-cost")
+	const maxCostUsd = costIndex >= 0 ? Number(argv[costIndex + 1]) : undefined
+	if (costIndex >= 0 && !(argv[costIndex + 1] && Number.isFinite(maxCostUsd) && maxCostUsd! > 0)) return { error: "--max-cost needs an amount in US dollars, more than 0" }
+	const valueAt = new Set([outIndex, linkIndex, libIndex, roundsIndex, replayIndex, delayIndex, capIndex, costIndex, ...changeIndexes, ...(benchSource ? [benchIndex] : [])].filter((i) => i >= 0).map((i) => i + 1))
 	const briefPath = argv.find((a, i) => !a.startsWith("--") && !valueAt.has(i))
 	if (!briefPath) return { error: "no brief given" }
 	if (!existsSync(briefPath)) return { error: `brief not found: ${briefPath}` }
-	return { briefPath, mock: argv.includes("--mock"), noHardware: argv.includes("--no-hardware"), ...(argv.includes("--no-scorecard") ? { noScorecard: true } : {}), ...(argv.includes("--stub-missing") ? { stubMissing: true } : {}), review: !argv.includes("--no-review"), engineerApproval: argv.includes("--engineer-approval"), ...(outDir ? { outDir } : {}), ...(reviewRounds ? { reviewRounds } : {}), ...(maxRevisions ? { maxRevisions } : {}), ...(benchIndex >= 0 || benchReplay ? { bench: benchSource ?? (benchReplay ? "replay" : "real") } : {}), ...(benchReplay ? { benchReplay } : {}), ...(argv.includes("--bench-no-meter") ? { benchNoMeter: true } : {}), ...(argv.includes("--bench-no-imu") ? { benchNoImu: true } : {}), ...(changes.length > 0 ? { changes } : {}), ...(delayS !== undefined ? { changeDelayMs: delayS * 1000 } : {}), ...(argv.includes("--stay") ? { stay: true } : {}), ...(link ? { link } : {}), ...(library ? { library: resolve(library) } : {}) }
+	return { briefPath, mock: argv.includes("--mock"), noHardware: argv.includes("--no-hardware"), ...(argv.includes("--no-scorecard") ? { noScorecard: true } : {}), ...(argv.includes("--stub-missing") ? { stubMissing: true } : {}), review: !argv.includes("--no-review"), engineerApproval: argv.includes("--engineer-approval"), ...(outDir ? { outDir } : {}), ...(reviewRounds ? { reviewRounds } : {}), ...(maxRevisions ? { maxRevisions } : {}), ...(maxCostUsd !== undefined ? { maxCostUsd } : {}), ...(benchIndex >= 0 || benchReplay ? { bench: benchSource ?? (benchReplay ? "replay" : "real") } : {}), ...(benchReplay ? { benchReplay } : {}), ...(argv.includes("--bench-no-meter") ? { benchNoMeter: true } : {}), ...(argv.includes("--bench-no-imu") ? { benchNoImu: true } : {}), ...(changes.length > 0 ? { changes } : {}), ...(delayS !== undefined ? { changeDelayMs: delayS * 1000 } : {}), ...(argv.includes("--stay") ? { stay: true } : {}), ...(link ? { link } : {}), ...(library ? { library: resolve(library) } : {}) }
 }
 
 // A run started by the hub or the demo (spawn-run.ts) has a stdin pipe from it: when that closes, its parent is
@@ -202,9 +208,9 @@ export async function main(argv: string[], deps: { detect?: (root: string) => Pr
 		}
 		const revs = readdirSync(join(dir, "firmware")).filter((d) => /^rev-\d+$/.test(d) && existsSync(join(dir, "firmware", d, `.pio/build/${revisionEnv(dir, d)}/firmware.bin`))).map((d) => Number(d.slice(4)))
 		const revision = revs.length ? Math.max(...revs) : null
-		const contract = revision === null ? null : JSON.parse(readFileSync(join(dir, "contracts", `rev-${revision}.json`), "utf8"))
+		const contract = revision === null ? null : checkedSnapshot(join(dir, "contracts", `rev-${revision}.json`))
 		const env = await (deps.detect ?? detectEnvironment)(ROOT)
-		const r = revision === null ? { ran: false, reason: "no compiled firmware in this run" } : await simulateFirmware(env, join(dir, "firmware", `rev-${revision}`), contract)
+		const r = revision === null ? { ran: false, reason: "no compiled firmware in this run" } : await simulateFirmware(env, join(dir, "firmware", `rev-${revision}`), contract!)
 		writeFileSync(join(dir, "simulation.json"), JSON.stringify({ backend: "wokwi", revision, at: new Date().toISOString(), ...r }, null, 2))
 		console.log(simulationLine(dir, env).replace(/^- /, ""))
 		if (r.serial) console.log(r.serial)
@@ -221,7 +227,15 @@ export async function main(argv: string[], deps: { detect?: (root: string) => Pr
 		}
 		// Nothing is packaged from an unfinished run unless the engineer says so (src/package/gate.ts).
 		const { packageGate, runDirOf, scriptedReview } = await import("./package/gate.ts")
-		const held = packageGate(contractPath, JSON.parse(readFileSync(contractPath, "utf8")))
+		// The contract through its own full shape check first (S38): a package builds firmware from it.
+		let contract: ContractSnapshot
+		try {
+			contract = checkedSnapshot(contractPath)
+		} catch (e) {
+			console.error(`bringup: ${(e as Error).message}`)
+			return 1
+		}
+		const held = packageGate(contractPath, contract)
 		if (held.length && !argv.includes("--force")) {
 			console.error(`bringup: not packaged: the design isn't finished:\n${held.map((h) => `  - ${h}`).join("\n")}\nFix these and rerun, or pass --force to package it anyway.`)
 			return 3
@@ -233,7 +247,7 @@ export async function main(argv: string[], deps: { detect?: (root: string) => Pr
 			return 1
 		}
 		const { buildPackage } = await import("./package/build.ts")
-		const r = await buildPackage(env, JSON.parse(readFileSync(contractPath, "utf8")), out, { root: ROOT, python: env.python, pio: env.pio, log: (m) => console.log(m), runDir: runDirOf(contractPath), scripted: scriptedReview(contractPath) })
+		const r = await buildPackage(env, contract, out, { root: ROOT, python: env.python, pio: env.pio, log: (m) => console.log(m), runDir: runDirOf(contractPath), scripted: scriptedReview(contractPath) })
 		console.log(`package: ${r.dir}\n  board parts ${r.boardUsd === null ? "?" : `$${r.boardUsd.toFixed(2)}`}, robot parts ${r.robotUsd === null ? "?" : `$${r.robotUsd.toFixed(2)}`}\n  missing: ${r.missing.length}, out of stock: ${r.outOfStock.length}, unpriced: ${r.unpriced.length}, open findings: ${r.findings.length}`)
 		return r.missing.length ? 2 : 0
 	}
@@ -246,7 +260,13 @@ export async function main(argv: string[], deps: { detect?: (root: string) => Pr
 			return 1
 		}
 		const facts = JSON.parse(readFileSync(join(dir, "model.json"), "utf8")) as ConvertedModel
-		const snapshot = JSON.parse(readFileSync(contractPath, "utf8"))
+		let snapshot: ContractSnapshot
+		try {
+			snapshot = checkedSnapshot(contractPath)
+		} catch (e) {
+			console.error(`bringup: ${(e as Error).message}`)
+			return 1
+		}
 		const fwAt = argv.indexOf("--firmware")
 		if (fwAt > 0 && !argv[fwAt + 1]) {
 			console.error("bringup: --firmware needs a directory to build in")
@@ -270,7 +290,7 @@ export async function main(argv: string[], deps: { detect?: (root: string) => Pr
 		}
 		const v = verifyConverted(facts, snapshot, device?.ok && device.arenaUsedBytes !== undefined ? { arenaUsedBytes: device.arenaUsedBytes } : undefined)
 		for (const x of v.verdicts) console.log(`${x.level === "ok" ? "ok  " : x.level === "warn" ? "warn" : "FAIL"}  ${x.text}`)
-		if (v.proposal) console.log(`plan → measured: weightsKb ${snapshot.values.model.weightsKb} → ${v.proposal.weightsKb}, arenaKb ${snapshot.values.model.arenaKb} → ${v.proposal.arenaKb}`)
+		if (v.proposal) console.log(`plan → measured: weightsKb ${snapshot.values.model?.weightsKb} → ${v.proposal.weightsKb}, arenaKb ${snapshot.values.model?.arenaKb} → ${v.proposal.arenaKb}`)
 		let firmware: { ok: boolean; ram?: number; flash?: number } | undefined
 		if (fwAt > 0 && argv[fwAt + 1]) {
 			const env = await (deps.detect ?? detectEnvironment)(ROOT)
@@ -333,6 +353,14 @@ export async function main(argv: string[], deps: { detect?: (root: string) => Pr
 		}
 		const spec = loadSpec(path)
 		const errors = specErrors(spec)
+		// A board from an existing run: its contract through the contract's full shape check before anything reads it (S38).
+		for (const b of spec.boards)
+			if (b.run && existsSync(join(b.run, "contract.json")))
+				try {
+					checkedSnapshot(join(b.run, "contract.json"))
+				} catch (e) {
+					errors.push(`board ${b.name}: ${(e as Error).message}`)
+				}
 		if (errors.length) {
 			console.error(`bringup: ${path}:\n${errors.map((e) => `- ${e}`).join("\n")}`)
 			return 1
@@ -478,12 +506,12 @@ export async function main(argv: string[], deps: { detect?: (root: string) => Pr
 	// connector never fails the run: Studio down only delays what it shows.
 	const studio = studioConnector(outDir, basename(outDir), { offline, token: readToken(), log: (m) => console.warn(`bringup: ${m}`) })
 	if (studio) console.log(`bringup: streaming to ${STUDIO} (${readToken()!.url}); --offline to keep this run local`)
-	const result = await runDesign({ brief: readFileSync(args.briefPath, "utf8"), mock: args.mock, outDir, env, noHardware: args.noHardware, ...(args.noScorecard ? { noScorecard: true } : {}), ...(args.stubMissing ? { stubMissing: true } : {}), review: args.review, engineerApproval: args.engineerApproval, maxReviewRounds: args.reviewRounds, ...(args.maxRevisions ? { maxRevisions: args.maxRevisions } : {}), bench, changes: args.changes, changeDelayMs: args.changeDelayMs, ...(args.stay ? { stay: { until } } : {}), ...(args.link ? { link: resolve(args.link) } : {}), ...(args.library ? { library: args.library } : {}), briefDir: dirname(resolve(args.briefPath)), ...(seed ? { seed } : {}) })
+	const result = await runDesign({ brief: readFileSync(args.briefPath, "utf8"), mock: args.mock, outDir, env, noHardware: args.noHardware, ...(args.noScorecard ? { noScorecard: true } : {}), ...(args.stubMissing ? { stubMissing: true } : {}), review: args.review, engineerApproval: args.engineerApproval, maxReviewRounds: args.reviewRounds, ...(args.maxRevisions ? { maxRevisions: args.maxRevisions } : {}), ...(args.maxCostUsd !== undefined ? { maxCostUsd: args.maxCostUsd } : {}), bench, changes: args.changes, changeDelayMs: args.changeDelayMs, ...(args.stay ? { stay: { until } } : {}), ...(args.link ? { link: resolve(args.link) } : {}), ...(args.library ? { library: args.library } : {}), briefDir: dirname(resolve(args.briefPath)), ...(seed ? { seed } : {}) })
 	await studio?.stop()
-	console.log(`\n${result.settled ? "settled" : "UNSETTLED"} at revision ${result.revision} with ${result.violations.length} violation(s)${result.held?.length ? `, held by ${result.held.length} more (report: "Held by")` : ""}\nreport: ${result.reportPath}`)
+	console.log(`\n${result.settled ? "settled" : "UNSETTLED"} at revision ${result.revision} with ${result.violations.length} violation(s)${result.held?.length ? `, held by ${result.held.length} more (report: "Held by")` : ""}${result.needsYou ? `\nneeds you: ${result.needsYou}` : ""}\nreport: ${result.reportPath}`)
 	// What Bringup added without being asked, in one line each; the report's "Added for you" says how each shows and
 	// how to turn it off.
-	const added = existsSync(join(outDir, "contract.json")) ? addedForYou(JSON.parse(readFileSync(join(outDir, "contract.json"), "utf8")), existsSync(join(outDir, "brief.md")) ? readFileSync(join(outDir, "brief.md"), "utf8") : "") : []
+	const added = existsSync(join(outDir, "contract.json")) ? addedForYou(checkedSnapshot(join(outDir, "contract.json")), existsSync(join(outDir, "brief.md")) ? readFileSync(join(outDir, "brief.md"), "utf8") : "") : []
 	if (added.length) console.log(`added for you (report: "Added for you" says how each shows and how to change it):\n${added.map((a) => `- ${a.what}`).join("\n")}`)
 	return result.settled ? 0 : 2
 }

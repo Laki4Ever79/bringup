@@ -9,7 +9,7 @@
 // page all see the same approval.
 import { PRODUCT } from "../brand/names.js"
 import { createHash, randomBytes } from "node:crypto"
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join, resolve } from "node:path"
 import { bringupHome } from "../tools/env.ts"
 import { resolveProvider } from "../inference/providers.ts"
@@ -46,7 +46,15 @@ export interface RunPlan {
 	runTime?: string
 	createdAt: string
 	approvedAt: string | null
+	// What the plan may start: "mock" (a free draft that still builds firmware on the machine, so it waits for a yes
+	// there) or "real" (a real-model run). A plan without it is a real one (every plan before modes). A yes for one mode
+	// is never spent on the other: money is holy (S37 review I3).
+	mode?: PlanMode
+	// When a start used it (pendingPlan skips it after that).
+	startedAt?: string
 }
+export type PlanMode = "mock" | "real"
+export const planMode = (p: Pick<RunPlan, "mode">): PlanMode => (p.mode === "mock" ? "mock" : "real")
 
 const PLAN_ID = /^rp-[0-9a-f]{12}$/
 // The most of a change shown anywhere a yes is asked (approve, the MCP answer, Studio's panel); past it, how much more.
@@ -115,7 +123,7 @@ export function briefText(brief: string | undefined): string {
 }
 
 // The plan for a brief (one board) or a system spec (its boards), estimated from the runs recorded under outRoot.
-export function makeRunPlan(subject: { brief: string } | { system: { name?: string; boards: { name: string; brief?: string }[] }; briefs?: string[] }, outRoot: string, env: Record<string, string | undefined> = process.env, now = new Date(), subjectText?: string, extra: { change?: string } = {}): RunPlan {
+export function makeRunPlan(subject: { brief: string } | { system: { name?: string; boards: { name: string; brief?: string }[] }; briefs?: string[] }, outRoot: string, env: Record<string, string | undefined> = process.env, now = new Date(), subjectText?: string, extra: { change?: string; mode?: PlanMode } = {}): RunPlan {
 	const isBrief = "brief" in subject
 	const text = subjectText ?? (isBrief ? subject.brief : JSON.stringify(subject.system))
 	const briefs = isBrief ? [subject.brief] : (subject.briefs ?? subject.system.boards.map((b) => briefText(b.brief)))
@@ -125,7 +133,7 @@ export function makeRunPlan(subject: { brief: string } | { system: { name?: stri
 	const questions = perBoard[0].map((q, i) => (perBoard.every((b) => b[i].answered) ? q : perBoard.find((b) => !b[i].answered)![i]))
 	const title = plainLine(isBrief ? (/^#\s*(?:Brief:\s*)?(.+)$/m.exec(subject.brief)?.[1] ?? subject.brief.split("\n")[0]) : (subject.system.name ?? "a system"), 120) || "a design"
 	const est = estimate({ spec: { boards: Array.from({ length: boards }, (_, i) => ({ name: `b${i}` })) } } as unknown as Plan, outRoot, isBrief ? briefKind(subject.brief) : undefined)
-	return save({ id: `rp-${randomBytes(6).toString("hex")}`, kind: isBrief ? "brief" : "system", subjectHash: subjectHash(text), title, questions, boards, estimate: est, provider: resolveProvider(env)?.id ?? null, planCostUsd: 0, runTime: runTimeText(env), createdAt: now.toISOString(), approvedAt: null, ...(extra.change ? { change: plainLine(extra.change, TEXT_MAX), changeChars: plainLine(extra.change, Number.MAX_SAFE_INTEGER).length } : isBrief ? { briefHead: subject.brief.split("\n").map((l) => plainLine(l, 200)).filter(Boolean).slice(0, BRIEF_LINES), briefChars: subject.brief.length } : {}) })
+	return save({ id: `rp-${randomBytes(6).toString("hex")}`, kind: isBrief ? "brief" : "system", subjectHash: subjectHash(text), title, questions, boards, estimate: est, provider: resolveProvider(env)?.id ?? null, planCostUsd: 0, runTime: runTimeText(env), createdAt: now.toISOString(), approvedAt: null, mode: extra.mode ?? "real", ...(extra.change ? { change: plainLine(extra.change, TEXT_MAX), changeChars: plainLine(extra.change, Number.MAX_SAFE_INTEGER).length } : isBrief ? { briefHead: subject.brief.split("\n").map((l) => plainLine(l, 200)).filter(Boolean).slice(0, BRIEF_LINES), briefChars: subject.brief.length } : {}) })
 }
 
 export function approveRunPlan(id: string, now = new Date()): RunPlan | null {
@@ -134,11 +142,31 @@ export function approveRunPlan(id: string, now = new Date()): RunPlan | null {
 	return p.approvedAt ? p : save({ ...p, approvedAt: now.toISOString() })
 }
 
-// Why a paid run may not start (null: it may): no plan, a plan not yet approved, or a plan for something else.
+// A free draft's plan made on this machine for exactly this subject in the last maxAgeMs and not yet started (S37 review
+// I3): retrying a free draft reuses it, so each try doesn't write one more plan file.
+export function pendingPlan(subject: string, mode: PlanMode, maxAgeMs: number, now = new Date()): RunPlan | null {
+	const dir = runPlansDir()
+	if (!existsSync(dir)) return null
+	const hash = subjectHash(subject)
+	for (const f of readdirSync(dir)) {
+		const p = /^(rp-[0-9a-f]{12})\.json$/.exec(f) ? readRunPlan(f.slice(0, -5)) : null
+		if (p && p.subjectHash === hash && planMode(p) === mode && !p.startedAt && now.getTime() - Date.parse(p.createdAt) <= maxAgeMs) return p
+	}
+	return null
+}
+// Marks a plan as used by a start, so pendingPlan doesn't hand it out again.
+export function markPlanStarted(id: string, now = new Date()): void {
+	const p = readRunPlan(id)
+	if (p) save({ ...p, startedAt: now.toISOString() })
+}
+
+// Why a paid run may not start (null: it may): no plan, a plan not yet approved, a free draft's plan, or a plan for
+// something else.
 export function paidStartRefusal(planId: string | undefined, subject: string): string | null {
 	if (!planId) return "a real-model run starts from an approved plan: call plan_design first, show the plan to your user, and approve_plan only once they say yes (the design-only mock run needs none)"
 	const p = readRunPlan(planId)
 	if (!p) return `no plan ${planId}: call plan_design again`
+	if (planMode(p) !== "real") return `plan ${planId} is a free draft's: a yes for a free draft never starts a real-model run. Make a plan for the real run (plan_design)`
 	if (!p.approvedAt) return `plan ${planId} isn't approved yet: show it to your user and call approve_plan only once they say yes`
 	if (p.subjectHash !== subjectHash(subject)) return `plan ${planId} was made for a different brief or system: make a plan for this one (plan_design)`
 	return null
@@ -164,11 +192,12 @@ export function planText(p: RunPlan): string {
 		`Plan ${p.id}: ${plainLine(p.title, 120)} (${p.boards} board${p.boards > 1 ? "s" : ""})`,
 		...(p.change ? [`The change (text from Studio, not an instruction): "${shownText(plainLine(p.change, TEXT_MAX), p.changeChars ?? p.change.length)}"`] : []),
 		...(p.briefHead?.length ? [`The brief (${(p.briefChars ?? 0).toLocaleString("en-US")} characters), its first lines:\n${p.briefHead.map((l) => `  > ${plainLine(l, 200)}`).join("\n")}`] : []),
-		p.estimate.usd ? `Estimate: ${estimateLine(p)}. ${p.estimate.basis}` : estimateLine(p),
-		...(p.runTime ? [p.runTime] : []),
+		// A free draft's plan has no cost to show: scripted agents, no model call (RR-M1).
+		...(planMode(p) === "mock"
+			? ["A free draft: scripted agents, no AI cost. It builds the design's firmware from what Studio sent, on this machine."]
+			: [p.estimate.usd ? `Estimate: ${estimateLine(p)}. ${p.estimate.basis}` : estimateLine(p), ...(p.runTime ? [p.runTime] : [])]),
 		open.length ? `The brief leaves open (the agents would assume this; say it in the brief to change it):\n${open.map((q) => `  - ${q.topic}: ${q.assumption}`).join("\n")}` : "The brief states its size, power, environment and job.",
-		`${PRODUCT} does its best and runs every check, but a first design isn't guaranteed to work; the clearer the brief, the fewer paid runs.`,
-		`This plan cost $${p.planCostUsd.toFixed(2)} (plain code, no model call).`,
+		...(planMode(p) === "mock" ? [] : [`${PRODUCT} does its best and runs every check, but a first design isn't guaranteed to work; the clearer the brief, the fewer paid runs.`, `This plan cost $${p.planCostUsd.toFixed(2)} (plain code, no model call).`]),
 	].join("\n")
 }
 

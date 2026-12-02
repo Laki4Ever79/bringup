@@ -14,6 +14,7 @@ import { homedir } from "node:os"
 import { join, relative, sep } from "node:path"
 import { machineIds, stripMachine } from "../machine-details.ts"
 import { applyCommands } from "./apply.ts"
+import { printable } from "./safe-text.ts"
 import { diffFile, fileState, syncable, type Command, type FileChange, type FileState } from "./protocol.ts"
 
 export const MAX_BACKOFF_MS = 30_000
@@ -97,7 +98,8 @@ export function startConnector(runDir: string, runId: string, opts: ConnectorOpt
 	let warned = false
 	const unreachable = (what: string, e: unknown) => {
 		// Once per outage, and never the token: only the URL and the error's message.
-		if (!warned) log(`${STUDIO} unreachable (${what}: ${e instanceof Error ? e.message : String(e)}); the run goes on, retrying`)
+		// The error's text can come from Studio's answer: printable only, short.
+		if (!warned) log(`${STUDIO} unreachable (${what}: ${printable(e instanceof Error ? e.message : String(e), 300)}); the run goes on, retrying`)
 		warned = true
 	}
 	const backoff = (n: number) => Math.min(MAX_BACKOFF_MS, interval * 2 ** Math.min(n, 10))

@@ -2,8 +2,8 @@
 // theirs; no plane-width check judges a board whose build failed; the plan's estimate reads out/real-runs too.
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs"
-import { join } from "node:path"
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import { join, resolve } from "node:path"
 import { tmpdir } from "node:os"
 import { agentFacingError, isCodeFaultLine } from "../src/agents/code-faults.ts"
 import { estimate } from "../src/system/estimate.ts"
@@ -43,7 +43,9 @@ test("the plan's estimate reads the real runs kept under out/real-runs", () => {
 	mkdirSync(run, { recursive: true })
 	const at = (m: number) => new Date(Date.UTC(2026, 10, 27, 10, m)).toISOString()
 	writeFileSync(join(run, "trace.jsonl"), [JSON.stringify({ at: at(0), type: "run.started", payload: { mock: false } }), JSON.stringify({ at: at(40), type: "design.settled", payload: { settled: true } })].join("\n"))
-	writeFileSync(join(run, "contract.json"), JSON.stringify({ values: { cncTargets: { travelMm: { x: 1, y: 1, z: 1 } } } }))
+	// A whole snapshot: the estimate reads it through the contract's shape check, as every contract from disk.
+	const cnc = JSON.parse(readFileSync(resolve(import.meta.dirname, "fixtures", "cnc3-real-rev28.json"), "utf8"))
+	writeFileSync(join(run, "contract.json"), JSON.stringify({ revision: 1, versions: {}, values: { cncTargets: cnc.values.cncTargets } }))
 	const e = estimate({ spec: { boards: [{ name: "b" }] } } as never, out, "cnc")
 	assert.deepEqual(e.minutes, [40, 40])
 })

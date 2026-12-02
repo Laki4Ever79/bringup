@@ -16,12 +16,13 @@ import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { continueSeed } from "../runner/continue.ts"
 import { ASK_SYSTEMS, callModel, type AskPrompt } from "../runner/ask.ts"
-import { approveCommand, takeAsk, takeRealRun } from "./spend.ts"
+import { approveCommand, takeAsk, takeBuildYes, takeRealRun, YES_TTL_MS } from "./spend.ts"
 import { recordRunPlan } from "../runner/plan-actual.ts"
 import type { RunProcessArgs } from "../runner/spawn-run.ts"
-import { approveRunPlan, estimateLine, makeRunPlan, plainLine, planText, readRunPlan, shownText, subjectHash } from "../system/plan-gate.ts"
+import { approveRunPlan, estimateLine, makeRunPlan, markPlanStarted, pendingPlan, plainLine, planMode, planText, readRunPlan, shownText, subjectHash, type PlanMode } from "../system/plan-gate.ts"
 import { providerProblem } from "../inference/providers.ts"
 import { specErrors, type SystemSpec } from "../system/spec.ts"
+import { BOARD_NAME } from "../contract/names.ts"
 
 // Where this machine's runs go, as the MCP server keeps them: a git checkout's out/, an npm install's ~/.bringup/runs;
 // BRINGUP_OUT overrides both.
@@ -52,9 +53,12 @@ export type MachineReply =
 	| { commandId: string; status: "answered"; text: string }
 
 // A real start waiting for the person's yes on this machine (spend.ts): what Studio shows beside its Start button.
-export interface NeedsYes { planId: string; title: string; change?: string; brief?: { head: string[]; chars: number }; estimate: string; command: string }
-const needsYesOf = (plan: { id: string; title: string; change?: string; changeChars?: number; briefHead?: string[]; briefChars?: number; estimate: { minutes: [number, number] | null; usd: [number, number] | null }; provider: string | null }): NeedsYes => ({
+// mock: the start the yes is for is a free draft (true) or a real-model run (false); Studio's "I said yes" sends that same
+// mode back with the plan id, and the listener refuses a start whose mode isn't its plan's (S37 review I3).
+export interface NeedsYes { planId: string; mock: boolean; title: string; change?: string; brief?: { head: string[]; chars: number }; estimate: string; command: string }
+const needsYesOf = (plan: { id: string; mode?: PlanMode; title: string; change?: string; changeChars?: number; briefHead?: string[]; briefChars?: number; estimate: { minutes: [number, number] | null; usd: [number, number] | null }; provider: string | null }): NeedsYes => ({
 	planId: plan.id,
+	mock: planMode(plan) === "mock",
 	title: plainLine(plan.title, 120),
 	...(plan.change ? { change: shownText(plainLine(plan.change, TEXT_MAX), plan.changeChars ?? plan.change.length) } : {}),
 	...(plan.briefHead?.length ? { brief: { head: plan.briefHead.map((l) => plainLine(l, 200)), chars: plan.briefChars ?? 0 } } : {}),
@@ -126,7 +130,6 @@ async function handleAsk(c: Extract<MachineCommand, { kind: "ask" }>, ctx: Machi
 // names, each brief a relative .md path inside the run folder with its text given, a board from an existing run one
 // of this machine's runs. Its plan's subject is the spec and the briefs together, so a plan made for one set of briefs
 // can't start another.
-const BOARD_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/
 const BRIEF_PATH = /^(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+\.md$/
 type SystemReady = { spec: SystemSpec; files: Record<string, string>; subject: string }
 function systemOf(ctx: MachineContext, c: { spec: unknown; briefs?: Record<string, unknown> }): SystemReady | { refused: string } {
@@ -200,6 +203,7 @@ export function handleCommand(c: MachineCommand, ctx: MachineContext): void {
 			if (problem) return refuse(`no real-model provider on this machine: ${problem}`)
 			const plan = c.planId ? readRunPlan(c.planId) : null
 			if (!plan || plan.subjectHash !== subjectHash(subject)) return refuse("a real run needs a plan this machine made for exactly this change, approved in Studio")
+			if (planMode(plan) !== "real") return refuse(`plan ${plan.id} is a free draft's: a yes for a free draft never starts a real-model run`)
 			// Studio's approval isn't enough: this machine's own setting and daily cap decide (spend.ts).
 			const may = ctx.spendFile ? takeRealRun(ctx.spendFile, plan.id) : { ok: false as const, reason: "this machine has no spending limits set up for Studio" }
 			if (!may.ok) return void ctx.reply({ commandId: c.id, status: "refused", reason: may.reason, ...("needsYes" in may && may.needsYes ? { needsYes: needsYesOf(plan) } : {}) })
@@ -250,11 +254,25 @@ function handleSystem(c: SystemCommand, ctx: MachineContext, env: Record<string,
 	if (running) return refuse(`busy: run ${running.runId} is still running on this machine`)
 	const mock = c.mock !== false
 	let planId: string | null = null
+	// A mock system spends nothing but still builds firmware from what Studio sent (each board's link.h compiles in a mock
+	// too, S37): like a real start, it needs a plan this machine made for exactly this system and the person's yes here.
+	// Without a plan, one is made now (free), and the refusal names it for the yes.
+	// The plan is a free draft's (mode "mock"): a real plan's id is never used here, so a real run's yes is never spent on a
+	// mock. A retry without an id reuses the pending free-draft plan for this system, so tries don't pile up plan files.
+	let mockPlan: string | null = null
+	if (mock) {
+		const given = c.planId ? readRunPlan(c.planId) : null
+		const plan = (given && given.subjectHash === subjectHash(ready.subject) && planMode(given) === "mock" ? given : null) ?? pendingPlan(ready.subject, "mock", YES_TTL_MS) ?? makeRunPlan({ system: ready.spec, briefs: briefTexts }, ctx.outRoot, env, new Date(), ready.subject, { mode: "mock" })
+		const may = ctx.spendFile ? takeBuildYes(ctx.spendFile, plan.id) : { ok: false as const, reason: "this machine has no spending limits set up for Studio", needsYes: undefined }
+		if (!may.ok) return void ctx.reply({ commandId: c.id, status: "refused", reason: may.reason, ...(may.needsYes ? { needsYes: needsYesOf(plan) } : {}) })
+		mockPlan = plan.id
+	}
 	if (!mock) {
 		const problem = providerProblem(env)
 		if (problem) return refuse(`no real-model provider on this machine: ${problem}`)
 		const plan = c.planId ? readRunPlan(c.planId) : null
 		if (!plan || plan.subjectHash !== subjectHash(ready.subject)) return refuse("a real run needs a plan this machine made for exactly this system, approved in Studio")
+		if (planMode(plan) !== "real") return refuse(`plan ${plan.id} is a free draft's: a yes for a free draft never starts a real-model run`)
 		const may = ctx.spendFile ? takeRealRun(ctx.spendFile, plan.id) : { ok: false as const, reason: "this machine has no spending limits set up for Studio" }
 		if (!may.ok) return void ctx.reply({ commandId: c.id, status: "refused", reason: may.reason, ...("needsYes" in may && may.needsYes ? { needsYes: needsYesOf(plan) } : {}) })
 		planId = approveRunPlan(plan.id)!.id
@@ -270,6 +288,7 @@ function handleSystem(c: SystemCommand, ctx: MachineContext, env: Record<string,
 		writeFileSync(f, text.endsWith("\n") ? text : text + "\n")
 	}
 	if (planId) recordRunPlan(outDir, planId)
+	if (mockPlan) markPlanStarted(mockPlan)
 	// The launcher puts briefPath after main.ts: "system", then the spec and the system's own flags.
 	const extraArgs = [specPath, "--stay", ...(mock ? ["--mock"] : []), ...(c.hardware ? [] : ["--no-hardware"]), ...(c.review ? [] : ["--no-review"]), ...(planId ? ["--plan", planId] : [])]
 	running = { runId }
@@ -359,7 +378,7 @@ export function fromWire(w: unknown): MachineCommand {
 	if (x.kind === "ask") return { id: common.id, account: common.account, kind: "ask", prompt: String(b.prompt ?? ""), ...(typeof b.system === "string" ? { system: b.system } : {}) }
 	if (x.kind === "continue") return { ...common, kind: "continue", ...cont }
 	const briefs = b.briefs && typeof b.briefs === "object" ? { briefs: b.briefs as Record<string, unknown> } : {}
-	if (x.kind === "system") return { ...common, kind: "system", spec: b.spec, ...briefs, ...(b.hardware === true ? { hardware: true } : {}), ...(b.review === true ? { review: true } : {}) }
+	if (x.kind === "system") return { ...common, kind: "system", spec: b.system ?? b.spec, ...briefs, ...(b.hardware === true ? { hardware: true } : {}), ...(b.review === true ? { review: true } : {}) }
 	if (x.kind === "plan" && (b.system !== undefined || b.spec !== undefined)) return { id: common.id, account: common.account, kind: "plan", for: "system", spec: b.system ?? b.spec, ...briefs }
 	if (x.kind === "plan") return typeof b.runId === "string" ? { ...common, kind: "plan", for: "continue", ...cont } : { ...common, kind: "plan", for: "new", brief: String(b.brief ?? "") }
 	return { ...common, kind: "new", brief: String(b.brief ?? "") }

@@ -8,6 +8,7 @@ import type { ContractSnapshot } from "../contract/types.ts"
 import type { MechCatalog } from "../mechanics/catalog.ts"
 import { mcuPinName } from "../mcu/pins.ts"
 import { ACCEL_MM_S2 } from "./checks.ts"
+import { int, lineComment, num } from "../codegen/emit.ts"
 
 // The signals the map needs (signals.ts: imported, not declared here, so the checks -> fluidnc -> grblhal import cycle
 // never reads it before it is set).
@@ -167,7 +168,8 @@ export function grblhalSettingsText(settings: { id: number; value: number; note:
 		"; each limit and the e-stop trip ($? shows the pins) before the first move.",
 		"; The spindle's stall stop is the bringup_stall plugin (its INA180's current, averaged and divided by the PWM duty): a",
 		"; stall turns the spindle off and raises the spindle alarm (ALARM:14); reset and unlock to go on.",
-		...settings.map((x) => `$${x.id}=${x.value} ; ${x.note}`),
+		// Each line one setting: a whole $ number, a number, and its note on the same line (S38).
+		...settings.map((x) => `$${int(x.id, "a grblHAL setting's number")}=${num(x.value, `grblHAL setting $${x.id}`)} ; ${lineComment(x.note)}`),
 		"",
 	].join("\n")
 }

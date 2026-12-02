@@ -60,8 +60,10 @@ test("the spec is checked before anything runs", () => {
 	assert.deepEqual(specErrors(uartSpec()), [])
 	const bad = uartSpec()
 	bad.links[0].b.board = "nope"
+	assert.deepEqual(specErrors(bad).length, 1)
+	// A name outside its rule is refused before the rules that read it (S37): the spec's names and types come first.
 	bad.links[0].id = "l1"
-	assert.deepEqual(specErrors(bad).length, 2)
+	assert.deepEqual(specErrors(bad).map((e) => /an id is upper case/.test(e)), [true])
 	assert.ok(specErrors(i2cSpec({ i2c: { controller: "c", targets: { b: 3 }, pullupsOn: "a" } })).some((e) => /controller c is not on the link/.test(e)))
 	assert.ok(specErrors(i2cSpec({ i2c: { controller: "a", targets: { b: 3 }, pullupsOn: "a" } })).some((e) => /7-bit/.test(e)))
 	const loaded = loadSpec("briefs/systems/logger-beacon-uart.json")

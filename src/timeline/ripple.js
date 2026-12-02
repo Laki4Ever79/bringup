@@ -319,6 +319,8 @@ function problem(violations, n) {
 export function statusLine({ ripple: r, now = Date.now(), stubbed = false, violations: all = [], settled = null, revision = 0, firstAtMs = null, endAtMs = null, workingCount = 0, open = true, benchAsk = null }) {
 	// Open violations only: a team library's warnings are not mismatches (contract/violations.js).
 	const violations = openViolations(all)
+	// Stopped because it needs a person (agents/loops.ts, --max-cost): what to decide, in the run's own words.
+	if (settled && !settled.settled && settled.needsYou) return { state: "unsettled", headline: `Needs you: stopped at rev ${settled.revision}`, detail: String(settled.needsYou) }
 	if (!r) {
 		if (firstAtMs === null) return { state: "initial", headline: "Starting up", detail: "" }
 		if (!settled) return { state: "rippling", headline: "Designing from the brief", detail: `${workingCount} agent${workingCount === 1 ? "" : "s"} working · rev ${revision} · ${secs(now - firstAtMs)}` }

@@ -4,6 +4,7 @@ import type { ContractSnapshot } from "../contract/types.ts"
 import { defaultCheckCatalog } from "../mechanics/checks.ts"
 import { servoAt, type ServoPart } from "../mechanics/catalog.ts"
 import { ARM_JOINTS } from "./types.ts"
+import { cComment, GPIO, I2C_ADDRESS, int, num } from "../codegen/emit.ts"
 // How far above the pick and drop points the arm comes in (arm-reach checks the same height; the firmware lowers it until
 // both solve, for a design that fails that check).
 import { ARM_APPROACH_MM } from "./checks.ts"
@@ -30,7 +31,9 @@ export function armStartMs(servos: { rangeDeg: number; degPerS: number }[]): num
 }
 
 // A C float literal: always with a decimal point ("60f" isn't C).
-const f = (n: number) => { const t = String(Number(n.toFixed(3))); return `${/[.e]/.test(t) ? t : `${t}.0`}f` }
+// Every number goes through emit.ts num/int (S38): a value that isn't one stops the header.
+const f = (n: number) => { const t = String(Number(num(n, "an arm number").toFixed(3))); return `${/[.e]/.test(t) ? t : `${t}.0`}f` }
+const whole = (n: number) => String(int(n, "an arm channel or count"))
 const list = (xs: number[], fmt = f) => `{${xs.map(fmt).join(", ")}}`
 
 // The gripper opens to ARM_GRIP_OPEN_DEG, or as far as its servo turns.
@@ -78,8 +81,8 @@ export function armHeader(s: ContractSnapshot): string {
 		return r.degPerS
 	})
 	const speed = full.map((v) => v * ARM_SPEED_SHARE)
-	const pin = (sig: string) => (s.values.pins ?? []).find((p) => p.signal === sig)?.gpio ?? -1
-	const pwm = { i2cAddress: armPcaAddr(s) }
+	const pin = (sig: string) => int((s.values.pins ?? []).find((p) => p.signal === sig)?.gpio ?? -1, `pin ${sig}'s gpio`, ...GPIO)
+	const pwm = { i2cAddress: int(armPcaAddr(s), "the PCA9685's I2C address", ...I2C_ADDRESS) }
 	const by = (name: string) => arm.joints.find((j) => j.name === name)!
 	const lim = (k: "minDeg" | "maxDeg") => ARM_JOINTS.map((n) => by(n)[k])
 	const xyz = (p: { xMm: number; yMm: number; zMm: number }) => list([p.xMm, p.yMm, p.zMm])
@@ -97,18 +100,18 @@ export function armHeader(s: ContractSnapshot): string {
 		`#define ARM_SERVO_HZ ${ARM_SERVO_HZ}`,
 		`#define ARM_PERIOD_MS ${ARM_PERIOD_MS}`,
 		`#define ARM_RAMP_S ${f(ARM_RAMP_S)}`,
-		`#define ARM_REPEATS ${t.repeats}`,
+		`#define ARM_REPEATS ${whole(t.repeats)}`,
 		`#define ARM_START_MS ${armStartMs(servos.map((x, i) => ({ rangeDeg: x.part.rangeDeg, degPerS: full[i] })))}`,
 		`#define ARM_RAIL_V ${f(arm.railV)}`,
 		`#define ARM_GRIP_CLOSED_DEG ${f(grip.minDeg)}`,
 		`#define ARM_GRIP_OPEN_DEG ${f(grip.maxDeg)}`,
-		`// Servos in ARM_JOINTS order (${ARM_JOINTS.join(", ")}), then the gripper: ${servos.map((x) => `${x.name} ${x.part.mpn}`).join(", ")}.`,
-		`static const uint8_t ARM_CHANNEL[ARM_NS] = ${list(servos.map((x) => x.channel), String)};`,
+		`// ${cComment(`Servos in ARM_JOINTS order (${ARM_JOINTS.join(", ")}), then the gripper: ${servos.map((x) => `${x.name} ${x.part.mpn}`).join(", ")}.`)}`,
+		`static const uint8_t ARM_CHANNEL[ARM_NS] = ${list(servos.map((x) => x.channel), whole)};`,
 		`static const float ARM_MIN_DEG[ARM_NS] = ${list(servos.map((x) => x.minDeg))};`,
 		`static const float ARM_MAX_DEG[ARM_NS] = ${list(servos.map((x) => x.maxDeg))};`,
 		`static const float ARM_RANGE_DEG[ARM_NS] = ${list(servos.map((x) => x.part.rangeDeg))};`,
-		`static const uint16_t ARM_PULSE_US[ARM_NS][2] = {${servos.map((x) => `{${x.part.pulseUs![0]}, ${x.part.pulseUs![1]}}`).join(", ")}};`,
-		`// ${ARM_SPEED_SHARE * 100} % of each servo's no-load speed at ${arm.railV} V (catalog secPer60).`,
+		`static const uint16_t ARM_PULSE_US[ARM_NS][2] = {${servos.map((x) => `{${whole(x.part.pulseUs![0])}, ${whole(x.part.pulseUs![1])}}`).join(", ")}};`,
+		`// ${ARM_SPEED_SHARE * 100} % of each servo's no-load speed at ${num(arm.railV, "arm.railV")} V (catalog secPer60).`,
 		`static const float ARM_DEG_PER_S[ARM_NS] = ${list(speed)};`,
 		"// The geometry (src/arm/kinematics.ts conventions) and the brief's task.",
 		`#define ARM_TASK { {${f(by("base-yaw").linkMm)}, ${f(arm.base.shoulderZMm)}, ${f(by("shoulder").linkMm)}, ${f(by("elbow").linkMm)}, ${f(by("wrist-pitch").linkMm + by("wrist-roll").linkMm)}, ${list(lim("minDeg"))}, ${list(lim("maxDeg"))}}, ${xyz(t.pick)}, ${xyz(t.drop)}, ${f(ARM_APPROACH_MM)}, ${f(grip.maxDeg)}, ${f(grip.minDeg)}, ${ARM_GRIP_HOLD_MS}, ${ARM_SETTLE_MS} }`,

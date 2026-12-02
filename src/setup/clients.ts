@@ -1,14 +1,17 @@
 // `npx bringup-mcp add <client>`: Bringup's MCP server in another client's config (Claude Desktop, Cursor, VS Code,
 // Windsurf), the way that client reads it. Clients with their own `mcp add` (Claude Code, Codex CLI, Gemini CLI) are
 // added by running that command, at user scope so it works in every folder (--print shows it instead). The entry is
-// merged into the client's user config: other servers are kept, the old file is saved beside it as .bak, and a file
-// that isn't plain JSON (VS Code allows comments) is left alone, the snippet printed instead.
+// merged into the client's user config in place (src/setup/json-edit.ts): every other byte stays as it was, the write is
+// atomic, and the first time the original is saved beside it as <file>.bringup-<date>.bak, never overwritten. A file
+// that isn't plain JSON (VS Code allows comments), or that a rewrite would change (a key twice, a number a JSON reader
+// changes, a servers key that isn't an object), is left alone, the snippet printed instead.
 //
 // Public, in the engine.
 import { spawn } from "node:child_process"
-import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs"
+import { accessSync, constants, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, statSync } from "node:fs"
 import { homedir } from "node:os"
-import { delimiter, dirname, isAbsolute, join, relative, resolve } from "node:path"
+import { basename, delimiter, dirname, isAbsolute, join, relative, resolve } from "node:path"
+import { CONFIG_EDIT_MAX, JsonEditRefused, setMember, writeFileAtomic } from "./json-edit.ts"
 
 // The order a person is offered them in (`connect`'s question).
 export const CLIENTS = ["claude-code", "cursor", "vscode", "windsurf", "claude-desktop", "codex", "gemini"] as const
@@ -63,11 +66,41 @@ export function isolatedClientEnv(dir: string, base: NodeJS.ProcessEnv = process
 }
 
 // With BRINGUP_CONFIG_SANDBOX set, a config path outside it is refused before anything is read or written.
+// The path as given and the file a write would really land in (through symlinks, a dangling one too) must both lie
+// inside it: a link in the sandbox pointing at a real config outside is refused.
 export function sandboxProblem(path: string, env: NodeJS.ProcessEnv): string | null {
 	const box = env.BRINGUP_CONFIG_SANDBOX
 	if (!box) return null
-	const rel = relative(resolve(box), resolve(path))
-	return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel)) ? null : `${path} lies outside BRINGUP_CONFIG_SANDBOX (${box}): refused, nothing written`
+	const inside = (root: string, p: string) => {
+		const rel = relative(root, p)
+		return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel))
+	}
+	const realBox = realTarget(box)
+	if (inside(resolve(box), resolve(path)) && inside(realBox, realTarget(path))) return null
+	return `${path} lies outside BRINGUP_CONFIG_SANDBOX (${box}), itself or through a link: refused, nothing written`
+}
+
+// Where a write to path lands: symlinks followed (a dangling one by its link text), and for a file not there yet the
+// nearest existing folder's real path with the rest of the name.
+export function realTarget(path: string): string {
+	let cur = resolve(path)
+	const rest: string[] = []
+	for (let hops = 0; hops < 64; hops++) {
+		let st: ReturnType<typeof lstatSync> | null = null
+		try {
+			st = lstatSync(cur)
+		} catch {}
+		if (st?.isSymbolicLink()) {
+			cur = resolve(dirname(cur), readlinkSync(cur))
+			continue
+		}
+		if (st) return join(realpathSync(cur), ...rest)
+		const parent = dirname(cur)
+		if (parent === cur) break
+		rest.unshift(basename(cur))
+		cur = parent
+	}
+	return join(cur, ...rest)
 }
 
 export interface AddResult {
@@ -78,7 +111,8 @@ export interface AddResult {
 	message: string
 }
 
-export function addClient(client: Client, opts: { platform?: NodeJS.Platform; env?: NodeJS.ProcessEnv; printOnly?: boolean } = {}): AddResult {
+// beforeRename: tests make the write fail just before the file is replaced.
+export function addClient(client: Client, opts: { platform?: NodeJS.Platform; env?: NodeJS.ProcessEnv; printOnly?: boolean; beforeRename?: (tmp: string) => void } = {}): AddResult {
 	const platform = opts.platform ?? process.platform
 	if (isCliClient(client)) return { written: false, message: `${CLIENT_NAMES[client]} adds servers itself:\n\n  ${cliAddLine(client, platform)}\n` }
 	const env = opts.env ?? process.env
@@ -87,25 +121,88 @@ export function addClient(client: Client, opts: { platform?: NodeJS.Platform; en
 	if (outside) throw new Error(outside)
 	const show = `${path}:\n\n${snippet(client, platform)}\n`
 	if (opts.printOnly) return { written: false, path, message: `Add this to ${show}` }
-	let config: Record<string, unknown> = {}
-	if (existsSync(path)) {
-		const text = readFileSync(path, "utf8")
+	const byHand = (why: string) => ({ written: false, path, message: `${path} ${why}, so it was left as it is. Add this to it by hand:\n\n${snippet(client, platform)}\n` })
+	const want = entry(client, platform)
+	let link: ReturnType<typeof lstatSync> | null = null
+	try {
+		link = lstatSync(path)
+	} catch {}
+	// A link to nothing: writing would replace the link with a file (or create a file where the link points); neither is
+	// ours to decide.
+	if (link?.isSymbolicLink() && !existsSync(path)) return byHand("is a link to a file that isn't there")
+	// Hard links: replacing the file (the atomic rename) would leave the other names with the old text, and writing in
+	// place would give up the all-or-nothing write that every name shares; refused, as rare as it is.
+	if (link && statSync(path).nlink > 1) return byHand("has other hard links (one file under several names)")
+	const had = existsSync(path)
+	if (had && statSync(path).size > CONFIG_EDIT_MAX) return byHand(`is over ${CONFIG_EDIT_MAX / 1048576} MB, more than ${SERVER_NAME} edits in place`)
+	const text = had ? readFileSync(path, "utf8") : ""
+	let next: string
+	let replaced = false
+	if (!text.trim()) next = JSON.stringify({ [key]: { [SERVER_NAME]: want } }, null, 2) + "\n"
+	else {
+		let config: Record<string, unknown>
 		try {
-			config = text.trim() ? (JSON.parse(text) as Record<string, unknown>) : {}
-			if (!config || typeof config !== "object" || Array.isArray(config)) throw new Error("not an object")
+			config = JSON.parse(text) as Record<string, unknown>
 		} catch {
-			return { written: false, path, message: `${path} isn't plain JSON (comments?), so it was left as it is. Add this to it by hand:\n\n${snippet(client, platform)}\n` }
+			return byHand("isn't plain JSON (comments?)")
+		}
+		if (!config || typeof config !== "object" || Array.isArray(config)) return byHand("isn't a JSON object")
+		const servers = config[key]
+		if (servers !== undefined && (!servers || typeof servers !== "object" || Array.isArray(servers))) return byHand(`has a "${key}" that isn't an object`)
+		if (JSON.stringify((servers as Record<string, unknown> | undefined)?.[SERVER_NAME]) === JSON.stringify(want)) return { written: false, already: true, path, message: `${client}: Bringup is already in ${path}` }
+		replaced = Boolean(servers && SERVER_NAME in servers)
+		try {
+			next = setMember(text, [key, SERVER_NAME], want)
+		} catch (e) {
+			if (e instanceof JsonEditRefused) return byHand(`can't be changed without changing other values in it (${e.message})`)
+			throw e
 		}
 	}
-	const servers = (config[key] && typeof config[key] === "object" ? config[key] : {}) as Record<string, unknown>
-	const want = entry(client, platform)
-	if (JSON.stringify(servers[SERVER_NAME]) === JSON.stringify(want)) return { written: false, already: true, path, message: `${client}: Bringup is already in ${path}` }
-	const replaced = SERVER_NAME in servers
-	const backedUp = existsSync(path)
-	if (backedUp) copyFileSync(path, `${path}.bak`)
+	// Read-only means "leave it": a file the person made read-only (no write bit, or not writable by this user), or a
+	// folder this user can't write a new file into. The rename would otherwise replace it regardless of its mode.
+	if (!writable(path, had)) return byHand(had ? "is read-only" : "would go in a folder this user can't write to")
+	const backup = had ? firstBackup(path) : null
 	mkdirSync(dirname(path), { recursive: true })
-	writeFileSync(path, JSON.stringify({ ...config, [key]: { ...servers, [SERVER_NAME]: want } }, null, 2) + "\n")
-	return { written: true, path, message: `${client}: Bringup ${replaced ? "updated" : "added"} in ${path}${backedUp ? ` (the previous file is ${path}.bak)` : ""}; restart ${client === "vscode" ? "VS Code's MCP servers (MCP: List Servers)" : "the app"} to load it` }
+	try {
+		writeFileAtomic(path, next, { beforeRename: opts.beforeRename })
+	} catch (e) {
+		// Windows: an app holding its config open can refuse the replace (EPERM, EBUSY); the old file is whole.
+		const code = (e as NodeJS.ErrnoException).code
+		if (code === "EPERM" || code === "EBUSY" || code === "EACCES") return byHand(`couldn't be replaced (${code}: is the app holding it open?)`)
+		throw e
+	}
+	return { written: true, path, message: `${client}: Bringup ${replaced ? "updated" : "added"} in ${path}${backup ? ` (the original is kept as ${backup})` : ""}; restart ${client === "vscode" ? "VS Code's MCP servers (MCP: List Servers)" : "the app"} to load it` }
+}
+
+// Whether a config may be written: the file itself (its write bits, and this user's access), or for a new file the
+// nearest folder that exists (mkdir makes the rest inside it).
+function writable(path: string, had: boolean): boolean {
+	try {
+		if (had) {
+			if ((statSync(path).mode & 0o222) === 0) return false
+			accessSync(path, constants.W_OK)
+			return true
+		}
+		let dir = dirname(resolve(path))
+		while (!existsSync(dir) && dirname(dir) !== dir) dir = dirname(dir)
+		accessSync(dir, constants.W_OK)
+		return true
+	} catch {
+		return false
+	}
+}
+
+// The original file, saved once beside it as <file>.bringup-<date>.bak: when such a backup exists already (an earlier
+// write), it is kept and nothing is copied, so the oldest original survives; the person's own .bak is never touched.
+// Returns the new backup's path, or null when one was there.
+export function firstBackup(path: string, now = new Date()): string | null {
+	const prefix = `${basename(path)}.bringup-`
+	try {
+		if (readdirSync(dirname(path)).some((f) => f.startsWith(prefix) && f.endsWith(".bak"))) return null
+	} catch {}
+	const bak = `${path}.bringup-${now.toISOString().slice(0, 10)}.bak`
+	copyFileSync(path, bak, constants.COPYFILE_EXCL)
+	return bak
 }
 
 // A client CLI's run: its exit code and what it printed. Injectable, so tests never start a real client.
@@ -272,7 +369,7 @@ export async function addCliClient(client: CliClient, run: Runner, platform: Nod
 export async function addCli(argv: string[], say: { out: (m: string) => void; err: (m: string) => void } = { out: (m) => console.log(m), err: (m) => console.error(m) }, run: Runner = realRunner()): Promise<number> {
 	const client = argv.find((a) => !a.startsWith("-"))
 	if (!client || !(CLIENTS as readonly string[]).includes(client)) {
-		say.err(`usage: npx bringup-mcp add <${CLIENTS.join("|")}> [--print]\n  puts Bringup's MCP server in that client (a config file is kept as .bak; Claude Code, Codex and Gemini through their own mcp add); --print only shows it`)
+		say.err(`usage: npx bringup-mcp add <${CLIENTS.join("|")}> [--print]\n  puts Bringup's MCP server in that client (a config file is changed in place, its original kept once as <file>.bringup-<date>.bak; Claude Code, Codex and Gemini through their own mcp add); --print only shows it`)
 		return client ? 2 : 0
 	}
 	try {

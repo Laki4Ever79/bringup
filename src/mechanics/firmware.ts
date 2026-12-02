@@ -4,6 +4,7 @@ import { defaultCheckCatalog } from "./checks.ts"
 import { TURN_CLEARANCE_MM, brakeMm, drivenDecel, cruiseDuty, loadedSpeedMps, massAndCom, mounts, onWheelsShare, payloadMount, turnStopMm, drivenWheels, isSkid, SKID_TURN_SIM_SHARE, skidEffectiveTrackMm, skidTurnWheelMps } from "./model.ts"
 import { checkBoards, withAssembly } from "./assembly.ts"
 import { macroName, sensorDriver } from "../codegen/firmware.ts"
+import { GPIO, I2C_ADDRESS, definesOnly, fixed, int } from "../codegen/emit.ts"
 
 // The rover firmware's header (templates/fw-rover/include/hw_pins.h), from the contract: the driver's and the bus's
 // pins, and the control numbers the mechanics fix. Stop distance: the brief's distance from the wall plus 1.5× (the
@@ -55,7 +56,7 @@ export function roverHeader(s: ContractSnapshot): string {
 		const missing = [!motor && `motor ${mech.drive.motor}`, !wheel && `wheel ${mech.drive.wheel}`, !pack && `battery ${mech.battery.pack}`, !sensor && `sensor ${mech.sensor.module}`].filter(Boolean)
 		throw new Error(`rover firmware not built: ${missing.join(", ")} not in catalog/mechanics.json (the mechanics design must name catalog parts)`)
 	}
-	const pin = (sig: string) => (v.pins ?? []).find((p) => p.signal === sig)?.gpio ?? -1
+	const pin = (sig: string) => int((v.pins ?? []).find((p) => p.signal === sig)?.gpio ?? -1, `pin ${sig}'s gpio`, ...GPIO)
 	const r = wheel.diameterMm / 2000
 	const speed = motion.speedMps
 	// Cruise duty on the motor's load line (model.ts cruiseDuty, the same model as the "Top speed" and "Cruise duty"
@@ -96,7 +97,7 @@ export function roverHeader(s: ContractSnapshot): string {
 		`#define ROVER_CRUISE_DUTY ${cruise.toFixed(3)}f`,
 		`#define ROVER_TURN_MS ${turnMs}`,
 		// Wheel encoders on GPIOs: the turn and the straight close on their counts (rover.h); the same three eighths of a turn.
-		...((cpr) => (cpr && ["ENC_LA", "ENC_RA"].every((sig) => pin(sig) >= 0) ? [...(quadratureWired(v.pins) ? ["#define ROVER_ENC_QUADRATURE 1"] : []), `#define ROVER_ENC_COUNTS_PER_REV ${cpr.toFixed(1)}f`, `#define ROVER_TURN_COUNTS ${turnCounts((3 * Math.PI) / 4, countTrackMm, wheel.diameterMm, cpr)}`, `#define ROVER_HOLD_GAIN ${HOLD_GAIN}f`, `#define ROVER_MM_PER_COUNT ${((Math.PI * wheel.diameterMm) / cpr).toFixed(4)}f`, `#define ROVER_TRACK_MM ${countTrackMm.toFixed(1)}f`, ...(mech.drive.turnScale !== undefined ? [`#define ROVER_TURN_SCALE ${mech.drive.turnScale.toFixed(5)}f`] : []), ...(mech.drive.coastMm !== undefined ? [`#define ROVER_COAST_MM ${mech.drive.coastMm.toFixed(1)}f`] : []), ...(mech.drive.wheelScale !== undefined ? [`#define ROVER_WHEEL_SCALE ${mech.drive.wheelScale.toFixed(5)}f`] : []), `#define ROVER_GOTO_MIN_DUTY ${(GOTO_MIN_SHARE * cruise).toFixed(3)}f`, `#define ROVER_GOTO_GAP_MM ${OPPONENT_GAP_MM}`, `#define ROVER_BACK_COUNTS ${Math.round((TURN_CLEARANCE_MM / (Math.PI * wheel.diameterMm)) * cpr)}`] : []))(countsPerRev(motor, quadratureWired(v.pins))),
+		...((cpr) => (cpr && ["ENC_LA", "ENC_RA"].every((sig) => pin(sig) >= 0) ? [...(quadratureWired(v.pins) ? ["#define ROVER_ENC_QUADRATURE 1"] : []), `#define ROVER_ENC_COUNTS_PER_REV ${cpr.toFixed(1)}f`, `#define ROVER_TURN_COUNTS ${turnCounts((3 * Math.PI) / 4, countTrackMm, wheel.diameterMm, cpr)}`, `#define ROVER_HOLD_GAIN ${HOLD_GAIN}f`, `#define ROVER_MM_PER_COUNT ${((Math.PI * wheel.diameterMm) / cpr).toFixed(4)}f`, `#define ROVER_TRACK_MM ${countTrackMm.toFixed(1)}f`, ...(mech.drive.turnScale !== undefined ? [`#define ROVER_TURN_SCALE ${fixed(mech.drive.turnScale, 5, "mechanics.drive.turnScale")}f`] : []), ...(mech.drive.coastMm !== undefined ? [`#define ROVER_COAST_MM ${fixed(mech.drive.coastMm, 1, "mechanics.drive.coastMm")}f`] : []), ...(mech.drive.wheelScale !== undefined ? [`#define ROVER_WHEEL_SCALE ${fixed(mech.drive.wheelScale, 5, "mechanics.drive.wheelScale")}f`] : []), `#define ROVER_GOTO_MIN_DUTY ${(GOTO_MIN_SHARE * cruise).toFixed(3)}f`, `#define ROVER_GOTO_GAP_MM ${OPPONENT_GAP_MM}`, `#define ROVER_BACK_COUNTS ${Math.round((TURN_CLEARANCE_MM / (Math.PI * wheel.diameterMm)) * cpr)}`] : []))(countsPerRev(motor, quadratureWired(v.pins))),
 		// The robot's IMU (role imu, the LSM6DS3TR-C; the user, 17 Nov 2026: "Every robot"): the turn closes on the gyro's
 		// heading, the same three eighths of a turn the counts aim for (rover_enc.h; hw_board.cpp reads it).
 		...((v.parts ?? []).some((p) => p.role === "imu") ? ["#define IMU_LSM6DS3 1", `#define ROVER_TURN_RAD ${((3 * Math.PI) / 4).toFixed(4)}f`] : []),
@@ -120,12 +121,12 @@ export function roverHeader(s: ContractSnapshot): string {
 		...(mech.safety?.start?.matchS ? [`#define MATCH_MS ${Math.round(mech.safety.start.matchS * 1000)}UL`] : []),
 		// What else the rover firmware drives and reads, named as the product firmware names them so the same checks
 		// apply: the status LED (a 1 Hz heartbeat) and the payload sensor hw_board.cpp reads (SHT40 or SHTC3).
-		...(v.pins ?? []).filter((p) => p.signal === "STATUS_LED").map((p) => `#define PIN_STATUS_LED ${p.gpio}`),
+		...(v.pins ?? []).filter((p) => p.signal === "STATUS_LED").map((p) => `#define PIN_STATUS_LED ${int(p.gpio, "pin STATUS_LED's gpio", ...GPIO)}`),
 		// Servos and a spare motor through a PCA9685 on the I2C bus (circuit.ts servoOutputs; pca9685.h): its address
 		// (A0-A5 low), the servo count on channels 0.., and the spare motor on channels 2 and 3.
-		...((pwm) => (pwm ? [`#define PCA9685_ADDR 0x${(pwm.i2cAddress ?? 0x40).toString(16)}`, `#define SERVO_COUNT ${(v.parts ?? []).filter((p) => p.role === "servo").slice(0, 2).length}`, ...((v.parts ?? []).filter((p) => p.role === "motor-driver").length > 1 && v.mechanics?.drive.kind !== "skid4" ? ["#define SPARE_MOTOR_CH 2"] : [])] : []))((v.parts ?? []).find((p) => p.role === "pwm-driver") as { i2cAddress?: number } | undefined),
+		...((pwm) => (pwm ? [`#define PCA9685_ADDR 0x${int(pwm.i2cAddress ?? 0x40, "the PCA9685's I2C address", ...I2C_ADDRESS).toString(16)}`, `#define SERVO_COUNT ${(v.parts ?? []).filter((p) => p.role === "servo").slice(0, 2).length}`, ...((v.parts ?? []).filter((p) => p.role === "motor-driver").length > 1 && v.mechanics?.drive.kind !== "skid4" ? ["#define SPARE_MOTOR_CH 2"] : [])] : []))((v.parts ?? []).find((p) => p.role === "pwm-driver") as { i2cAddress?: number } | undefined),
 		// A link's pins (a UART's TX and RX), as the product firmware's pins.h names them: link.h opens the UART on them.
-		...(v.pins ?? []).filter((p) => (v.links ?? []).some((l) => p.signal === `${l.id}_TX` || p.signal === `${l.id}_RX`)).map((p) => `#define ${macroName(p.signal)} ${p.gpio}`),
+		...(v.pins ?? []).filter((p) => (v.links ?? []).some((l) => p.signal === `${l.id}_TX` || p.signal === `${l.id}_RX`)).map((p) => `#define ${macroName(p.signal)} ${int(p.gpio, `pin ${macroName(p.signal)}'s gpio`, ...GPIO)}`),
 		// Every other contract pin, as the product firmware's pins.h names it (PIN_<SIGNAL>), so the firmware's pin table
 		// covers the whole pin map: the rover code leaves them alone (native USB, a button), but the pin check no longer
 		// sees "firmware drives BUTTON on ?", a finding no agent can fix (real rover run 8, 15 Nov: the run ended
@@ -133,11 +134,11 @@ export function roverHeader(s: ContractSnapshot): string {
 		...(v.pins ?? [])
 			.filter((p) => !["MOT_AIN1", "MOT_AIN2", "MOT_BIN1", "MOT_BIN2", "I2C_SDA", "I2C_SCL", "STATUS_LED"].includes(p.signal) && !(v.links ?? []).some((l) => p.signal === `${l.id}_TX` || p.signal === `${l.id}_RX`))
 			.filter((p, i, all) => all.findIndex((q) => q.signal === p.signal) === i)
-			.map((p) => `#define ${macroName(p.signal)} ${p.gpio}`),
+			.map((p) => `#define ${macroName(p.signal)} ${int(p.gpio, `pin ${macroName(p.signal)}'s gpio`, ...GPIO)}`),
 		// The payload sensor hw_board.cpp reads, as the product firmware's pins.h names it (SHT40 or SHTC3; real rover run
 		// 10, 15 Nov: the architect picked the SHTC3, which the rover firmware couldn't read).
 		...((d) => (d ? [`#define SENSOR_${d} 1`] : []))(sensorDriver((v.parts ?? []).find((p) => p.role === "sensor")?.mpn ?? "")),
 		"",
 	]
-	return lines.join("\n")
+	return definesOnly(lines.join("\n"), "hw_pins.h")
 }

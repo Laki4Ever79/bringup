@@ -38,7 +38,8 @@ import { detectEnvironment, type Env } from "./tools/env.ts"
 import { BUILDER_TOOLS, createStubBuilders, missingBuilders } from "./tools/stubs.ts"
 import { createBench, type Bench, type BenchOptions } from "./agents/bench.ts"
 import type { Bridge, BridgeHello } from "./tools/bench-bridge.ts"
-import { appendUsage } from "./inference/usage.ts"
+import { appendUsage, readSpend } from "./inference/usage.ts"
+import { RunCostCap } from "./inference/run-cap.ts"
 import { recordRun, runSource } from "./modules/library.ts"
 import { rosAfterRun } from "./ros/after-run.ts"
 import { runScorecardCourse, SCORECARD_FILE, wantsScorecard } from "./tools/drive.ts"
@@ -50,6 +51,9 @@ export interface RunOptions {
 	outDir: string
 	approvalTimeoutMs?: number
 	maxRevisions?: number
+	// --max-cost <usd>: the run's own spend cap (inference/run-cap.ts); a model call that would pass it stops the run as
+	// "needs you". Unset: no cap but the machine-wide one (spend.ts).
+	maxCostUsd?: number
 	timeoutMs?: number
 	env?: Env
 	// Derive board, enclosure and firmware from the contract instead of running the hardware tools.
@@ -101,6 +105,8 @@ export interface RunResult {
 	settled: boolean
 	// What else held an unsettled design (report.ts heldBy): grounding findings, failed or unfinished builds, approvals.
 	held?: string[]
+	// Stopped unsettled because it needs a person (agents/loops.ts, --max-cost): what to decide.
+	needsYou?: string
 	outDir: string
 	revision: number
 	violations: Violation[]
@@ -182,7 +188,12 @@ export async function runDesign(opts: RunOptions): Promise<RunResult> {
 		console.error(`[bringup] stopping the run: ${reason}`)
 		stopOnLimit({ settled: false, revision: state.contract.revision })
 	}
-	startRuntime(state, inferenceConfig(opts.mock, opts.scripts ?? mockScripts(), onFailure, (r) => appendUsage(opts.outDir, r)), join(opts.outDir, "trace.jsonl"))
+	const costCap = opts.maxCostUsd !== undefined ? new RunCostCap(opts.maxCostUsd, (reason) => {
+		console.error(`[bringup] stopping the run: ${reason}`)
+		if (state.onNeedsYou) state.onNeedsYou(reason, true)
+		else state.needsYou = reason
+	}, (({ usd, unknownCalls }) => ({ usd: usd ?? 0, unknownCalls }))(readSpend(opts.outDir))) : null
+	startRuntime(state, inferenceConfig(opts.mock, opts.scripts ?? mockScripts(), onFailure, (r) => (appendUsage(opts.outDir, r), costCap?.record(r)), costCap ? (model) => costCap.gate(model) : undefined), join(opts.outDir, "trace.jsonl"))
 
 	// First, so the one Cloud session sees every participant join and every event (null without a key).
 	const cloud = startCloudSession(() => state.getParticipants())
@@ -352,7 +363,7 @@ export async function runDesign(opts: RunOptions): Promise<RunResult> {
 	files?.close()
 	linked?.close()
 	steerDesk.close()
-	emit(makeEvent("run.ended", engineer.getId(), { settled: (latest as Settlement | null)?.settled ?? outcome.settled, revision: state.contract.revision }), engineer.getId())
+	emit(makeEvent("run.ended", engineer.getId(), { settled: (latest as Settlement | null)?.settled ?? outcome.settled, revision: state.contract.revision, ...(state.needsYou && !((latest as Settlement | null)?.settled ?? outcome.settled) ? { needsYou: state.needsYou } : {}) }), engineer.getId())
 	requests.close()
 	decisions.close()
 	await bench?.close()
@@ -374,6 +385,7 @@ export async function runDesign(opts: RunOptions): Promise<RunResult> {
 		// The ones that hold the design; the report lists the warnings too.
 		violations: blocking(checkConsistency(state.contract.snapshot(), state.artifacts, readBrief(opts.outDir), { library: state.library })),
 		held: settled ? [] : heldBy(state),
+		...(state.needsYou && !settled ? { needsYou: state.needsYou } : {}),
 		reportPath,
 	}
 }

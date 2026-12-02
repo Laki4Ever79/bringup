@@ -1,6 +1,72 @@
 # Changelog
 
-## 0.2.4 (unreleased)
+## 0.4.1 (2 Dec 2026)
+
+### Release notes: what changes for you
+- **`connect` without a terminal no longer adds Oposum to your AI agents.** A script or CI job that ran `connect` and
+  relied on it now needs `--yes` (every agent found) or `--clients=<list>` (the ones named).
+- **Agent config backups are now `<file>.bringup-<date>.bak`,** written once: the first original is kept, never
+  overwritten by a later run. Configs are changed in place, atomically.
+- **A spend cap for a run:** `--max-cost <usd>` on the CLI, `maxCostUsd` on the MCP's `start_design` and
+  `continue_design`. Before a model call that would pass it, the run stops as "needs you" and says so. Without it
+  nothing changes.
+
+### Designs and runs
+- A run that keeps going round without clearing any of its open problems stops and asks you, instead of spending on
+  iterations that change nothing.
+- A part's reason says what the part does in plain words and no longer quotes your brief; reasons read back over the MCP
+  are shown without brief quotes too.
+- A 3D printer's own checks: thermal runaway, the hotend fan, heater switches and the bed plug.
+- More footprints drawn from their makers' own land patterns.
+
+### Security
+- Pairing with Studio: answers from Studio are bounded, and Studio's text is printed and saved as printable text only.
+- The connector and the agent-config writer are hardened: links and refused replaces leave a config file alone.
+- Studio's GitHub webhook acts on a removal only after GitHub confirms it.
+- Generated code: names and values from a system spec or a contract read from disk are checked where they enter (the
+  spec check, the board's link check, and a full shape check, reference designators and signal names included, for
+  every contract read from a file). The firmware headers, link code, DSDL files, grblHAL settings, FluidNC config, the
+  Python reader, the compliance list, the board's circuit file and the ROS package write them only as checked names,
+  checked numbers or escaped text. `bringup ros` checks the run's contract and chassis spec first, and the assembly
+  pictures read only files inside their own folder.
+- A system started from Studio, free draft or real, needs your yes on the machine, and a yes is for one mode: a yes
+  given for a free draft never starts a real-model run, and a real run's yes is never spent on a free draft.
+- The secret scan keeps a bounded budget per synced file and per account, at every archive depth.
+
+## 0.4.0 (2 Dec 2026)
+
+**One command to connect, and any AI agent.** `npx -y bringup-mcp connect` sets up what's missing (the login to Oposum
+Studio, Oposum in your AI agents, the board tools) and then listens for Studio; `listen` is listen-only. It works with
+Claude Code, Codex, Gemini and the config-file agents (Cursor, VS Code, Windsurf, Claude Desktop), and a no is
+remembered.
+
+- **Team part libraries:** a team's `oposum-library/` folder (or its GitHub repo, through Studio) with preferred and
+  banned parts. The catalog takes preferred parts first and drops banned ones; plain checks flag off-library parts.
+  Owner, admin and member roles in Studio.
+- **Design history:** every settled revision is committed into the run's own local git repository, with its changes
+  and checks; `design_history` lists them over the MCP.
+- **The secret scan reads archives:** zip and tar members, compressed streams and git packs are scanned file by file,
+  and formats it can't read are held, not passed.
+- Warnings never hold a design: packaging, reviews and change control count only blocking findings.
+- Studio: readers of a shared design get only what an allowlist names (parts, events, files); the plan drawing works on
+  a phone.
+
+## 0.3.0 (1 Dec 2026)
+
+**Your machine, connected to Oposum Studio.** `npx bringup-mcp login` pairs this computer with Studio, and runs the MCP
+starts stream to it. Studio can plan, start and continue designs on your machine, but nothing that spends runs without
+your yes there (`bringup approve <plan>`), within this machine's own daily limits (`bringup studio-runs`).
+
+- What leaves your machine is cleaned first: the home folder, user and host names and the run's own path are stripped
+  from text files; build and install trees and logs never sync; firmware passwords and secret files are held.
+- A built firmware image carries no path of the machine that built it.
+- Studio's copy of a design never supplies the firmware your machine builds.
+- `bringup logout` cancels the machine's token in Studio.
+- Boards: no copper under a part whose datasheet forbids it, shown as a named zone on the close-up and a warning in
+  the report.
+- Includes everything listed under 0.2.4, which was not published on its own.
+
+## 0.2.4 (not published on its own; shipped in 0.3.0)
 
 **A new name: Oposum** (was Bringup), coming soon at oposum.dev, with Oposum Studio at studio.oposum.dev. Every page and the docs use it; the npm package, the commands, the MCP
 server name and the `BRINGUP_*` settings keep their names for now and will gain compatible new ones in a later release.

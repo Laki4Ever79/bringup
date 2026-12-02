@@ -5,6 +5,7 @@ import { createBringupMcpServer } from "./server.ts"
 import { readToken } from "../connector/login.ts"
 import { releaseListenerLock, runsRoot, startMachineListener } from "../connector/machine.ts"
 import { startLocalSim } from "../connector/sim-cache.ts"
+import { printableLines } from "../connector/safe-text.ts"
 import { bringupHome } from "../tools/env.ts"
 
 // stdout carries the MCP protocol, so our own logging goes to stderr. Runs are child processes with
@@ -43,7 +44,8 @@ const token = readToken()
 // The simulation for Studio's page runs on this machine too, where the hub is installed (a clone): its port goes to
 // Studio with every poll (src/connector/sim-cache.ts).
 if (token && process.env.BRINGUP_STUDIO_LISTEN !== "off") {
-	const log = (m: string) => console.error(`bringup mcp: ${m}`)
+	// The listener's log can carry Studio's text (an error it answered): printable characters only (audit S36a).
+	const log = (m: string) => console.error(`bringup mcp: ${printableLines(m)}`)
 	const sim = process.env.BRINGUP_STUDIO_SIM === "off" ? null : await startLocalSim({ url: token.url, token: token.token, account: token.account, outRoot, log })
 	if (!startMachineListener({ url: token.url, token: token.token, account: token.account, home: bringupHome(), outRoot, launch, log, simPort: sim?.port })) await sim?.close()
 }

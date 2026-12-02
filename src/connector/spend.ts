@@ -73,6 +73,17 @@ export function takeRealRun(file: string, planId: string, now = new Date()): { o
 	write(file, s, now)
 	return { ok: true }
 }
+// May Studio start this mock system here now (S37)? It spends nothing, but it builds what Studio sent: each board's link.h
+// is generated from the spec and compiled in a mock too. So it waits for the person's yes on this machine, whatever the
+// real-run setting, and uses that yes up.
+export function takeBuildYes(file: string, planId: string, now = new Date()): { ok: true } | { ok: false; reason: string; needsYes: true } {
+	const s = read(file)
+	const yes = s.approved.find((a) => a.id === planId && a.at <= now.getTime() && now.getTime() - a.at <= YES_TTL_MS)
+	if (!yes) return { ok: false, needsYes: true, reason: `waiting for your yes on this machine: a system from Studio builds firmware from its spec here, so run \`${approveCommand(planId)}\` there (or approve plan ${planId} in Claude Code), then start again` }
+	s.approved = s.approved.filter((a) => a.id !== planId)
+	write(file, s, now)
+	return { ok: true }
+}
 export function takeAsk(file: string, now = new Date()): { ok: true } | { ok: false; reason: string } {
 	const s = read(file)
 	const today = (s.used[day(now)] ??= { real: 0, asks: 0 })

@@ -1,6 +1,7 @@
 import { connectivityOf } from "./connectivity.ts"
 import type { ContractSnapshot } from "./types.ts"
 import { mcuProfileOf } from "../mcu/profile.ts"
+import { REVISION, int, mdCell } from "../codegen/emit.ts"
 
 // A compliance checklist for the design, from what the design and its firmware do: where it stands against the US FCC
 // module grant and the EU rules for radio products. Each item says met, open (work left) or check (it depends on how
@@ -71,10 +72,11 @@ export function complianceItems(s: ContractSnapshot): ComplianceItem[] {
 export function complianceMarkdown(s: ContractSnapshot): string {
 	const items = complianceItems(s)
 	const mark = { met: "met", open: "**open**", check: "check" }
-	const rows = items.map((i) => `| ${i.rule} | ${i.item} | ${mark[i.status]} | ${i.why} |`)
+	// Each cell one line, its | escaped; the revision a whole number (S38).
+	const rows = items.map((i) => `| ${mdCell(i.rule)} | ${mdCell(i.item)} | ${mark[i.status]} | ${mdCell(i.why)} |`)
 	const n = (st: ComplianceStatus) => items.filter((i) => i.status === st).length
 	return [
-		`# Compliance checklist (revision ${s.revision})`,
+		`# Compliance checklist (revision ${int(s.revision, "the revision", ...REVISION)})`,
 		"",
 		`${n("met")} met, ${n("open")} open, ${n("check")} to check. Generated from the design and its firmware. Not legal advice: a compliance professional decides; this says what the design can show.`,
 		"",

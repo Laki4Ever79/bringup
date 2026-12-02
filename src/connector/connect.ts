@@ -7,7 +7,8 @@
 //   3. board tools: the same install as `setup board` (~1 GB, about half a minute), asked once.
 // On a machine where nothing is missing it goes straight to listening, with no prompt and no extra output.
 // Flags: --yes (all detected clients, and the tools), --clients=a,b (exactly those), --no-tools, --no-listen (stop
-// after setup: scripts and tests). With no terminal and no flag: all detected clients, no download (its command said).
+// after setup: scripts and tests). With no terminal and no flag: no agent is changed (what would be added is said, with
+// the flag that adds it), no download (its command said); login and listening go ahead.
 //
 // Everything outside (login, the client CLIs, the tools install, the listener) comes in through ConnectDeps, so tests
 // run it with fakes. Public, in the engine: never imports src/dashboard or cloud/.
@@ -100,6 +101,7 @@ export const CONNECT_USAGE = `usage: npx -y bringup-mcp connect [--url <studio>]
     3. offers the board tools (~1 GB, about half a minute; the same as npx -y bringup-mcp setup board)
   --yes         every agent found, and the board tools, without asking
   --clients=a,b exactly these agents
+  with no terminal to ask on and neither flag, no agent is changed (it says what --yes would add)
   --no-tools    skip the board tools
   --no-listen   stop after the setup (listen later with npx bringup-mcp listen)`
 
@@ -189,7 +191,12 @@ export async function connectCommand(argv: string[], d: ConnectDeps): Promise<nu
 					chosen = pick
 					// The ones left out are remembered: not asked again (--clients= or --yes adds them later).
 					memo.declinedClients = [...(memo.declinedClients ?? []), ...offer.filter((c) => !chosen.includes(c))]
-				} else d.say.out(`bringup: no terminal to ask on, so Oposum goes into every agent found: ${offer.map((c) => CLIENT_NAMES[c]).join(", ")} (--clients=… picks)`)
+				} else {
+					// No one to ask: nothing is added on their behalf (an AI agent running this for its user is such a caller).
+					// Nothing is remembered either: no answer is no "no".
+					d.say.out(`bringup: no terminal to ask on, so no AI agent was changed. Oposum would go into: ${offer.map((c) => CLIENT_NAMES[c]).join(", ")}; add them with --yes (every agent found) or --clients=${offer.join(",")}`)
+					chosen = []
+				}
 			}
 			for (const c of chosen) {
 				try {

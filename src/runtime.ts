@@ -30,6 +30,13 @@ export class BringupState extends RuntimeState {
 	stopped: string | null = null
 	// Ends the run now with a reason (run.ts sets it): an agent that halted twice (common.ts), like the provider's limit.
 	onStop: ((reason: string) => void) | null = null
+	// The run stopped unsettled because it needs a person (agents/loops.ts: a loop the one try didn't break; run.ts: the
+	// --max-cost cap), in plain words; null otherwise. The consistency participant sets onNeedsYou: it ends the run so.
+	needsYou: string | null = null
+	// sticky: it stays for the run (the --max-cost stop): a change request is answered with it, not run.
+	onNeedsYou: ((summary: string, sticky?: boolean) => void) | null = null
+	// One line per loop the run stopped on, for the report (agents/loops.ts loopLine: grep "^Loop: ").
+	readonly loops: string[] = []
 	// How many times each agent halted in this run (common.ts: restarted once, then the run ends).
 	halts = new Map<string, number>()
 	readonly artifacts: Artifacts = {}

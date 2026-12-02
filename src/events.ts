@@ -67,7 +67,7 @@ export interface Payloads {
 	// Once per run, when a team's part library (oposum-library/) was found: where, at which git commit, and how it read.
 	// found: which of --library, the brief's folder, the cwd or the run's out folder located it.
 	"library.used": { dir: string; commit: string | null; dirty: boolean; preferred: number; banned: number; problems: number; problemList: { file: string; line: number; why: string }[]; found: "flag" | "brief" | "cwd" | "out" }
-	"run.ended": { settled: boolean; revision: number }
+	"run.ended": { settled: boolean; revision: number; needsYou?: string }
 	// An engineer change request (requests.jsonl, line N = req-N) as it is forwarded to the agents.
 	// source: the request came from a saved file (runner/file-sync.ts): its path in the out dir, the contract revision
 	// it was generated at, and the mapped differences.
@@ -106,7 +106,11 @@ export interface Payloads {
 	// The design is consistent and quiet; the brief reviewer judges it before it settles.
 	"design.ready": { revision: number; round: number }
 	"review.completed": { revision: number; verdict: ReviewVerdict; findings: ReviewFinding[] }
-	"design.settled": { revision: number; settled: boolean }
+	// needsYou: it ended unsettled because it needs a person (a loop the one try didn't break, the --max-cost cap): what
+	// to decide, in plain words.
+	"design.settled": { revision: number; settled: boolean; needsYou?: string }
+	// The one try to break a loop (agents/loops.ts): the "loop" violation the owners get in the consistency report.
+	"consistency.loop": { revision: number; loop: "flip-flop" | "stall"; violation: Violation }
 	// The run's history (src/runner/history-repo.ts): a settled revision committed into <out>/history, or why not ("no git",
 	// once per run; "nothing changed"; "failed: <why>"). History never fails a run.
 	"history.committed": { revision: number; sha: string }

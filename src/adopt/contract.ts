@@ -1,4 +1,5 @@
 // From an adopted repo to a Bringup design contract, and back: `infer` turns a board (and the firmware build that
+import { checkedSnapshot } from "../contract/checked.ts"
 // fits it) into contract values, validated by the contract's own rules; `checkAgainst` reads the repo as it is now
 // into Bringup artifacts and runs Bringup's cross-domain checks against the agreed contract, plus a field-by-field
 // diff of what moved. So an existing repo gets the same contract and the same checks as a design Bringup made.
@@ -290,7 +291,7 @@ export function checkAgainst(repo: string, dir: string): CheckResult[] {
 	const variants = firmwareVariants(repo)
 	const out: CheckResult[] = []
 	for (const entry of readIndex(dir)) {
-		const snapshot = JSON.parse(readFileSync(join(dir, entry, "contract.json"), "utf8")) as ContractSnapshot
+		const snapshot = checkedSnapshot(join(dir, entry, "contract.json"))
 		const links = JSON.parse(readFileSync(join(dir, entry, "links.json"), "utf8")) as Links
 		const a = artifactsOf(repo, links, snapshot, variants)
 		if (!a) {

@@ -450,7 +450,10 @@ function prose(v: string, word: string, tail: string, text: string, index: numbe
 }
 function passwordRule(raw: string, lang: Lang): boolean {
 	if (lang === "other" || COMMENT_LINE.test(raw)) return false
+	WORK.hinted++
 	const text = stripComments(raw, lang)
+	// A comment taken off is a pass over the line's characters.
+	if (text !== raw) WORK.judged += raw.length
 	// WiFi.begin("ssid", "password"), WiFi.begin(ssid, "password"), WiFi.softAP("ap", "password"): the second literal.
 	// Each pattern below only where its literal part is (a cheap includes): a hinted line pays for the ones it can match.
 	const wb = text.includes("WiFi.") ? WIFI_CALL.exec(text) : null
@@ -468,23 +471,30 @@ function passwordRule(raw: string, lang: Lang): boolean {
 	// PW_TAIL reaches its ':', '=' or quote within PW_TAIL_REACH characters of the name, so a name whose next such
 	// character is farther can't match (fix round 1, C1: a line of "psk psk … =" ran PW_TAIL at every word). The next
 	// one is found once per stretch of the line, not once per name.
-	let next = -1
+	let next = -1, names = 0
 	for (let m = PW_NAME.exec(text); m; m = PW_NAME.exec(text)) {
 		WORK.hits++
+		names++
 		const p = m.index + m[0].length
 		if (p > next) {
 			PW_STOP.lastIndex = p
 			next = PW_STOP.exec(text)?.index ?? Infinity
 		}
 		if (next - p > PW_TAIL_REACH) {
-			if (next === Infinity) break
+			// The rest of the line searched for a ':', '=' or quote: charged as its characters judged.
+			if (next === Infinity) { WORK.judged += text.length - p; break }
 			PW_NAME.lastIndex = Math.max(PW_NAME.lastIndex, next - PW_TAIL_REACH - 10)
 			continue
 		}
-		if (!wholeWord(text, m.index, m[0])) continue
+		// A name inside a longer word (passes, bypass) is looked at around it: measured about a tail's work.
+		if (!wholeWord(text, m.index, m[0])) { WORK.tails++; continue }
 		PW_TAIL.lastIndex = p
+		WORK.tails++
 		const t = PW_TAIL.exec(text)
 		if (!t) continue
+		// A tail that matched is read again (its last word, the quote after it), its name part once more: charged by
+		// their characters.
+		WORK.judged += t[0].length + t[1].length
 		// `name "value"` (no = or :) is an assignment only in `#define NAME "value"`; elsewhere it is prose or a call.
 		// C has no quoted names: `ok ? "PASS" : "FAIL"` is a ternary of strings.
 		if (lang === "code" && QUOTE_CHAR.test(text[m.index + m[0].length + t[1].length] ?? "")) continue
@@ -492,8 +502,12 @@ function passwordRule(raw: string, lang: Lang): boolean {
 		const lastWord = t[1] ? (t[1].match(LAST_WORD)?.[0] ?? "").toLowerCase() : ""
 		if (t[1] && PW_NOT_VALUE.test(lastWord) && !PW_WORD_END.test(lastWord)) continue
 		const val = pwValue(text, PW_TAIL.lastIndex, lang)
+		// The value is read from the rest of the line (up to a comment or its end): charged by those characters.
+		WORK.judged += text.length - PW_TAIL.lastIndex
 		if (val && !(isScript(lang) && prose(val.v, m[0], t[1], text, m.index)) && !pwPlaceholder(val.v, val.quoted)) return true
 	}
+	// No name at all (the word was inside another one, bypass): the whole line was searched for one, about a tail's work.
+	if (!names) WORK.tails++
 	return false
 }
 // user:password@host in a URL, unless the password is a placeholder.
@@ -591,7 +605,9 @@ const after = (re: RegExp, text: string, from: number) => {
 // The shortest line each family's rules can hold: W 8 (`psk=abcd`, a value of 4), U 12 (`ab://u:pwd@h`), P 13 (eyJ and
 // 10), G 24 (a name, '=' and 20), K and A 27 (the PEM header; `setAuthorization("u","abcd")`). A shorter line is a
 // plain one, however many hint words it holds.
-const MIN_LINE = 8, MIN_P = 13, MIN_A = 27
+// Each family is set only on a line long enough for its rules (S34-R1: a G or U line under its minimum ran the rules,
+// and was charged a candidate's work, for nothing they could hold: short key lines cost 17-19 times their bytes).
+const MIN_LINE = 8, MIN_P = 13, MIN_U = 12, MIN_G = 24, MIN_A = 27
 function families(text: string): number {
 	if (text.length < MIN_LINE) return 0
 	const m = ANY_HINT.exec(text)
@@ -612,11 +628,11 @@ function families(text: string): number {
 		if (A_HINT.test(text)) bits |= A_BIT
 	}
 	if (!after(ANY_AFTER, text, end)) return bits
-	const g = text.search(G_WORD)
+	const g = text.length >= MIN_G ? text.search(G_WORD) : -1
 	if (g >= 0 && after(G_AFTER, text, g)) bits |= G_BIT
 	const w = text.search(W_WORD)
 	if (w >= 0 && after(W_AFTER, text, w)) bits |= W_BIT
-	if (text.includes("://") && U_HINT.test(text)) bits |= U_BIT
+	if (text.length >= MIN_U && text.includes("://") && U_HINT.test(text)) bits |= U_BIT
 	return bits
 }
 // A binary's strings run only the provider rules: their gates, as one test.
@@ -626,7 +642,11 @@ function scanLine(path: string, line: number, text: string, hits: SecretHit[], l
 	const before = hits.length
 	const f = families(text)
 	if (!f) return
-	WORK.candidates++
+	// A candidate is a line the rules run on. A line only the password family reaches is charged what passwordRule does
+	// on it (its entry covers WIFI's one pass too), or in a file of no type, where that rule returns at once, WIFI's pass
+	// as a hit (S34-R1: a candidate's 120 charged short config lines 2-3 times their time).
+	if (f & ~W_BIT) WORK.candidates++
+	else if (lang === "other" || COMMENT_LINE.test(text)) WORK.hits++
 	const key = f & P_BIT ? providerKey(text) : undefined
 	if (key) hits.push({ path, line, kind: key })
 	else if (f & A_BIT && authHeader(text)) hits.push({ path, line, kind: "auth-header" })
@@ -639,7 +659,9 @@ function scanLine(path: string, line: number, text: string, hits: SecretHit[], l
 	const wifi = f & W_BIT ? WIFI.exec(text) : null
 	if (wifi && !pwPlaceholder(wifi[3], true)) hits.push({ path, line, kind: "wifi-password" })
 	else if (hits.length === before) {
-		if ((f & W_BIT && passwordRule(text, lang)) || (f & U_BIT && urlCreds(text))) hits.push({ path, line, kind: "password" })
+		// A hit is charged one tail more (its value's checks, and the hit kept): a file of such lines read whole (no first-
+		// hit stop) is then charged at least its time.
+		if ((f & W_BIT && passwordRule(text, lang)) || (f & U_BIT && urlCreds(text))) { WORK.tails++; hits.push({ path, line, kind: "password" }) }
 	}
 }
 
@@ -689,6 +711,14 @@ const isGzip = (b: Buffer) => b.length >= 2 && b[0] === 0x1f && b[1] === 0x8b
 // A real gzip member header (RFC 1952): the magic, deflate (CM 8) and no reserved flag bits. A file that merely starts
 // with 1F 8B fails this and is read as what it is.
 const gzipHeader = (b: Buffer) => isGzip(b) && b.length >= 10 && b[2] === 8 && (b[3] & 0xe0) === 0
+/** A decode that ended held (past its cap, or broken) after spending up to `n` bytes of output: counted as scan work and
+ * taken from the pool at that (audit S34 review C1: a held decode counted as nothing let a file of a thousand of them
+ * cost the measure seconds while it was charged its size). */
+function spentOnHold(n: number, pool: { left: number } | undefined): void {
+	WORK.bytes += n
+	if (pool) pool.left = Math.max(0, pool.left - n)
+	overCap()
+}
 // What the inflated file may be at most: the gzip trailer's ISIZE (the uncompressed size mod 2^32), checked against the
 // caps. The inflate is held to exactly that, so a trailer that lies small can't buy more work than it is charged for.
 function gzipLimit(size: number, isize: number): number | null {
@@ -711,7 +741,8 @@ export function inflateGzip(whole: Buffer, name: string, pool?: { left: number }
 	} catch (e) {
 		// More than the trailer said (a trailer that lies, or several members): too large to check within what it was
 		// charged. A *.gz that won't inflate: unreadable. A file that only looked like a gzip is read as what it is.
-		if (e instanceof RangeError) return { held: "too-large" }
+		// A failed inflate's work is counted at its limit (audit S34 review C1): the work it was allowed to spend.
+		if (e instanceof RangeError) return (spentOnHold(limit, undefined), { held: "too-large" })
 		return gzName(name) ? { held: "unreadable" } : null
 	}
 }
@@ -749,6 +780,7 @@ export function inflateBrotli(whole: Buffer, pool?: { left: number }): { out: Bu
 		if (pool) pool.left -= out.length
 		return { out }
 	} catch (e) {
+		spentOnHold(limit, pool)
 		return { held: e instanceof RangeError ? "too-large" : "unreadable" }
 	}
 }
@@ -762,6 +794,7 @@ export function inflateZlib(whole: Buffer, name: string, pool?: { left: number }
 		if (pool) pool.left -= out.length
 		return { out }
 	} catch (e) {
+		spentOnHold(limit, pool)
 		if (e instanceof RangeError) return { held: "too-large" }
 		// Its first 4 KB inflated, so it is zlib; cut or broken further on: its content can't be cleared.
 		return { held: "unreadable" }
@@ -861,10 +894,13 @@ function looseTreeNames(members: Member[], whole: Buffer): Map<string, string[]>
 			const t = zlib.inflateSync(z, { maxOutputLength: Math.max(1, Math.min(GZ_MAX_OUT, left)) })
 			left -= t.length
 			WORK.bytes += raw.length + t.length
+			overCap()
 			const body = gitObjectBody(t)
 			if (body !== t) treeNames(body, names)
-		} catch {
-			// Won't inflate, or past what is left: names nothing.
+		} catch (e) {
+			// A stop at the file's work cap ends the file at once (review M1); won't inflate, or past what is left: names
+			// nothing.
+			if (e instanceof OverWorkCap) throw e
 		}
 	}
 	return new Map([...names].map(([id, m]) => [id, [...m.values()]]))
@@ -963,13 +999,15 @@ export function gitPackObjects(whole: Buffer, pool?: { left: number }): { object
 		} else if (type < 1 || type > 4) return unreadable
 		if (!take(size)) return tooLarge
 		WORK.bytes += GIT_OBJECT_BYTES
+		overCap()
 		try {
 			const r = zlib.inflateSync(whole.subarray(p, end), { info: true, maxOutputLength: Math.max(size, 1) }) as unknown as { buffer: Buffer; engine: { bytesWritten: number } }
-			if (r.buffer.length !== size) return unreadable
+			if (r.buffer.length !== size) return (WORK.bytes += size, unreadable)
 			e.data = r.buffer
 			p += r.engine.bytesWritten
 		} catch {
-			// Past its declared size, or a broken stream.
+			// Past its declared size, or a broken stream: its work counted at its size (review C1).
+			WORK.bytes += size
 			return unreadable
 		}
 		indexAt.set(at, entries.length)
@@ -996,6 +1034,7 @@ export function gitPackObjects(whole: Buffer, pool?: { left: number }): { object
 			const e = entries[d]
 			if (base.depth + 1 > GIT_MAX_CHAIN) return unreadable
 			WORK.bytes += GIT_DELTA_BYTES
+			overCap()
 			const out = applyGitDelta(base.data, e.data, Math.min(GZ_MAX_OUT, left))
 			if (out === null) return unreadable
 			if (out === "too-large" || !take(out.length)) return tooLarge
@@ -1199,11 +1238,12 @@ export function inflateZstd(whole: Buffer, pool?: { left: number }): { out: Buff
 	try {
 		for (const f of frames.frames) {
 			const out = decompress(whole.subarray(f.at, f.end), { maxOutputLength: Math.max(f.size ?? left, 1) })
-			if ((f.size !== null && out.length !== f.size) || out.length > left) return { held: f.size === null ? "too-large" : "unreadable" }
+			if ((f.size !== null && out.length !== f.size) || out.length > left) return (spentOnHold(out.length + parts.reduce((a, b) => a + b.length, 0), pool), { held: f.size === null ? "too-large" : "unreadable" })
 			left -= out.length
 			parts.push(out)
 		}
 	} catch (e) {
+		spentOnHold(Math.min(declared ?? Infinity, gzipAllowance(whole.length), pool ? pool.left : Infinity), pool)
 		return { held: e instanceof RangeError ? "too-large" : "unreadable" }
 	}
 	const out = Buffer.concat(parts)
@@ -1236,10 +1276,11 @@ function blendFrames(whole: Buffer): { held: "too-large" | "unreadable" } | { fr
 	const one = (f: ZstdFrame): Buffer | { held: "too-large" | "unreadable" } => {
 		try {
 			const out = decompress(whole.subarray(f.at, f.end), { maxOutputLength: Math.max(f.size ?? left, 1) })
-			if ((f.size !== null && out.length !== f.size) || out.length > left) return { held: f.size === null ? "too-large" : "unreadable" }
+			if ((f.size !== null && out.length !== f.size) || out.length > left) return (spentOnHold(out.length, undefined), { held: f.size === null ? "too-large" : "unreadable" })
 			left -= out.length
 			return out
 		} catch (e) {
+			spentOnHold(Math.min(f.size ?? left, left), undefined)
 			return { held: e instanceof RangeError ? "too-large" : "unreadable" }
 		}
 	}
@@ -1493,8 +1534,9 @@ function memberBytes(m: Member, whole: Buffer, pool: { left: number }): { out: B
 	pool.left -= m.usize
 	try {
 		const out = inflateRawSync(raw, { maxOutputLength: Math.max(m.usize, 1) })
-		return out.length === m.usize ? { out } : { held: "unreadable" }
+		return out.length === m.usize ? { out } : (spentOnHold(out.length, undefined), { held: "unreadable" })
 	} catch {
+		spentOnHold(m.usize, undefined)
 		return { held: "unreadable" }
 	}
 }
@@ -1517,7 +1559,7 @@ export type Piece =
 interface Depth { gzipped: boolean; inArchive: boolean; pool?: { left: number }; outer?: boolean; git?: true; names?: string[] }
 /** Where a blob out of git storage is read from: as a file on its own, within the archive's pool (a top-level pack or
  * loose object gets an archive's). Inside storage already read once, as any member out of a compression. */
-const gitDepth = (d: Depth): Depth => (d.git ? { ...d, gzipped: true, outer: false, names: undefined } : { gzipped: false, inArchive: false, pool: d.pool ?? { left: ARCHIVE_MAX_OUT }, git: true })
+const gitDepth = (d: Depth & { pool: { left: number } }): Depth => (d.git ? { ...d, gzipped: true, outer: false, names: undefined } : { gzipped: false, inArchive: false, pool: d.pool, git: true })
 function* unpack(whole: Buffer, name: string, d: Depth, sub: string): Generator<Piece> {
 	// A gzip inside a gzip: not inflated again, and not passed as clean.
 	if (d.gzipped && isGzip(whole)) return yield { sub, held: "unreadable" }
@@ -1538,16 +1580,21 @@ function* unpack(whole: Buffer, name: string, d: Depth, sub: string): Generator<
 			if ("held" in r) return yield { sub, held: r.held }
 			return yield* unpack(r.out, name.slice(0, -3), { ...d, gzipped: true, outer: false }, sub)
 		}
-		const r = inflateZlib(whole, name, d.pool)
+		// Its own allowance within the outer pool, shared with what a git object in it holds (as a pack's is).
+		const own = { left: Math.min(gzipAllowance(whole.length), d.pool?.left ?? Infinity) }
+		const start = own.left
+		const r = inflateZlib(whole, name, own)
 		if (r && "held" in r) return yield { sub, held: r.held }
 		if (r) {
 			// A git loose object: its content, without the object header, read as a file on its own (gitDepth), under the
 			// names its tree gives it when the archive has that tree.
 			const body = gitObjectBody(r.out)
 			if (body !== r.out) {
-				const inner = gitDepth(d)
+				const inner = gitDepth({ ...d, pool: own })
 				for (const n of d.names?.length ? d.names : [name]) yield* unpack(body, n, inner, sub)
-			} else yield* unpack(body, zzName(name) ? name.slice(0, -3) : name, { ...d, gzipped: true, outer: false, names: undefined }, sub)
+				if (d.pool) d.pool.left -= start - own.left
+			} else if (d.pool) d.pool.left -= start - own.left
+			if (body === r.out) yield* unpack(body, zzName(name) ? name.slice(0, -3) : name, { ...d, gzipped: true, outer: false, names: undefined }, sub)
 			// Then its own bytes as a binary's strings: zlib ignores what follows its stream, yet it is in the served file.
 			return yield { sub, name, data: whole, whole: true, strings: true }
 		}
@@ -1555,11 +1602,20 @@ function* unpack(whole: Buffer, name: string, d: Depth, sub: string): Generator<
 	// A git pack: its whole objects, each inflated once (as a zlib member is), then its own bytes as a binary's strings.
 	if (gitPackMagic(whole)) {
 		if (d.gzipped && !(d.outer && d.pool)) return yield { sub, held: "unreadable" }
-		const inner = gitDepth(d)
-		const r = gitPackObjects(whole, inner.pool)
-		if ("held" in r) return yield { sub, held: r.held }
+		// The pack's own allowance (a gzip's of its size, within what is left of the outer pool), shared by its objects and
+		// by everything found in them (a committed zip): never a fresh pool of its own.
+		const own = { left: Math.min(gzipAllowance(whole.length), d.pool?.left ?? Infinity) }
+		const start = own.left
+		const inner = gitDepth({ ...d, pool: own })
+		const r = gitPackObjects(whole, own)
+		// A pack that ends held: the outer pool is debited what it inflated and resolved first (review C1).
+		if ("held" in r) {
+			if (d.pool) d.pool.left -= start - own.left
+			return yield { sub, held: r.held }
+		}
 		// A blob under each name its trees give it (one per kind of file), else under the pack's.
 		for (const o of r.objects) for (const n of o.names.length ? o.names : [name]) yield* unpack(o.data, n, inner, sub)
+		if (d.pool) d.pool.left -= start - own.left
 		return yield { sub, name, data: whole, whole: true, strings: true }
 	}
 	// An empty file is clean whatever its name.
@@ -1618,7 +1674,10 @@ export const fileContents = (whole: Buffer, name: string): Generator<Piece> => u
  * inflates to (its trailer's ISIZE, which the scan holds it to), when it will be inflated; for a zip its members'
  * declared sizes and for a tar its own size, each plus what its gzip members may inflate to (the archive's budget, which
  * the scan holds it to). */
-export function scanCost(full: string, size: number): number {
+// out.decodes: whether the scan opens the file up (opensUp), so what it decodes to is measured before it is scanned
+// (audit S34): a plain file costs its size, nothing to measure.
+export function scanCost(full: string, size: number, out?: { decodes: boolean }): number {
+	if (out) out.decodes = false
 	// Under a gzip's 18 bytes nothing inflates far, except brotli (14 bytes of it make 8 MB): a .br is always probed.
 	if (size < 18 && !brName(full)) return size
 	let fd: number | null = null
@@ -1631,6 +1690,7 @@ export function scanCost(full: string, size: number): number {
 		// charged so; one behind a garbage first block is held "unreadable" unread, so charging its size is enough.
 		const first = read(0, Math.min(size, 512))
 		const head = first.length === 512 && first.equals(ZERO_BLOCK) ? read(0, Math.min(size, TAR_SNIFF)) : first
+		if (out) out.decodes = opensUp(full, zlibHeader(head) ? read(0, Math.min(size, ZLIB_PROBE)) : head, size <= Math.max(head.length, ZLIB_PROBE))
 		if (gzName(full) || gzipHeader(head)) {
 			const limit = gzipLimit(size, read(size - 4, 4).readUInt32LE(0))
 			if (limit === null) return size
@@ -1643,8 +1703,8 @@ export function scanCost(full: string, size: number): number {
 			return Math.max(size, limit) * (twice ? 2 : 1)
 		}
 		// Brotli or zlib: no size trailer says what it inflates to, so beforehand what its first 4 KB say it will
-		// (inflatedEstimate; a zlib's own bytes once more, read again as strings); the rest, and a tar inside read twice,
-		// is charged after the batch from the scan's work (cloud/store.ts scanCharge). Charging the cap here (a gzip's
+		// (inflatedEstimate; a zlib's own bytes once more, read again as strings); what it really decodes to (a tar inside
+		// too) is then measured by the worker and charged before the scan (measureSecrets, cloud/store.ts). Charging the cap here (a gzip's
 		// allowance, 1 MB at least) would make a site's hundred small precompressed .br assets cost minutes of budget.
 		const probe = zlibHeader(head) || brName(full) ? read(0, Math.min(size, ZLIB_PROBE)) : head
 		if (size <= GZ_MAX_IN && looksBrotliOrZlib(full, probe, size <= ZLIB_PROBE)) {
@@ -1793,9 +1853,11 @@ function scanText(path: string, lang: Lang, chunks: Iterable<Buffer>, hits: Secr
 		const parts = (carry + text).split(/\r?\n/)
 		carry = parts.pop()!
 		WORK.lines += parts.length
-		for (const t of parts) {
-			scanLine(path, line++, t, hits, lang, file)
+		overCap()
+		for (let k = 0; k < parts.length; k++) {
+			scanLine(path, line++, parts[k], hits, lang, file)
 			if (firstPerFile && hits.length) return
+			if ((k & 1023) === 1023) overCap()
 		}
 	}
 	scanLine(path, line, carry + decoder.end(), hits, lang, file)
@@ -1841,6 +1903,7 @@ function scanStrings(path: string, chunks: Iterable<Buffer>, hits: SecretHit[], 
 	const judge = (s: string): boolean => {
 		n++
 		WORK.lines++
+		overCap()
 		if (PROVIDER_HINT.test(s)) {
 			WORK.candidates++
 			const key = providerKey(s)
@@ -1878,8 +1941,8 @@ function scanStrings(path: string, chunks: Iterable<Buffer>, hits: SecretHit[], 
 // hits (gate positions and name words a rule was tried at: a dense line costs per hit, fix round 1), and hinted lines
 // (past ANY_HINT, whose families are then checked, fix round 1), and the characters of the values the generic rule judged
 // (each read once per name it is judged for, fix round 2).
-export interface ScanWork { bytes: number; lines: number; hinted: number; candidates: number; hits: number; judged: number }
-const WORK: ScanWork = { bytes: 0, lines: 0, hinted: 0, candidates: 0, hits: 0, judged: 0 }
+export interface ScanWork { bytes: number; lines: number; hinted: number; candidates: number; hits: number; judged: number; tails: number }
+const WORK: ScanWork = { bytes: 0, lines: 0, hinted: 0, candidates: 0, hits: 0, judged: 0, tails: 0 }
 // What one line, one candidate and one hit cost, in bytes of plain text scanned at the same moment (measured, see
 // test/scrub-cost.test.ts): a 2-byte line costs the scan about 3 times what its bytes do; a candidate line that runs
 // its rules and is clean (a near-miss) 60 to 170 bytes' worth, by its rules: 120, so none is charged much under its cost
@@ -1891,6 +1954,11 @@ export const WORK_CANDIDATE_BYTES = 120
 export const WORK_HIT_BYTES = 20
 export const WORK_HINTED_BYTES = 16
 export const WORK_JUDGED_BYTES = 3
+// A line only the password rule runs on (S34-R1) is charged what that rule does on it, not a candidate's 120: its entry
+// (comments stripped, the call patterns' literals looked for: as a hinted line, WORK_HINTED_BYTES), each name it finds
+// (WORK_HIT_BYTES), each tail it tries after a name (WORK_TAIL_BYTES), and each value it reads (WORK_JUDGED_BYTES a
+// character). Measured against prose at the same moment: a tail tried costs 35-50 bytes' worth.
+export const WORK_TAIL_BYTES = 44
 // The rate a batch that fails or times out is charged its worker time at (fix round 2, R-M1: one figure measured on the
 // development laptop overcharged an honest batch on a slower server several times). Each scan worker measures it once
 // at its start, on its own machine (measurePlainRate), within these bounds so a start under load can't set an absurd
@@ -1910,7 +1978,86 @@ export function measurePlainRate(): number {
 	return Math.min(PLAIN_RATE_MAX, Math.max(PLAIN_RATE_MIN, CALIBRATION.length / Math.max(best, 0.01)))
 }
 /** The scan's work in plain-text bytes: what the per-account budget is charged for it after the fact (cloud/store.ts). */
-export const workUnits = (w: ScanWork) => w.bytes + WORK_LINE_BYTES * w.lines + WORK_HINTED_BYTES * w.hinted + WORK_CANDIDATE_BYTES * w.candidates + WORK_HIT_BYTES * w.hits + WORK_JUDGED_BYTES * w.judged
+export const workUnits = (w: ScanWork) => w.bytes + WORK_LINE_BYTES * w.lines + WORK_HINTED_BYTES * w.hinted + WORK_CANDIDATE_BYTES * w.candidates + WORK_HIT_BYTES * w.hits + WORK_JUDGED_BYTES * w.judged + WORK_TAIL_BYTES * w.tails
+// One shared scan budget per synced file (audit S34, lead-2's ruling): what the file decodes to at every depth (archive,
+// pack, a zip committed in it, its members) is measured before the scan (measureSecrets: inflating to count is several
+// times cheaper than the rules), the store charges that total up front, and only then is the file scanned. While it is
+// scanned, its work may not pass WORK_CAP_RATIO times that total (WORK_CAP_FLOOR at least): past it, the file is held
+// "too-large" and the batch goes on (a backstop: no file's real work can run far past what was charged before it).
+// A file whose measured total passes FILE_SCAN_MAX is "too-large" without being scanned. FILE_SCAN_MAX is the most
+// scanCost charges any file: a tar of GZ_MAX_IN read twice, and its compressed members' ARCHIVE_MAX_OUT.
+export const FILE_SCAN_MAX = 2 * GZ_MAX_IN + ARCHIVE_MAX_OUT
+// Measured on honest files (lead-6's 18 git repositories in four archive kinds, the gallery's 7,240 files, this repo's
+// src and test): work at most 3 times the measured total (p99 1.4 for files past 64 KB); synthetic short-line shapes
+// 2 to 19. 16 leaves honest files five times room.
+export const WORK_CAP_RATIO = 16
+export const WORK_CAP_FLOOR = 256 * 1024
+/** A file's work cap from its measured total; a negative total (MEASURE_TOO_LARGE, MEASURE_FAILED) passes through: the
+ * file is held unread ("too-large", "unreadable"). */
+export const workCap = (total: number) => (total < 0 ? total : Math.max(total * WORK_CAP_RATIO, WORK_CAP_FLOOR))
+class OverWorkCap extends Error {}
+const CAP = { at: Infinity }
+function overCap(): void {
+	if (CAP.at !== Infinity && workUnits(WORK) > CAP.at) throw new OverWorkCap("past the file's work cap")
+}
+/** What each file decodes to in all, in bytes the scan will read (every piece at every depth, a pack's per-object
+ * charges, and each decode that ended held at the work it was allowed), without running any rule: the first files of
+ * `files` whose totals together reach `limit` (one at least; the rest are left for the next batch).
+ * - A file's measure stops at its first held piece (review C1): the scan holds the file there too, so going on would
+ *   only cost. Its total is what was spent up to that point.
+ * - MEASURE_TOO_LARGE (-1): past FILE_SCAN_MAX (held "too-large", charged FILE_SCAN_MAX).
+ * - MEASURE_FAILED (-2): the measure couldn't finish (review M2): held "unreadable", charged its estimate at least.
+ * - A file that is gone or a directory: 0 (the scan skips it too). */
+export const MEASURE_TOO_LARGE = -1
+export const MEASURE_FAILED = -2
+export function measureSecrets(root: string, files: string[], limit = Infinity): number[] {
+	const totals: number[] = []
+	let sum = 0
+	for (const path of files) {
+		if (totals.length && sum >= limit) break
+		const t = measureFile(join(root, path), path)
+		totals.push(t)
+		sum += t < 0 ? FILE_SCAN_MAX : t
+	}
+	return totals
+}
+function measureFile(full: string, path: string): number {
+	let size: number
+	try {
+		const st = statSync(full)
+		if (st.isDirectory()) return 0
+		size = st.size
+	} catch (e) {
+		return (e as NodeJS.ErrnoException).code === "ENOENT" ? 0 : MEASURE_FAILED
+	}
+	let fd: number | null = null
+	const before = WORK.bytes
+	try {
+		fd = openSync(full, "r")
+		const head = Buffer.allocUnsafe(Math.min(size, CHUNK))
+		const first = head.subarray(0, readSync(fd, head, 0, head.length, 0))
+		if (!first.length || packedKind(path, first) === "held" || !opensUp(path, first, size < CHUNK)) return size
+		if (size > GZ_MAX_IN) return size
+		const whole = Buffer.allocUnsafe(size)
+		const got = readSync(fd, whole, 0, size, 0)
+		let total = 0
+		const spent = () => total + WORK.bytes - before
+		for (const p of fileContents(whole.subarray(0, got), path)) {
+			if ("held" in p) break
+			if ("frames" in p) {
+				for (const f of p.frames) { total += f.length; if (spent() > FILE_SCAN_MAX) return MEASURE_TOO_LARGE }
+				if (p.ended.held) break
+			} else total += p.data.length
+			if (spent() > FILE_SCAN_MAX) return MEASURE_TOO_LARGE
+		}
+		return spent() > FILE_SCAN_MAX ? MEASURE_TOO_LARGE : Math.max(size, spent())
+	} catch (e) {
+		return (e as NodeJS.ErrnoException).code === "ENOENT" ? 0 : MEASURE_FAILED
+	} finally {
+		WORK.bytes = before
+		if (fd !== null) closeSync(fd)
+	}
+}
 const addWork = (to: ScanWork, from: ScanWork) => {
 	to.bytes += from.bytes
 	to.lines += from.lines
@@ -1918,16 +2065,25 @@ const addWork = (to: ScanWork, from: ScanWork) => {
 	to.candidates += from.candidates
 	to.hits += from.hits
 	to.judged += from.judged
+	to.tails += from.tails
 }
 
 /** `files` are paths relative to `root`; hits are sorted by path, then line. A gone entry or a directory is skipped (it
  * will not be served); an existing file that cannot be read gives an "unreadable" hit at line 0, so the scan fails closed.
  * `opts.work`, when given, gets the scan's work (workUnits' terms) added to it; `opts.onFile` is told the work so far
  * after each file (the scan worker reports it, so a batch that fails or times out is still charged what it did). */
-export function findSecrets(root: string, files: string[], opts: { firstPerFile?: boolean; work?: ScanWork; onFile?: (work: ScanWork) => void } = {}): SecretHit[] {
-	WORK.bytes = WORK.lines = WORK.hinted = WORK.candidates = WORK.hits = WORK.judged = 0
+export function findSecrets(root: string, files: string[], opts: { firstPerFile?: boolean; work?: ScanWork; onFile?: (work: ScanWork) => void; caps?: number[] } = {}): SecretHit[] {
+	WORK.bytes = WORK.lines = WORK.hinted = WORK.candidates = WORK.hits = WORK.judged = WORK.tails = 0
 	const hits: SecretHit[] = []
-	for (const path of files) {
+	for (const [index, path] of files.entries()) {
+		// caps: each file's work cap (workCap of its measured total); a negative one is held unread: MEASURE_FAILED
+		// "unreadable", anything else "too-large".
+		const cap = opts.caps?.[index]
+		if (cap !== undefined && !(cap >= 0)) {
+			hits.push({ path, line: 0, kind: cap === MEASURE_FAILED ? "unreadable" : "too-large" })
+			opts.onFile?.({ ...WORK })
+			continue
+		}
 		// firstPerFile: each file gets its own list, and its scan stops at its first hit (the store keeps only that one).
 		const own: SecretHit[] = opts.firstPerFile ? [] : hits
 		const full = join(root, path)
@@ -1944,10 +2100,14 @@ export function findSecrets(root: string, files: string[], opts: { firstPerFile?
 		// Credential files (secrets.h, *.pem, id_rsa...) are never synced; an older row that has one is held. Gzip'd too.
 		if (isSecretFileName(base) || (gzName(base) && isSecretFileName(base.slice(0, -3)))) own.push({ path, line: 1, kind: "secret-file" })
 		const mark = own.length
+		CAP.at = cap === undefined ? Infinity : workUnits(WORK) + cap
 		try {
 			if (!opts.firstPerFile || !own.length) scanFile(path, full, own, opts.firstPerFile)
 		} catch (e) {
-			if ((e as NodeJS.ErrnoException).code !== "ENOENT") own.push({ path, line: 0, kind: "unreadable" })
+			if (e instanceof OverWorkCap) own.push({ path, line: 0, kind: "too-large" })
+			else if ((e as NodeJS.ErrnoException).code !== "ENOENT") own.push({ path, line: 0, kind: "unreadable" })
+		} finally {
+			CAP.at = Infinity
 		}
 		// A member's hit names the synced file too: the store keeps hits per file.
 		for (const h of own.slice(mark)) if (h.path !== path && h.path.startsWith(`${path}!`)) h.file = path

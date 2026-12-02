@@ -6,6 +6,7 @@ import { sweepStaleTemp } from "../tmp.ts"
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import type { ContractSnapshot } from "../contract/types.ts"
+import { checkedSnapshot } from "../contract/checked.ts"
 import { assemblyFitError, briefPlateLimitMm, mergeRequest, withOutlines, type SystemAssembly, clearPackSlot, packSlotOf } from "./assembly.ts"
 import type { BoardAssembly } from "../mechanics/assembly.ts"
 import { plateLimitMm } from "../mechanics/checks.ts"
@@ -157,7 +158,8 @@ export async function runSystem(o: SystemRunOptions): Promise<SystemResult> {
 		Object.fromEntries(
 			spec.boards.map((b) => {
 				if (b.kind === "bought") return [b.name, boughtOf(b.name)]
-				if (b.run) return [b.name, existsSync(join(b.run, "contract.json")) ? JSON.parse(readFileSync(join(b.run, "contract.json"), "utf8")) : undefined]
+				// An existing run's contract, from wherever the spec points: through the contract's full shape check (S38).
+				if (b.run) return [b.name, existsSync(join(b.run, "contract.json")) ? checkedSnapshot(join(b.run, "contract.json")) : undefined]
 				return [b.name, settledContract(boardDir(outDir, b.name), asked.get(b.name) ?? 0) ?? undefined]
 			}),
 		)
@@ -168,7 +170,7 @@ export async function runSystem(o: SystemRunOptions): Promise<SystemResult> {
 			spec.boards.map((b) => {
 				if (b.kind === "bought") return [b.name, boughtOf(b.name)]
 				const path = join(b.run ?? boardDir(outDir, b.name), "contract.json")
-				return [b.name, existsSync(path) ? (JSON.parse(readFileSync(path, "utf8")) as ContractSnapshot) : undefined]
+				return [b.name, existsSync(path) ? (b.run ? checkedSnapshot(path) : (JSON.parse(readFileSync(path, "utf8")) as ContractSnapshot)) : undefined]
 			}),
 		)
 	// Each board's newest firmware folder (firmware/rev-N), for the bench plan's flash commands; null before its first build.

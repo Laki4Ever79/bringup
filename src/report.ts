@@ -270,7 +270,7 @@ export function writeReport(outDir: string, s: BringupState, env: Env, settled: 
 	const v = snapshot.values
 	// With --no-hardware the tools are never used, so their absence is not news.
 	const missing = opts.noHardware ? [] : missingTools(env)
-	const status = settled ? "settled" : s.stopped ? `STOPPED (${s.stopped}); not a verdict on the design` : missing.length > 0 ? `UNSETTLED — missing tools: ${missing.map((m) => m.tool).join(", ")}` : "UNSETTLED"
+	const status = settled ? "settled" : s.stopped ? `STOPPED (${s.stopped}); not a verdict on the design` : s.needsYou ? `UNSETTLED — needs you: ${s.needsYou}` : missing.length > 0 ? `UNSETTLED — missing tools: ${missing.map((m) => m.tool).join(", ")}` : "UNSETTLED"
 	const stubbed = opts.noHardware || [s.artifacts.board, s.artifacts.enclosure, s.artifacts.firmware].some(isStub)
 	const lines = [
 		`# ${PRODUCT} report`,
@@ -282,6 +282,8 @@ export function writeReport(outDir: string, s: BringupState, env: Env, settled: 
 			? [`Board: built at revision ${s.artifacts.board.revision}; the contract changed it after that and the run ended before the rebuild finished, so the board findings below are about that older board`]
 			: []),
 		...(opts.mock ? [`Models: mock (scripted agents: no model judged this design)`] : []),
+		// One line per loop the run stopped on (agents/loops.ts), to collect across runs: grep "^Loop: ".
+		...s.loops,
 		`Violations: ${violations.length}`,
 		...violations.map((x) => `- ${x.kind}: ${x.message}`),
 		...(warnings.length ? [`Warnings (they don't hold the design): ${warnings.length}`, ...warnings.map((x) => `- ${x.kind}: ${x.message}`)] : []),

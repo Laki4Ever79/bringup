@@ -5,7 +5,8 @@ let the agents design it, change one thing, and read what every check said. The 
 
 ## Install
 
-One command adds it to every AI agent it finds on this machine (it asks which) and connects the machine to Studio:
+One command adds it to every AI agent it finds on this machine (it asks which; with no terminal to ask on it changes no
+agent unless you pass `--yes` or `--clients=`) and connects the machine to Studio:
 
 ```bash
 npx -y bringup-mcp connect --url https://studio.oposum.dev
@@ -20,7 +21,9 @@ claude mcp add --scope user bringup -- npx -y bringup-mcp
 ```
 
 Claude Desktop, Cursor, VS Code and Windsurf (from 0.2.4), one command writes it into that client's config (the
-servers already there are kept, the old file saved beside it as `.bak`; `--print` only shows it):
+servers already there are kept and the file's own formatting with them, the first time the original is saved beside it
+as `<file>.bringup-<date>.bak`, never overwritten; a file that can't be changed without touching other values is left as
+it is and the entry printed to add by hand; `--print` only shows it):
 
 ```bash
 npx -y bringup-mcp add claude-desktop   # or: cursor, vscode, windsurf

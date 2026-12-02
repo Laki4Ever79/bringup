@@ -4,6 +4,7 @@ import type { AgentRole, BoardLink, ContractSnapshot, FieldName, LinkPin } from 
 import { FREE_GPIOS, isLinkKind, LINK_KINDS, PERIPHERALS_FREE, type Peripheral } from "./link-kinds.ts"
 import { mcuProfileOf } from "../mcu/profile.ts"
 import { freeGpios, peripheralsFree } from "../mcu/solver.ts"
+import { BOARD_NAME, C_IDENT, EDGES, FIELD_TYPES, LINK_ID, MESSAGE_HASH, PART_REF, shown } from "./names.ts"
 
 export const LINK_CONNECTOR = { mpn: "SM04B-SRSS-TB(LF)(SN)", lcsc: "C160404", footprint: "jst4_sh", pins: ["GND", "VCC", "IO1", "IO2"] }
 export const I2C_ON = { SDA: "IO1", SCL: "IO2" } as const
@@ -32,14 +33,33 @@ const isObj = (x: unknown): x is Record<string, unknown> => typeof x === "object
 export function linksShapeError(value: unknown): string | null {
 	const shape = "links must be an array of {id, kind: \"uart\"|\"i2c\"|\"can\", peer, connector, supply: \"none\"|\"out\"|\"in\", baud and txOn (uart), i2c {role, address?, pullups, khz} (i2c), can {kbps, terminate} (can), messages?}"
 	if (!Array.isArray(value)) return shape
+	// The names and numbers that reach link.h as code (S37): the same rules as the system spec's (contract/names.ts).
+	const num = (v: unknown) => typeof v === "number" && Number.isFinite(v) && v > 0
+	const addr = (v: unknown) => Number.isInteger(v) && (v as number) >= 0x08 && (v as number) <= 0x77
 	for (const l of value) {
 		if (!isObj(l) || typeof l.id !== "string" || typeof l.peer !== "string" || typeof l.connector !== "string" || !isLinkKind(l.kind) || !["none", "out", "in"].includes(l.supply as string)) return shape
-		if (l.kind === "uart" && !(typeof l.baud === "number" && l.baud > 0 && (l.txOn === "IO1" || l.txOn === "IO2"))) return `links: ${l.id} is a UART link: it needs baud and txOn ("IO1" or "IO2")`
-		if (l.kind === "can" && !(isObj(l.can) && typeof l.can.kbps === "number" && l.can.kbps > 0 && typeof l.can.terminate === "boolean")) return `links: ${l.id} is a CAN link: it needs can {kbps, terminate}`
+		if (!LINK_ID.test(l.id)) return `links: a link id is upper case letters and digits (at most 16), e.g. L1, not ${shown(l.id)}`
+		if (!BOARD_NAME.test(l.peer)) return `links: ${l.id}'s peer is a board's name (letters, digits, - and _), not ${shown(l.peer)}`
+		if (!PART_REF.test(l.connector)) return `links: ${l.id}'s connector is a part's ref, e.g. J3, not ${shown(l.connector)}`
+		if (l.edge !== undefined && !(EDGES as readonly unknown[]).includes(l.edge)) return `links: ${l.id}'s edge is one of ${EDGES.join(", ")}`
+		if (l.kind === "uart" && !(Number.isInteger(l.baud) && num(l.baud) && (l.txOn === "IO1" || l.txOn === "IO2"))) return `links: ${l.id} is a UART link: it needs baud and txOn ("IO1" or "IO2"), baud a whole number`
+		if (l.kind === "can" && !(isObj(l.can) && num(l.can.kbps) && typeof l.can.terminate === "boolean")) return `links: ${l.id} is a CAN link: it needs can {kbps, terminate}`
+		if (l.kind === "can" && isObj(l.can) && ((l.can.bus !== undefined && !(typeof l.can.bus === "string" && C_IDENT.test(l.can.bus))) || (l.can.node !== undefined && !(Number.isInteger(l.can.node) && (l.can.node as number) >= 0 && (l.can.node as number) <= 127))))
+			return `links: ${l.id}: can.bus is named like a C identifier and can.node is a node-ID from 0 to 127`
 		if (l.kind === "i2c") {
 			const b = l.i2c
-			if (!isObj(b) || !["controller", "target"].includes(b.role as string) || typeof b.pullups !== "boolean" || typeof b.khz !== "number") return `links: ${l.id} is an I2C link: it needs i2c {role: "controller"|"target", address (a target's 7-bit address), pullups, khz}`
-			if (b.role === "target" && !(Number.isInteger(b.address) && (b.address as number) >= 0x08 && (b.address as number) <= 0x77)) return `links: ${l.id}: a target needs a 7-bit address from 0x08 to 0x77`
+			if (!isObj(b) || !["controller", "target"].includes(b.role as string) || typeof b.pullups !== "boolean" || !num(b.khz)) return `links: ${l.id} is an I2C link: it needs i2c {role: "controller"|"target", address (a target's 7-bit address), pullups, khz}`
+			if (b.role === "target" && !addr(b.address)) return `links: ${l.id}: a target needs a 7-bit address from 0x08 to 0x77`
+			if ((b.address !== undefined && !addr(b.address)) || (b.peerAddress !== undefined && !addr(b.peerAddress))) return `links: ${l.id}: an I2C address is a 7-bit address from 0x08 to 0x77`
+		}
+		if (l.messages === undefined) continue
+		if (!Array.isArray(l.messages)) return `links: ${l.id}'s messages must be a list`
+		for (const m of l.messages) {
+			if (!isObj(m) || typeof m.name !== "string" || !C_IDENT.test(m.name)) return `links: ${l.id}: a message name is a C identifier (letters, digits and _, at most 32), not ${shown(isObj(m) ? m.name : m)}`
+			if (m.dir !== "send" && m.dir !== "receive") return `links: ${l.id}: message ${m.name}'s dir is "send" or "receive"`
+			if (typeof m.hash !== "string" || !MESSAGE_HASH.test(m.hash)) return `links: ${l.id}: message ${m.name}'s hash is its definition's hex hash`
+			if (!Array.isArray(m.fields) || !m.fields.every((f) => isObj(f) && typeof f.name === "string" && C_IDENT.test(f.name) && (FIELD_TYPES as readonly unknown[]).includes(f.type)))
+				return `links: ${l.id}: message ${m.name}'s fields are {name: a C identifier, type: ${FIELD_TYPES.join("|")}}`
 		}
 	}
 	return null

@@ -7,6 +7,7 @@ import { assemblyErrors, type SystemAssembly } from "./assembly.ts"
 import { boughtErrors } from "./bought.ts"
 import { LINK_KINDS, PERIPHERALS_FREE, type LinkKind, type Peripheral } from "../contract/link-kinds.ts"
 import { cyphalSubject } from "../contract/links.ts"
+import { BOARD_NAME, C_IDENT, EDGES, FIELD_TYPES, isName, LINK_ID, shown } from "../contract/names.ts"
 
 export interface SystemBoard {
 	name: string
@@ -64,8 +65,74 @@ export const CAN_BUS_MAX_M: Record<number, number> = { 1000: 40, 800: 50, 500: 1
 // byte (linkcyphal.h), so a message's fields take 7 at most: one message per frame.
 export const CAN_FRAME_BYTES = 7
 
+// The spec's names and types (S37): every name that reaches generated firmware is a C identifier, a board name or a link
+// id, and every number, size and fixed word has its type, before any rule below reads them. Names in these messages are
+// shown quoted and cut short, never as their raw text.
+export function specShapeErrors(s: unknown): string[] {
+	const out: string[] = []
+	const obj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v)
+	const num = (v: unknown, min = 0) => typeof v === "number" && Number.isFinite(v) && v > min
+	const int = (v: unknown, lo: number, hi: number) => typeof v === "number" && Number.isInteger(v) && v >= lo && v <= hi
+	const optStr = (v: unknown) => v === undefined || typeof v === "string"
+	const board = (v: unknown) => isName(BOARD_NAME, v)
+	if (!obj(s)) return ["a system spec is an object {name, boards, links}"]
+	if (typeof s.name !== "string") out.push("the system's name must be text")
+	if (!Array.isArray(s.boards)) return [...out, "boards must be a list"]
+	if (!Array.isArray(s.links)) return [...out, "links must be a list"]
+	for (const b of s.boards) {
+		if (!obj(b)) { out.push("each board is an object {name, brief or run}"); continue }
+		if (!board(b.name)) { out.push(`board ${shown(b.name)}: a board name is letters, digits, - and _ (at most 64), starting with a letter or digit`); continue }
+		if (!optStr(b.brief) || !optStr(b.run) || !optStr(b.module) || !optStr(b.regulator)) out.push(`board ${b.name}: brief, run, module and regulator are text`)
+		if (b.carries !== undefined && !board(b.carries)) out.push(`board ${b.name}: carries names a board, not ${shown(b.carries)}`)
+		if (b.bridge !== undefined && b.bridge !== "usb" && b.bridge !== "uart") out.push(`board ${b.name}: bridge is "usb" or "uart"`)
+	}
+	for (const l of s.links) {
+		if (!obj(l)) { out.push("each link is an object {id, kind, a, b, cable}"); continue }
+		if (!isName(LINK_ID, l.id)) { out.push(`link ${shown(l.id)}: an id is upper case letters and digits (at most 16), e.g. L1 (signals are named after it)`); continue }
+		const at = `link ${l.id}`
+		if (typeof l.kind !== "string") out.push(`${at}: kind must be text`)
+		for (const end of [l.a, l.b]) {
+			if (!obj(end) || !board(end.board)) out.push(`${at}: each end is {board, edge?} with a board's name, not ${shown(obj(end) ? end.board : end)}`)
+			else if (end.edge !== undefined && !(EDGES as readonly unknown[]).includes(end.edge)) out.push(`${at}: an edge is one of ${EDGES.join(", ")}`)
+		}
+		if (l.baud !== undefined && !int(l.baud, 1, 10_000_000)) out.push(`${at}: baud must be a whole number of bits a second`)
+		if (l.i2c !== undefined) {
+			const i = l.i2c
+			if (!obj(i) || !board(i.controller) || !board(i.pullupsOn) || !obj(i.targets) || (i.khz !== undefined && !num(i.khz))) out.push(`${at}: i2c is {controller, targets {board: address}, pullupsOn, khz?} with board names and a positive khz`)
+			else for (const [t, a] of Object.entries(i.targets)) if (!board(t) || !int(a, 0, 0x7f)) out.push(`${at}: an I2C target is a board name with a 7-bit address, not ${shown(t)}: ${shown(a)}`)
+		}
+		if (l.can !== undefined) {
+			const c = l.can
+			if (!obj(c) || (c.kbps !== undefined && !num(c.kbps)) || (c.bus !== undefined && !isName(C_IDENT, c.bus))) out.push(`${at}: can is {kbps?, bus?}: a positive kbps, and a bus named like a C identifier (letters, digits and _)`)
+		}
+		if (l.power !== undefined && !(obj(l.power) && board(l.power.from))) out.push(`${at}: power is {from: a board's name}`)
+		if (!obj(l.cable) || !num(l.cable.lengthMm)) out.push(`${at}: cable.lengthMm must be a positive length`)
+		if (l.messages === undefined) continue
+		if (!Array.isArray(l.messages)) { out.push(`${at}: messages must be a list`); continue }
+		const names = new Set<string>()
+		for (const m of l.messages) {
+			if (!obj(m) || !isName(C_IDENT, m.name)) { out.push(`${at}: a message name is a C identifier (letters, digits and _, not starting with a digit, at most 32), not ${shown(obj(m) ? m.name : m)}`); continue }
+			if (names.has(m.name)) out.push(`${at}: message ${m.name} is defined twice`)
+			names.add(m.name)
+			if (!board(m.from)) out.push(`${at}: message ${m.name} comes from a board's name, not ${shown(m.from)}`)
+			if (!Array.isArray(m.fields) || !m.fields.length) { out.push(`${at}: message ${m.name} needs a list of fields`); continue }
+			const fields = new Set<string>()
+			for (const f of m.fields) {
+				if (!obj(f) || !isName(C_IDENT, f.name)) { out.push(`${at}: message ${m.name}: a field name is a C identifier (letters, digits and _, not starting with a digit, at most 32), not ${shown(obj(f) ? f.name : f)}`); continue }
+				if (fields.has(f.name)) out.push(`${at}: message ${m.name}: field ${f.name} is defined twice`)
+				fields.add(f.name)
+				if (!(FIELD_TYPES as readonly unknown[]).includes(f.type)) out.push(`${at}: message ${m.name}: field ${f.name}'s type is one of ${FIELD_TYPES.join(", ")}`)
+			}
+		}
+	}
+	return out
+}
+
 // Every reason the spec can't be used, in words; [] when it can.
 export function specErrors(s: SystemSpec): string[] {
+	// Names and types first: the rules below read them as the types say.
+	const shape = specShapeErrors(s)
+	if (shape.length) return shape
 	const out: string[] = []
 	const names = new Set(s.boards.map((b) => b.name))
 	if (names.size !== s.boards.length) out.push("board names must be unique")

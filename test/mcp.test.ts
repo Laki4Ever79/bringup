@@ -342,6 +342,19 @@ test("a real-model run needs realModels: true and a configured provider; mock st
 	}
 })
 
+test("maxCostUsd reaches the run as --max-cost; without it no flag is added", async () => {
+	const calls: LaunchArgs[] = []
+	const mcp = await connectWith({ launch: (a) => (calls.push(a), { done: new Promise(() => {}) }) })
+	try {
+		await mcp.call("start_design", { brief: "x", maxCostUsd: 2.5 })
+		assert.deepEqual(calls[0].extraArgs, ["--max-cost", "2.5"])
+		await mcp.call("start_design", { brief: "y" })
+		assert.equal(calls[1].extraArgs, undefined)
+	} finally {
+		await mcp.close()
+	}
+})
+
 test("stay keeps a run up for changes and stop_design ends it", async () => {
 	let killed = 0
 	const launch: Launch = (args) => ({ done: new Promise(() => {}), kill: () => { killed++ } , ...(void args, {}) })
@@ -640,6 +653,8 @@ test("continue_design starts a new run from an ended one's contract (latest or a
 		assert.equal(branched.revision, 2)
 		assert.deepEqual(stub.calls.at(-1)!.extraArgs?.slice(2, 4), ["--rev", "2"])
 		assert.match((await mcp.call("continue_design", { runId: "old-run", revision: 9 })).text, /no revision 9/)
+		await mcp.call("continue_design", { runId: "old-run", maxCostUsd: 1.5 })
+		assert.deepEqual(stub.calls.at(-1)!.extraArgs?.slice(-2), ["--max-cost", "1.5"])
 		const paid = await mcp.call("continue_design", { runId: "old-run", mock: false })
 		assert.equal(paid.isError, true)
 		stub.release()

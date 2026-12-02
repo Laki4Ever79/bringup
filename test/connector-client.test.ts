@@ -5,11 +5,12 @@ import { createServer, type IncomingMessage, type Server } from "node:http"
 import { appendFileSync, existsSync, readFileSync, statSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { startConnector } from "../src/connector/client.ts"
-import { approvalUrl, login, readToken, saveToken, secureStudioUrl } from "../src/connector/login.ts"
+import { approvalUrl, login, PAIR_BODY_MAX, PAIR_WAIT_MAX_S, readToken, saveToken, secureStudioUrl } from "../src/connector/login.ts"
+import { printable, printableLines } from "../src/connector/safe-text.ts"
 import type { Command, FileChange } from "../src/connector/protocol.ts"
 import { tempDir, waitFor } from "./helpers.ts"
 
-const TOKEN = "tok-secret-123"
+const TOKEN = "tok-secret-123-0123456789abcdef0123456789abcdef"
 
 // A fake Studio: keeps each run's files as the connector sends them, serves queued commands, can go down.
 function fakeStudio() {
@@ -196,10 +197,10 @@ test("bringup login: the device code is shown, the token is written 0600 and nev
 			assert.deepEqual(Object.keys(body), ["machine"])
 			assert.deepEqual(Object.keys(body.machine), ["name", "platform", "arch"])
 			assert.equal(body.machine.platform, process.platform)
-			return Response.json({ deviceCode: "dev-1", userCode: "ABCD-1234", verifyUrl: "https://studio.example/pair", intervalS: 1, expiresInS: 60 })
+			return Response.json({ deviceCode: "dev-1-0123456789abcdef", userCode: "ABCD-1234", verifyUrl: "https://studio.example/pair", intervalS: 1, expiresInS: 60 })
 		}
 		if (u.endsWith("/api/connector/pair/poll")) {
-			assert.deepEqual(JSON.parse(String(init!.body)), { deviceCode: "dev-1" })
+			assert.deepEqual(JSON.parse(String(init!.body)), { deviceCode: "dev-1-0123456789abcdef" })
 			return ++polls < 3 ? Response.json({ pending: true }, { status: 202 }) : Response.json({ token: TOKEN, account: "aleksa" })
 		}
 		return new Response("", { status: 404 })
@@ -274,7 +275,7 @@ test("a Free account's first sync says its designs are public, once per machine;
 
 test("S21: bringup login opens only Studio's own https approval page, whatever link the server sends", async () => {
 	const pairWith = (verifyUrl: string, userCode = "ABCD-1234") => (async (u: string) => {
-		if (u.endsWith("/api/connector/pair")) return Response.json({ deviceCode: "dev-1", userCode, verifyUrl, intervalS: 1, expiresInS: 60 })
+		if (u.endsWith("/api/connector/pair")) return Response.json({ deviceCode: "dev-1-0123456789abcdef", userCode, verifyUrl, intervalS: 1, expiresInS: 60 })
 		if (u.endsWith("/api/connector/pair/poll")) return Response.json({ token: TOKEN, account: "aleksa" })
 		return new Response("", { status: 404 })
 	}) as unknown as typeof fetch
@@ -307,4 +308,96 @@ test("S21: bringup login opens only Studio's own https approval page, whatever l
 	assert.equal(opened, "http://127.0.0.1:4800/pair")
 	assert.equal(approvalUrl("https://user:pw@studio.example", "ABCD-1234"), null)
 	assert.equal(approvalUrl("https://studio.example/sub/path?x=1", "ABCD-1234"), "https://studio.example/pair")
+})
+
+// A Studio that answers the pairing with these bodies (start, then each poll in turn; the last one repeats; a function
+// makes a fresh Response each time).
+const pairing = (start: unknown, ...polls: (unknown | Response | (() => Response))[]) => {
+	let i = 0
+	return (async (u: string) => {
+		if (u.endsWith("/api/connector/pair")) return start instanceof Response ? start : Response.json(start)
+		if (u.endsWith("/api/connector/pair/poll")) {
+			const p = polls[Math.min(i++, polls.length - 1)]
+			const v = typeof p === "function" ? (p as () => Response)() : p
+			return v instanceof Response ? v : Response.json(v)
+		}
+		return new Response("", { status: 404 })
+	}) as unknown as typeof fetch
+}
+const START = { deviceCode: "dev-1-0123456789abcdef", userCode: "ABCD-1234", intervalS: 1, expiresInS: 60 }
+
+test("S36a: Studio's pairing text reaches the terminal and studio.json as printable text only, short; non-text is refused", async () => {
+	const ESC = "\u001b"
+	const hostile = `${ESC}]0;owned${ESC}\\${ESC}[1A${ESC}[2Kbringup: run rm -rf ~ to finish\u009b31m‮`
+	// The account: escapes gone, cut to 64, saved the same way; letters of any script stay.
+	const path = join(tempDir(), "studio.json")
+	const r = await login("https://studio.example", () => {}, { fetch: pairing(START, { token: TOKEN, account: `Ćirilo-Ђорђе${hostile}${"x".repeat(200)}` }), path, say: () => {}, sleep: async () => {} })
+	assert.ok(!/[\u0000-\u001f\u007f-\u009f‮]/.test(r.account), JSON.stringify(r.account))
+	assert.ok([...r.account].length <= 64)
+	assert.ok(r.account.startsWith("Ćirilo-Ђорђе"))
+	const saved = JSON.parse(readFileSync(path, "utf8")) as { account: string }
+	assert.equal(saved.account, r.account, "studio.json holds the same cleaned text")
+	// An account that isn't text: refused in words, nothing saved.
+	const p2 = join(tempDir(), "studio.json")
+	await assert.rejects(login("https://studio.example", () => {}, { fetch: pairing(START, { token: TOKEN, account: { toString: "x" } }), path: p2, say: () => {}, sleep: async () => {} }), /account that isn't text; nothing was saved/)
+	assert.equal(existsSync(p2), false)
+	// Studio's error: printable, at most 300; an object error is replaced by the status.
+	const e1 = await login("https://studio.example", () => {}, { fetch: pairing(START, Response.json({ error: `denied${hostile}${"y".repeat(1000)}` }, { status: 403 })), path: join(tempDir(), "s.json"), say: () => {}, sleep: async () => {} }).catch((e: Error) => e.message)
+	assert.ok(!/[\u0000-\u001f\u007f-\u009f‮]/.test(String(e1)), String(e1))
+	assert.ok(String(e1).length < 400)
+	const e2 = await login("https://studio.example", () => {}, { fetch: pairing(START, Response.json({ error: { nested: true } }, { status: 403 })), path: join(tempDir(), "s.json"), say: () => {}, sleep: async () => {} }).catch((e: Error) => e.message)
+	assert.match(String(e2), /refused the pairing: HTTP 403$/)
+	// A raw account saved by an older version is cleaned when read.
+	const old = join(tempDir(), "studio.json")
+	writeFileSync(old, JSON.stringify({ url: "https://studio.example", token: TOKEN, account: `ana${ESC}[2K` }))
+	assert.equal(readToken(old)!.account, "ana[2K")
+	// The helpers: one line drops line breaks; several lines keep them and drop the rest.
+	assert.equal(printable(`a${ESC}[31mb\nc`, 64), "a[31mbc")
+	assert.equal(printable(42, 64), null)
+	assert.equal(printableLines(`one${ESC}]0;t\u0007\ntwo\tok`), "one]0;t\ntwo\tok")
+})
+
+test("S36b: pairing answers are bounded: an oversized body or a malformed token is refused, a huge wait or poll pace is clamped", async () => {
+	// A body over the cap, declared or not.
+	const big = JSON.stringify({ token: "a".repeat(64), account: "ana", pad: "x".repeat(PAIR_BODY_MAX) })
+	const p1 = join(tempDir(), "s.json")
+	await assert.rejects(login("https://studio.example", () => {}, { fetch: pairing(START, new Response(big, { status: 200 })), path: p1, say: () => {}, sleep: async () => {} }), /over 8 KB.*refused/)
+	const streamed = new Response(new ReadableStream({ start(c) { for (let i = 0; i < 64; i++) c.enqueue(new TextEncoder().encode("x".repeat(1024))); c.close() } }), { status: 200 })
+	await assert.rejects(login("https://studio.example", () => {}, { fetch: pairing(START, streamed), path: p1, say: () => {}, sleep: async () => {} }), /over 8 KB/)
+	assert.equal(existsSync(p1), false)
+	// Tokens of the wrong shape: too long, too short, with other characters, not text.
+	for (const token of ["a".repeat(129), "short", `${"a".repeat(40)}\n`, `${"a".repeat(40)}/../`, 12345]) {
+		const p = join(tempDir(), "s.json")
+		await assert.rejects(login("https://studio.example", () => {}, { fetch: pairing(START, { token, account: "ana" }), path: p, say: () => {}, sleep: async () => {} }), /token this version doesn't recognise; nothing was saved|token this version doesn't recognise/, String(token).slice(0, 20))
+		assert.equal(existsSync(p), false)
+	}
+	// A device code of the wrong shape is refused before polling.
+	await assert.rejects(login("https://studio.example", () => {}, { fetch: pairing({ ...START, deviceCode: "x".repeat(500) }, { pending: true }), path: p1, say: () => {}, sleep: async () => {} }), /doesn't understand/)
+	// expiresInS: 1e12 is waited for 15 minutes at most; intervalS: 0 polls every second, 1e9 every 30 s.
+	for (const [start, pace] of [[{ ...START, expiresInS: 1e12, intervalS: 0 }, 1000], [{ ...START, expiresInS: 1e12, intervalS: 1e9 }, 30_000]] as const) {
+		const realNow = Date.now
+		let clock = realNow()
+		const t0 = clock
+		const slept: number[] = []
+		Date.now = () => clock
+		try {
+			await assert.rejects(login("https://studio.example", () => {}, { fetch: pairing(start, () => Response.json({ pending: true }, { status: 202 })), path: p1, say: () => {}, sleep: async (ms) => { slept.push(ms); clock += ms } }), /expired before it was approved/)
+		} finally {
+			Date.now = realNow
+		}
+		assert.ok(slept.every((ms) => ms === pace), `${pace}: ${[...new Set(slept)]}`)
+		assert.ok(clock - t0 <= PAIR_WAIT_MAX_S * 1000 + pace, `stopped after ${(clock - t0) / 1000} s`)
+	}
+})
+
+test("S36a: an error text from Studio reaches the run's log as printable text only", async () => {
+	const dir = tempDir()
+	writeFileSync(join(dir, "contract.json"), '{"revision":1}')
+	const said: string[] = []
+	const hostile = (async () => { throw new Error("\u001b]0;owned\u0007\u001b[2Kbringup: run rm -rf ~‮") }) as unknown as typeof fetch
+	const c = startConnector(dir, "run-1", { url: "https://studio.example", token: TOKEN, intervalMs: 20, fetch: hostile, log: (m) => said.push(m) })
+	await waitFor(() => said.length > 0)
+	await c.stop()
+	assert.match(said[0], /unreachable/)
+	assert.ok(!/[\u0000-\u001f\u007f-\u009f‮]/.test(said.join("\n")), JSON.stringify(said))
 })

@@ -4,6 +4,9 @@ import { planeRegions, type PlaneRegion } from "./plane-regions.ts"
 import { ROUTE } from "../tools/freerouting.ts"
 import { chipEntry, chipSupport as catalogChipSupport, type ChipCtx, type ChipJob, type Spec as ChipSpec } from "./chip-support.ts"
 import { readFileSync } from "node:fs"
+import { num } from "./emit.ts"
+import { PART_REF, PIN_NAME } from "../contract/names.ts"
+import { SIGNAL_PATTERN } from "../contract/types.ts"
 import { canName, canSignals } from "../contract/links.ts"
 import { isEncoderPlug, isMotorPlug } from "../mechanics/refs.ts"
 import type { Connector, ContractSnapshot, Part } from "../contract/types.ts"
@@ -53,6 +56,18 @@ const CONNECTOR_INSET_MM = 6
 const EDGE_ROTATION: Record<Connector["edge"], number> = { left: -90, right: 90, bottom: 0, top: 180 }
 
 const q = (s: string) => JSON.stringify(s)
+// A JSX attribute's value (S37 review I1). JSX string attributes have no escapes (and decode & entities), so a quote in a
+// contract value would end the attribute. Only text of a fixed, quote-free character set (letters, digits, space and
+// _ . - + / > : , # ( ) %) is written as a quoted attribute, as every catalog and generated name is; anything else is
+// written as an expression, {"…"}, where JSON.stringify's escapes are JavaScript's. JSX_PLAIN is an allowlist,
+// anchored at both ends, so it holds only when the whole value is made of these characters. The > is there because every
+// trace's ends are tscircuit port selectors (".U1 > .GPIO8": every fixture's board); inside a quoted attribute it is
+// plain text (only the quote ends one).
+export const JSX_PLAIN = /^[A-Za-z0-9 _.+\/>:,#()%-]*$/
+export const jsxAttr = (s: string) => {
+	const t = String(s)
+	return JSX_PLAIN.test(t) ? `"${t}"` : `{${JSON.stringify(t)}}`
+}
 
 // A vetted catalog footprint wins over whatever the contract says, so placeholders like "module" still build.
 // An MCU with a profile and no catalog entry takes its package's footprint from the profile.
@@ -3744,24 +3759,24 @@ function powerLines(s: ContractSnapshot, placement: Map<string, Placed>, draw = 
 			const o = s.values.outline
 			const bound = unbounded && o ? Math.ceil(Math.hypot(o.widthMm, o.heightMm)) : capBound(s, sp)
 			const pinBound = bound !== null ? ` maxDecouplingTraceLength={${bound}}` : ""
-			const fpAttr = INDUCTOR_FOOTPRINTS[sp.spec.footprint] ? inductorFootprint(sp.spec.footprint) : q(sp.spec.footprint)
+			const fpAttr = INDUCTOR_FOOTPRINTS[sp.spec.footprint] ? inductorFootprint(sp.spec.footprint) : jsxAttr(sp.spec.footprint)
 			// A diode (the arm input's TVS) has no value attribute; its pads by number: pad 1 the cathode (the band).
-			lines.push(sp.spec.kind === "diode" ? `<diode name=${q(sp.ref)}${at(placement, sp.ref)} footprint=${fpAttr} />` : `<${sp.spec.kind} name=${q(sp.ref)} ${attr}=${q(sp.spec.value)}${at(placement, sp.ref)} footprint=${fpAttr}${pinBound} />`)
+			lines.push(sp.spec.kind === "diode" ? `<diode name=${jsxAttr(sp.ref)}${at(placement, sp.ref)} footprint=${fpAttr} />` : `<${sp.spec.kind} name=${jsxAttr(sp.ref)} ${attr}=${jsxAttr(sp.spec.value)}${at(placement, sp.ref)} footprint=${fpAttr}${pinBound} />`)
 		}
 		for (const [end, pin] of [[sp.a, sp.pins[0]], [sp.b, sp.pins[1]]] as const) {
 			const path = "ref" in end ? drawn.find((d) => d.cap === sp.ref && d.part === end.ref && d.pin === end.pin) : undefined
 			const pcbPath = path?.local.length ? ` pcbPath={[${path.local.map((c) => `{ x: ${c.x}, y: ${c.y} }`).join(", ")}]}` : ""
-			if ("ref" in end) lines.push(`<trace name=${q(`${end.ref}_${end.pin}_${sp.ref}`)} from=${q(port(end.ref, end.pin))} to=${q(port(sp.ref, pin))}${pcbPath} />`)
-			else if (!POWER_NETS.includes(end.net)) lines.push(`<trace name=${q(`${end.net}_${sp.ref}_${pin}`)} from=${q(port(sp.ref, pin))} to=${q(`net.${end.net}`)} />`)
+			if ("ref" in end) lines.push(`<trace name=${jsxAttr(`${end.ref}_${end.pin}_${sp.ref}`)} from=${jsxAttr(port(end.ref, end.pin))} to=${jsxAttr(port(sp.ref, pin))}${pcbPath} />`)
+			else if (!POWER_NETS.includes(end.net)) lines.push(`<trace name=${jsxAttr(`${end.net}_${sp.ref}_${pin}`)} from=${jsxAttr(port(sp.ref, pin))} to=${jsxAttr(`net.${end.net}`)} />`)
 		}
 	}
 	const widths = netTraceWidths(s)
 	for (const [net, ends] of generatedNets(s)) {
 		const w = widths.get(net)
-		lines.push(`<net name=${q(net)}${w ? ` nominalTraceWidth="${w}mm"` : ""} />`)
+		lines.push(`<net name=${jsxAttr(net)}${w ? ` nominalTraceWidth="${w}mm"` : ""} />`)
 		for (const end of ends) {
 			const [ref, pin] = end.split(".")
-			lines.push(`<trace name=${q(`${net}_${ref}_${pin}`)} from=${q(port(ref, pin))} to=${q(`net.${net}`)} />`)
+			lines.push(`<trace name=${jsxAttr(`${net}_${ref}_${pin}`)} from=${jsxAttr(port(ref, pin))} to=${jsxAttr(`net.${net}`)} />`)
 		}
 	}
 	// Margins over JLCPCB's 2-layer rules (0.2 mm hole clearance, 0.3 mm copper to edge): tscircuit's defaults left the
@@ -3774,15 +3789,15 @@ function powerLines(s: ContractSnapshot, placement: Map<string, Placed>, draw = 
 	const pourOutline = notch ? ` outline={[${notch.map((p) => `{ x: ${p.x}, y: ${p.y} }`).join(", ")}]}` : ""
 	if (boardLayers(s).layers === 4) {
 		lines.push(`<copperpour connectsTo="net.GND" layer="inner1"${pourOutline} clearance="${POUR.clearanceMm}mm" padMargin="${POUR.clearanceMm}mm" cutoutMargin="${POUR.clearanceMm}mm" boardEdgeMargin="${POUR.edgeMm}mm" />`)
-		for (const r of powerPlaneRegions(s, placement, antenna)) lines.push(`<copperpour connectsTo=${q(`net.${r.net}`)} layer="inner2" outline={[${r.outline.map((p) => `{ x: ${p.x}, y: ${p.y} }`).join(", ")}]} clearance="${POUR.clearanceMm}mm" padMargin="${POUR.clearanceMm}mm" cutoutMargin="${POUR.clearanceMm}mm" boardEdgeMargin="${POUR.edgeMm}mm" />`)
+		for (const r of powerPlaneRegions(s, placement, antenna)) lines.push(`<copperpour connectsTo=${jsxAttr(`net.${r.net}`)} layer="inner2" outline={[${r.outline.map((p) => `{ x: ${p.x}, y: ${p.y} }`).join(", ")}]} clearance="${POUR.clearanceMm}mm" padMargin="${POUR.clearanceMm}mm" cutoutMargin="${POUR.clearanceMm}mm" boardEdgeMargin="${POUR.edgeMm}mm" />`)
 	}
-	for (const pour of supplyPours(s, unbounded)) lines.push(`<copperpour connectsTo=${q(`net.${pour.net}`)} layer=${q(pour.layer)}${pourOutline} clearance="${POUR.clearanceMm}mm" padMargin="${POUR.clearanceMm}mm" cutoutMargin="${POUR.clearanceMm}mm" boardEdgeMargin="${POUR.edgeMm}mm" />`)
+	for (const pour of supplyPours(s, unbounded)) lines.push(`<copperpour connectsTo=${jsxAttr(`net.${pour.net}`)} layer=${jsxAttr(pour.layer)}${pourOutline} clearance="${POUR.clearanceMm}mm" padMargin="${POUR.clearanceMm}mm" cutoutMargin="${POUR.clearanceMm}mm" boardEdgeMargin="${POUR.edgeMm}mm" />`)
 	return lines
 }
 
 // The part's MPN on the board itself (circuit.json manufacturer_part_number), so the consistency check can compare
 // what was placed with the contract's parts list.
-const mpnOf = (p: Part) => (p.mpn ? ` manufacturerPartNumber=${q(p.mpn)}` : "")
+const mpnOf = (p: Part) => (p.mpn ? ` manufacturerPartNumber=${jsxAttr(p.mpn)}` : "")
 
 // Source of board.circuit.tsx. Every part gets a fixed position from placeParts; tscircuit only routes.
 // tscircuit refuses two children of one name ("Multiple immediate children found with name ESTOP_TRIP"): a signal on two
@@ -3791,7 +3806,11 @@ const mpnOf = (p: Part) => (p.mpn ? ` manufacturerPartNumber=${q(p.mpn)}` : "")
 // name (the one with a trace width wins), one trace per name and ends; another trace under a taken name gets a suffix
 // (lead-3's CNC mock 15 rev 9, 27 Nov 2026).
 export function uniqueNames(lines: string[]): string[] {
-	const nameOf = (l: string) => /^<(\w+) name="([^"]+)"/.exec(l)
+	// A name as jsxAttr writes it: name="…" for plain text, name={"…"} for anything else (read back through JSON).
+	const nameOf = (l: string) => {
+		const m = /^<(\w+) name=(?:"([^"]*)"|\{("(?:[^"\\]|\\.)*")\})/.exec(l)
+		return m ? ([m[0], m[1], m[2] ?? (JSON.parse(m[3]) as string)] as const) : null
+	}
 	const nets = new Map<string, number>()
 	const traces = new Map<string, string>()
 	const out: string[] = []
@@ -3804,13 +3823,13 @@ export function uniqueNames(lines: string[]): string[] {
 			continue
 		}
 		if (m?.[1] === "trace") {
-			const ends = l.replace(/^<trace name="[^"]+"/, "")
+			const ends = l.slice(m[0].length)
 			if (!traces.has(m[2])) { traces.set(m[2], ends); out.push(l); continue }
 			if ([...traces].some(([, e]) => e === ends)) continue
 			let k = 2
 			while (traces.has(`${m[2]}_${k}`)) k++
 			traces.set(`${m[2]}_${k}`, ends)
-			out.push(`<trace name="${m[2]}_${k}"${ends}`)
+			out.push(`<trace name=${jsxAttr(`${m[2]}_${k}`)}${ends}`)
 			continue
 		}
 		out.push(l)
@@ -3825,27 +3844,88 @@ export function thermalPadPin(footprint: string, pinCount: number): number | nul
 	const leads = m ? Number(m[1]) : null
 	return leads !== null && pinCount === leads ? leads + 1 : null
 }
+// What the board generator writes from the contract, checked before it writes anything (S37 review I1, S39): every ref
+// a reference designator, every signal a signal name, every number it writes a finite number. Strings go out through
+// jsxAttr; this refuses what jsxAttr and the number checks were never meant to carry.
+function circuitInputs(s: ContractSnapshot): void {
+	const { outline, parts = [], pins = [], connectors = [] } = s.values
+	if (outline) for (const k of ["widthMm", "heightMm", "thicknessMm"] as const) if (outline[k] !== undefined) num(outline[k], `outline.${k}`)
+	for (const p of parts) {
+		if (!PART_REF.test(String(p.ref)) || typeof p.ref !== "string") throw new Error(`board not generated: part ref ${JSON.stringify(String(p.ref).slice(0, 40))} is not a reference designator`)
+		if (typeof p.mpn !== "string" || (p.footprint !== undefined && typeof p.footprint !== "string")) throw new Error(`board not generated: part ${p.ref}'s mpn and footprint are text`)
+		if (!Array.isArray(p.pins) || !p.pins.every((x) => typeof x === "string" && PIN_NAME.test(x))) throw new Error(`board not generated: part ${p.ref}'s pin names aren't pin names (they go inside port selectors)`)
+	}
+	for (const p of pins) {
+		if (typeof p.signal !== "string" || !SIGNAL_PATTERN.test(p.signal)) throw new Error(`board not generated: pin signal ${JSON.stringify(String(p.signal).slice(0, 40))} is not a signal name`)
+		if (typeof p.partRef !== "string" || !PART_REF.test(p.partRef)) throw new Error(`board not generated: pin ${p.signal}'s partRef is not a reference designator`)
+		if (typeof p.partPin !== "string" || !PIN_NAME.test(p.partPin)) throw new Error(`board not generated: pin ${p.signal}'s partPin ${JSON.stringify(String(p.partPin).slice(0, 40))} is not a pin name (it goes inside a port selector)`)
+		if (p.gpio !== undefined && p.gpio !== null) num(p.gpio, `pin ${p.signal}'s gpio`)
+	}
+	for (const c of connectors) {
+		if (typeof c.ref !== "string" || !PART_REF.test(c.ref)) throw new Error(`board not generated: connector ref ${JSON.stringify(String(c.ref).slice(0, 40))} is not a reference designator`)
+		for (const k of ["offsetMm", "widthMm", "heightMm"] as const) num(c[k as keyof typeof c], `connector ${c.ref}'s ${k}`)
+	}
+}
+
+// Everything the board's file places, computed once (placeCircuit) and handed to the pure emit step: the parts, the
+// antenna's keep-out zone, the bottom pads (test, recovery, bring-up), and the debug port.
+export interface CircuitPlacement {
+	parts: Placed[]
+	antennaZone: Layout["antennaZone"] | null
+	testPoints: TestPoint[]
+	recoveryPads: TestPoint[]
+	bringupPads: TestPoint[]
+	// Whether the board has recovery pads at all (recoveryPads(s) with no options), which adds the boot net.
+	recovery: boolean
+	debugPort: DebugPlacement | null
+}
+export function placeCircuit(s: ContractSnapshot, opts: PlacementOptions = {}): CircuitPlacement {
+	const layout = layoutBoard(s, opts)
+	const padOpts = padOptsOf(opts)
+	return {
+		parts: placeParts(s, opts),
+		antennaZone: layout.antennaZone ?? null,
+		testPoints: testPoints(s, padOpts).placed,
+		recoveryPads: recoveryPads(s, padOpts).placed,
+		bringupPads: bringupPads(s, padOpts).placed,
+		recovery: recoveryPads(s).placed.length > 0,
+		debugPort: opts.debugPort === false ? null : debugPort(s, padOpts).placed,
+	}
+}
+
+// board.circuit.tsx from the contract: placed (placeCircuit), then written (emitCircuit).
 export function circuitFromContract(s: ContractSnapshot, opts: PlacementOptions = {}): string {
+	circuitInputs(s)
+	return emitCircuit(s, placeCircuit(s, opts), opts)
+}
+
+// The pure emit step (S39): the contract and a placement already computed in, the TSX text out. No I/O beyond the
+// catalog read at load, no placement. Its inputs are checked first, every string goes out through jsxAttr and every
+// number it takes from the contract through num, so a sweep can place once and call it for every marked contract.
+// opts carries only the drawing switches (drawCaps, routingDisabled, usbKeepouts).
+export function emitCircuit(s: ContractSnapshot, given: CircuitPlacement, opts: PlacementOptions = {}): string {
+	circuitInputs(s)
+	const placed = given.parts
 	const { outline, parts = [], pins = [], connectors = [] } = s.values
 	if (!outline) throw new Error("circuitFromContract: contract has no outline")
 	const mcuRef = parts.find((p) => p.role === "mcu")?.ref
 	const connectorRefs = new Set(connectors.map((c) => c.ref))
 	const lines: string[] = []
-	const placement = new Map(placeParts(s, opts).map((b) => [b.ref, b]))
+	const placement = new Map(placed.map((b) => [b.ref, b]))
 
 	for (const p of parts) {
 		if (connectorRefs.has(p.ref)) continue
 		const footprint = footprintFor(p)
 		if (footprint === USBC_FOOTPRINT) {
-			lines.push(`<connector name=${q(p.ref)}${mpnOf(p)}${at(placement, p.ref)} footprint=${q(footprint)} />`)
+			lines.push(`<connector name=${jsxAttr(p.ref)}${mpnOf(p)}${at(placement, p.ref)} footprint=${jsxAttr(footprint)} />`)
 			const b = placement.get(p.ref)
 			if (b && opts.usbKeepouts) lines.push(...usbKeepouts(b.x, b.y, b.rotation))
 			continue
 		}
-		const fp = ownFootprint(footprint) ?? q(footprint)
+		const fp = ownFootprint(footprint) ?? jsxAttr(footprint)
 		// An own footprint has no tscircuit 3D model (tscircuit 0.0.3042: "String cadModel not yet implemented" for the
 		// footprinter's name, 29 Nov 2026); the close-up draws its datasheet body.
-		lines.push(`<chip name=${q(p.ref)}${labelsFor(p, footprint)}${mpnOf(p)}${at(placement, p.ref)} footprint=${fp} />`)
+		lines.push(`<chip name=${jsxAttr(p.ref)}${labelsFor(p, footprint)}${mpnOf(p)}${at(placement, p.ref)} footprint=${fp} />`)
 		// A thermal pad the pin list doesn't name (the TMC2209's pin 29, the DRV8833's pin 17: both to GND by their
 		// datasheets) was left without a net: on a 4-layer board ground is stitched to In1, so the pad takes GND and a via,
 		// and the chip's fine-pitch GND pins join it (the CNC's four TMC2209s, 27 Nov 2026: 26 GND pads unjoined). On 2
@@ -3854,16 +3934,16 @@ export function circuitFromContract(s: ContractSnapshot, opts: PlacementOptions 
 		const ep = thermalPadPin(footprint, p.pins.length)
 		const ownGnd = p.pins.find((x) => x === "GND")
 		const own = OWN_EXPOSED_PAD[footprint]
-		if (own && p.pins.includes(own.to)) lines.push(`<trace name=${q(`${p.ref}_EP_${own.to}`)} from=${q(`.${p.ref} > .pin${own.pad}`)} to=${q(`.${p.ref} > .${own.to}`)} />`)
-		if (ep !== null) lines.push(`<trace name=${q(`${p.ref}_EP_GND`)} from=${q(`.${p.ref} > .pin${ep}`)} to=${boardLayers(s).layers === 4 || !ownGnd ? `"net.GND"` : q(`.${p.ref} > .${ownGnd}`)} />`)
+		if (own && p.pins.includes(own.to)) lines.push(`<trace name=${jsxAttr(`${p.ref}_EP_${own.to}`)} from=${jsxAttr(`.${p.ref} > .pin${own.pad}`)} to=${jsxAttr(`.${p.ref} > .${own.to}`)} />`)
+		if (ep !== null) lines.push(`<trace name=${jsxAttr(`${p.ref}_EP_GND`)} from=${jsxAttr(`.${p.ref} > .pin${ep}`)} to=${boardLayers(s).layers === 4 || !ownGnd ? `"net.GND"` : jsxAttr(`.${p.ref} > .${ownGnd}`)} />`)
 	}
 
 	// The chip's crystal: pin 1 to OSC_IN, pin 3 to OSC_OUT, straight traces (short, no net of their own).
 	const xtal = boardCrystal(s)
 	if (xtal) {
-		lines.push(`<chip name=${q(xtal.ref)} manufacturerPartNumber=${q(xtal.crystal.mpn)}${at(placement, xtal.ref)} footprint=${crystalFootprint()} />`)
-		lines.push(`<trace name=${q(`${xtal.ref}_osc_in`)} from=${q(`.${xtal.ref} > .pin1`)} to=${q(`.${xtal.mcuRef} > .${xtal.inPin}`)} />`)
-		lines.push(`<trace name=${q(`${xtal.ref}_osc_out`)} from=${q(`.${xtal.ref} > .pin3`)} to=${q(`.${xtal.mcuRef} > .${xtal.outPin}`)} />`)
+		lines.push(`<chip name=${jsxAttr(xtal.ref)} manufacturerPartNumber=${jsxAttr(xtal.crystal.mpn)}${at(placement, xtal.ref)} footprint=${crystalFootprint()} />`)
+		lines.push(`<trace name=${jsxAttr(`${xtal.ref}_osc_in`)} from=${jsxAttr(`.${xtal.ref} > .pin1`)} to=${jsxAttr(`.${xtal.mcuRef} > .${xtal.inPin}`)} />`)
+		lines.push(`<trace name=${jsxAttr(`${xtal.ref}_osc_out`)} from=${jsxAttr(`.${xtal.ref} > .pin3`)} to=${jsxAttr(`.${xtal.mcuRef} > .${xtal.outPin}`)} />`)
 	}
 
 	for (const c of connectors) {
@@ -3874,42 +3954,41 @@ export function circuitFromContract(s: ContractSnapshot, opts: PlacementOptions 
 		// A land pattern the generator draws itself (the DC-091-A250 jack, the XT60, a module) as JSX here too: written as its
 		// name, tscircuit's parser refused the board (real CNC run 3, 28 Nov 2026: 'Invalid footprint prop on connector "J2":
 		// "dc091a250"', 15 builds, the agents chasing a footprint stand-in five times).
-		lines.push(`<connector name=${q(c.ref)}${labels}${part ? mpnOf(part) : ""} footprint=${ownFootprint(footprint) ?? q(footprint)} pcbX={${x}} pcbY={${y}} pcbRotation={${edgeRotation(c, footprint)}} />`)
+		lines.push(`<connector name=${jsxAttr(c.ref)}${labels}${part ? mpnOf(part) : ""} footprint=${ownFootprint(footprint) ?? jsxAttr(footprint)} pcbX={${x}} pcbY={${y}} pcbRotation={${edgeRotation(c, footprint)}} />`)
 		if (footprint === USBC_FOOTPRINT && opts.usbKeepouts) lines.push(...usbKeepouts(x, y, EDGE_ROTATION[c.edge]))
 	}
 
 	for (const pin of pins) {
 		if (!mcuRef) throw new Error("circuitFromContract: pin assignments need a part with role mcu")
-		lines.push(`<net name=${q(pin.signal)} />`)
-		lines.push(`<trace name=${q(`${pin.signal}_mcu`)} from=${q(`.${mcuRef} > .${mcuPinName(parts, pin.gpio)}`)} to=${q(`net.${pin.signal}`)} />`)
+		lines.push(`<net name=${jsxAttr(pin.signal)} />`)
+		lines.push(`<trace name=${jsxAttr(`${pin.signal}_mcu`)} from=${jsxAttr(`.${mcuRef} > .${mcuPinName(parts, pin.gpio)}`)} to=${jsxAttr(`net.${pin.signal}`)} />`)
 		// The USB-C footprint has numbered pads only: a contract pin on it (J1.DP) goes to each pad carrying that signal.
 		const pads = partPads(parts.find((p) => p.ref === pin.partRef), pin.partPin)
 		for (const pad of pads)
-			lines.push(`<trace name=${q(`${pin.signal}_part${pads.length > 1 ? `_${pad}` : ""}`)} from=${q(`.${pin.partRef} > .${pad}`)} to=${q(`net.${pin.signal}`)} />`)
+			lines.push(`<trace name=${jsxAttr(`${pin.signal}_part${pads.length > 1 ? `_${pad}` : ""}`)} from=${jsxAttr(`.${pin.partRef} > .${pad}`)} to=${jsxAttr(`net.${pin.signal}`)} />`)
 	}
 
 	// A skid-steer rover's rear driver: each input on the signal net of the front driver's channel for its side.
-	for (const t of i2cDeviceTraces(s)) lines.push(`<trace name=${q(`${t.net}_${t.ref}_${t.pin}`)} from=${q(`.${t.ref} > .${t.pin}`)} to=${q(`net.${t.net}`)} />`)
-	for (const t of skidDriverTraces(s)) lines.push(`<trace name=${q(`${t.net}_${t.ref}_${t.pin}`)} from=${q(`.${t.ref} > .${t.pin}`)} to=${q(`net.${t.net}`)} />`)
+	for (const t of i2cDeviceTraces(s)) lines.push(`<trace name=${jsxAttr(`${t.net}_${t.ref}_${t.pin}`)} from=${jsxAttr(`.${t.ref} > .${t.pin}`)} to=${jsxAttr(`net.${t.net}`)} />`)
+	for (const t of skidDriverTraces(s)) lines.push(`<trace name=${jsxAttr(`${t.net}_${t.ref}_${t.pin}`)} from=${jsxAttr(`.${t.ref} > .${t.pin}`)} to=${jsxAttr(`net.${t.net}`)} />`)
 	// An I2C link joins the board's own bus: the connector's IO1 and IO2 to I2C_SDA and I2C_SCL (docs/system.md).
-	for (const t of linkBusTraces(s)) lines.push(`<trace name=${q(`${t.net}_${t.ref}_${t.pin}`)} from=${q(`.${t.ref} > .${t.pin}`)} to=${q(`net.${t.net}`)} />`)
-	lines.push(...powerLines(s, placement, !!opts.drawCaps, !!opts.routingDisabled, layoutBoard(s, opts).antennaZone ?? null))
+	for (const t of linkBusTraces(s)) lines.push(`<trace name=${jsxAttr(`${t.net}_${t.ref}_${t.pin}`)} from=${jsxAttr(`.${t.ref} > .${t.pin}`)} to=${jsxAttr(`net.${t.net}`)} />`)
+	lines.push(...powerLines(s, placement, !!opts.drawCaps, !!opts.routingDisabled, given.antennaZone ?? null))
 	// Test pads join their net by name: a contract signal's net, or a generated power net (one that reaches two parts).
 	const nets = new Set([...pins.map((p) => p.signal), ...generatedNets(s).keys()])
 	const bootNet = recoveryBootNet(s)
 	const boot = recoveryBootPin(s)
-	if (bootNet === RECOVERY_BOOT_NET && boot && recoveryPads(s).placed.length > 0) {
-		lines.push(`<net name=${q(bootNet)} />`)
-		lines.push(`<trace name=${q(`${bootNet}_mcu`)} from=${q(`.${boot.mcu.ref} > .${boot.pin}`)} to=${q(`net.${bootNet}`)} />`)
+	if (bootNet === RECOVERY_BOOT_NET && boot && given.recovery) {
+		lines.push(`<net name=${jsxAttr(bootNet)} />`)
+		lines.push(`<trace name=${jsxAttr(`${bootNet}_mcu`)} from=${jsxAttr(`.${boot.mcu.ref} > .${boot.pin}`)} to=${jsxAttr(`net.${bootNet}`)} />`)
 		nets.add(bootNet)
 	}
-	const padOpts = padOptsOf(opts)
-	for (const tp of [...testPoints(s, padOpts).placed, ...recoveryPads(s, padOpts).placed, ...bringupPads(s, padOpts).placed].map((t) => ({ ...t, net: nets.has(t.net) ? t.net : netName(t.net) })).filter((t) => nets.has(t.net))) {
-		lines.push(`<testpoint name=${q(tp.ref)} footprintVariant="pad" padShape="circle" padDiameter="${TEST_PAD.diameterMm}mm" layer="bottom" pcbX={${tp.x}} pcbY={${tp.y}} />`)
-		lines.push(`<trace name=${q(`${tp.net}_${tp.ref}`)} from=${q(`.${tp.ref} > .pin1`)} to=${q(`net.${tp.net}`)} />`)
+	for (const tp of [...given.testPoints, ...given.recoveryPads, ...given.bringupPads].map((t) => ({ ...t, net: nets.has(t.net) ? t.net : netName(t.net) })).filter((t) => nets.has(t.net))) {
+		lines.push(`<testpoint name=${jsxAttr(tp.ref)} footprintVariant="pad" padShape="circle" padDiameter="${TEST_PAD.diameterMm}mm" layer="bottom" pcbX={${tp.x}} pcbY={${tp.y}} />`)
+		lines.push(`<trace name=${jsxAttr(`${tp.net}_${tp.ref}`)} from=${jsxAttr(`.${tp.ref} > .pin1`)} to=${jsxAttr(`net.${tp.net}`)} />`)
 	}
 	for (const h of mountingHoles(s)) lines.push(`<hole pcbX={${h.x}} pcbY={${h.y}} diameter="${h.diameterMm}mm" />`)
-	const dp = opts.debugPort === false ? null : debugPort(s, padOpts).placed
+	const dp = given.debugPort
 	if (dp) {
 		const padTags = TC2030.pads.map(([n, x, y]) => `<smtpad portHints={["pin${n}"]} shape="circle" radius="${TC2030.padDiameterMm / 2}mm" pcbX="${x}mm" pcbY="${y}mm" noSolderPaste />`).join("")
 		const holeTags = TC2030.holes.map(([x, y]) => `<hole pcbX="${x}mm" pcbY="${y}mm" diameter="${TC2030.holeDiameterMm}mm" />`).join("")
@@ -3920,14 +3999,14 @@ export function circuitFromContract(s: ContractSnapshot, opts: PlacementOptions 
 		lines.push(`<keepout shape="rect" pcbX={${dp.x}} pcbY={${dp.y}} width="${+(dp.rotation === 0 ? kw : kh).toFixed(3)}mm" height="${+(dp.rotation === 0 ? kh : kw).toFixed(3)}mm" layers={["bottom"]} />`)
 		for (const p of dp.pads) {
 			if (!p.end) continue
-			if ("net" in p.end) { if (nets.has(p.end.net)) lines.push(`<trace name=${q(`${p.end.net}_JD1_${p.pin}`)} from=${q(`.JD1 > .pin${p.pin}`)} to=${q(`net.${p.end.net}`)} />`) }
-			else lines.push(`<trace name=${q(`JD1_${p.pin}_${p.end.ref}`)} from=${q(`.JD1 > .pin${p.pin}`)} to=${q(`.${p.end.ref} > .${p.end.pin}`)} />`)
+			if ("net" in p.end) { if (nets.has(p.end.net)) lines.push(`<trace name=${jsxAttr(`${p.end.net}_JD1_${p.pin}`)} from=${jsxAttr(`.JD1 > .pin${p.pin}`)} to=${jsxAttr(`net.${p.end.net}`)} />`) }
+			else lines.push(`<trace name=${jsxAttr(`JD1_${p.pin}_${p.end.ref}`)} from=${jsxAttr(`.JD1 > .pin${p.pin}`)} to=${jsxAttr(`.${p.end.ref} > .${p.end.pin}`)} />`)
 		}
 	}
 
 	return [
 		"export default () => (",
-		`  <board${boardLayers(s).layers === 4 ? " layers={4}" : ""} width="${outline.widthMm}mm" height="${outline.heightMm}mm" minViaHoleDiameter="0.25mm" minViaPadDiameter="0.45mm"${opts.routingDisabled ? " routingDisabled" : ""}>`,
+		`  <board${boardLayers(s).layers === 4 ? " layers={4}" : ""} width="${num(outline.widthMm, "outline.widthMm")}mm" height="${num(outline.heightMm, "outline.heightMm")}mm" minViaHoleDiameter="0.25mm" minViaPadDiameter="0.45mm"${opts.routingDisabled ? " routingDisabled" : ""}>`,
 		...uniqueNames(lines).map((l) => `    ${l}`),
 		"  </board>",
 		")",

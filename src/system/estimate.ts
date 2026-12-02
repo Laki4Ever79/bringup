@@ -1,4 +1,5 @@
 import { designKind, type DesignKind } from "../contract/design-kind.ts"
+import { checkedSnapshot } from "../contract/checked.ts"
 import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { readSpend } from "../inference/usage.ts"
@@ -49,8 +50,7 @@ function boardRun(dir: string): BoardRun | null {
 	const spend = readSpend(dir)
 	let kind: DesignKind = "board"
 	try {
-		const c = JSON.parse(readFileSync(join(dir, "contract.json"), "utf8"))
-		kind = designKind(c.values ?? c)
+		kind = designKind(checkedSnapshot(join(dir, "contract.json")).values)
 	} catch {}
 	const ranMinutes = minutes === null && lastAt !== null && !Number.isNaN(lastAt) ? Math.round((lastAt - start) / 60_000) : null
 	return { minutes, usd: spend.calls > 0 && spend.unknownCalls === 0 ? spend.usd : null, kind, ranMinutes }

@@ -19,8 +19,8 @@ function outRoot(): string {
 	const run = join(root, "rover-1")
 	mkdirSync(join(run, "contracts"), { recursive: true })
 	writeFileSync(join(run, "brief.md"), "# Brief: indoor rover\nA small rover.\n")
-	writeFileSync(join(run, "contract.json"), JSON.stringify({ revision: 3, versions: {}, values: { outline: { widthMm: 46, heightMm: 30 } } }))
-	writeFileSync(join(run, "contracts", "rev-2.json"), JSON.stringify({ revision: 2, versions: {}, values: { outline: { widthMm: 46, heightMm: 30 } } }))
+	writeFileSync(join(run, "contract.json"), JSON.stringify({ revision: 3, versions: {}, values: { outline: { widthMm: 46, heightMm: 30, thicknessMm: 1.6 } } }))
+	writeFileSync(join(run, "contracts", "rev-2.json"), JSON.stringify({ revision: 2, versions: {}, values: { outline: { widthMm: 46, heightMm: 30, thicknessMm: 1.6 } } }))
 	return root
 }
 
@@ -167,7 +167,16 @@ test("system: spec.json and its boards' briefs written into a new run, started a
 	const root = outRoot()
 	const f = fakeLaunch()
 	const replies: MachineReply[] = []
-	handleCommand(fromWire({ id: "s1", kind: "system", account: "acct-1", body: { spec: ARM_SPEC, briefs: ARM_BRIEFS } }), ctxOf(root, f.launch, replies))
+	// A mock system still builds firmware from the spec here (S37): it waits for the person's yes on this machine, on a
+	// plan made here for exactly this system, even when the machine allows real runs.
+	const ctx = ctxOf(root, f.launch, replies)
+	handleCommand(fromWire({ id: "s0", kind: "system", account: "acct-1", body: { spec: ARM_SPEC, briefs: ARM_BRIEFS } }), ctx)
+	const waiting = replies.shift() as { status: string; reason: string; needsYes?: { planId: string } }
+	assert.equal(waiting.status, "refused", JSON.stringify(waiting))
+	assert.match(waiting.reason, /waiting for your yes on this machine/)
+	assert.equal(f.calls.length, 0)
+	approveHere(ctx.spendFile, waiting.needsYes!.planId)
+	handleCommand(fromWire({ id: "s1", kind: "system", account: "acct-1", body: { spec: ARM_SPEC, briefs: ARM_BRIEFS, planId: waiting.needsYes!.planId } }), ctx)
 	assert.equal(replies[0].status, "started", JSON.stringify(replies[0]))
 	const runId = (replies[0] as { runId: string }).runId
 	assert.match(runId, /^system-/)

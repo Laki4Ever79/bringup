@@ -44,6 +44,8 @@ export interface RuleSet {
 export const RULE_SETS = ["eurobot-2026"] as const
 
 export function loadRules(root: string, id: string): RuleSet | null {
+	// The id comes from a contract (motion.rules): a plain name, never a path (S37 review I2).
+	if (typeof id !== "string" || !/^[a-z0-9][a-z0-9-]{0,63}$/.test(id)) return null
 	const f = join(root, "catalog", "rules", `${id}.json`)
 	return existsSync(f) ? (JSON.parse(readFileSync(f, "utf8")) as RuleSet) : null
 }

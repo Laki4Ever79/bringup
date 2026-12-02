@@ -73,12 +73,23 @@ export class UsageRunner implements InferenceRunner {
 		private readonly inner: InferenceRunner,
 		private readonly record: (r: UsageRecord) => void,
 		private readonly source: string,
+		// The run's own cap (run-cap.ts, --max-cost): throws before a call that would pass it; otherwise reserves the
+		// call's estimate and returns its release, called when the call ends (after its cost is recorded).
+		private readonly gate?: (model: string) => () => void,
 	) {}
 
 	async run(input: InferenceInput): Promise<InferenceOutput> {
 		// The machine-wide cap (spend.ts): past it the call is refused, as a failed call (SafeRunner reports it).
 		checkSpend()
-		const output = await this.inner.run(input)
+		const release = this.gate?.(input.model)
+		try {
+			return this.priced(input, await this.inner.run(input))
+		} finally {
+			release?.()
+		}
+	}
+
+	private priced(input: InferenceInput, output: InferenceOutput): InferenceOutput {
 		// Claude: Mozaik's TokenUsage merges cache writes and reads, so price from the provider's own usage block.
 		const a = anthropicUsage((output.rowResponse as { usage?: Parameters<typeof anthropicUsage>[0] } | undefined)?.usage)
 		const u = output.tokenUsage

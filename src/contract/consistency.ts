@@ -205,6 +205,8 @@ export type ViolationKind =
 	| "part-pinned-blocked"
 	| "connector-off-edge"
 	| "arm-supply"
+	// The one try to break a loop (agents/loops.ts), addressed to the owners whose fixes undo each other.
+	| "loop"
 	| LibraryViolationKind
 	| ModelViolation["kind"]
 	| TestViolation["kind"]

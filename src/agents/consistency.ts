@@ -11,6 +11,7 @@ import { ALL_KINDS, BUILD_REQUIRES, OPTIONAL_KINDS } from "./builders.ts"
 import { routeWaiting } from "./recipients.ts"
 import { designKind, isMachine } from "../contract/design-kind.ts"
 import { buildGraceMs } from "../runner/run-time.ts"
+import { LoopDetector, loopLine, loopViolation, needsYouSummary, RevisionJudge, type Loop, type LoopAction } from "./loops.ts"
 
 
 export const MAX_REVISIONS = 25
@@ -31,7 +32,13 @@ const KINDS: ArtifactKind[] = ALL_KINDS
 export interface Settlement {
 	settled: boolean
 	revision: number
+	// Unsettled because it needs a person: what to decide, in plain words (a loop the one try didn't break, --max-cost).
+	needsYou?: string
 }
+// How many consistency checks have run, in this process (tests: a burst of revisions is checked in one batch).
+export const checkRuns = { count: 0 }
+export const NEEDS_YOU_REASON = "the run stopped and needs the engineer (the report says why): the contract takes no more changes until a change request"
+
 
 // Plain-code participant that checks every artifact against the contract after each change and
 // decides when the design has settled: every artifact built from the current versions of its
@@ -64,6 +71,8 @@ export function createConsistencyParticipant(opts: { quietMs: number; maxRevisio
 	let drainUntil = 0
 	let awaitingReview = false
 	let reviewerStarted = false
+	// Loops (agents/loops.ts): fixes that undo each other get one try, then the run stops as "needs you".
+	let loops = new RevisionJudge(new LoopDetector())
 
 	const current = (kind: ArtifactKind): boolean => {
 		const s = state()
@@ -112,6 +121,7 @@ export function createConsistencyParticipant(opts: { quietMs: number; maxRevisio
 	}
 
 	const checkNow = () => {
+		checkRuns.count++
 		const s = state()
 		const snapshot = s.contract.snapshot()
 		writeFileSync(join(s.outDir, "contract.json"), JSON.stringify(snapshot, null, 2))
@@ -123,14 +133,61 @@ export function createConsistencyParticipant(opts: { quietMs: number; maxRevisio
 			lastReport = report
 			emit(makeEvent("consistency.checked", self.id, { revision: snapshot.revision, violations, ...(draining ? { draining } : {}) }), self.id)
 		}
+		if (done || draining) return
+		// Every report goes to the judge (loops.ts RevisionJudge), with which artifacts were built for this revision then. A
+		// report for a later revision ends the one before it, which is judged here: in this batched, deferred check, never
+		// in the contract.changed handler, and with no check of its own (review R2-I1).
+		const built = Object.fromEntries(KINDS.map((k) => [k, current(k) || BUILD_REQUIRES[k].some((f) => s.contract.version(f) === 0)]))
+		act(loops.report({ revision: snapshot.revision, violations, current: (a) => built[a] ?? true }))
 	}
+
+	const act = (a: LoopAction | null) => {
+		if (!a || done || draining) return
+		if (a.action === "try") return tryOnce(a.loop, state().contract.revision)
+		state().loops.push(loopLine(a.loop, a.loop.revision))
+		needsYou(needsYouSummary(a.loop))
+	}
+
+	// The one try: the owners get a "loop" violation naming the two fixes, in the consistency report they already read
+	// (scripted and real agents alike); consistency.loop records it. lastReport becomes that report, so the next check
+	// is reported again without the "loop" violation and it doesn't linger as an open one (review M2).
+	const tryOnce = (loop: Loop, revision: number) => {
+		const v = loopViolation(loop) as Violation
+		const withLoop = [...violations, v]
+		lastReport = JSON.stringify({ revision, violations: withLoop })
+		emit(makeEvent("consistency.loop", self.id, { revision, loop: loop.type, violation: v }), self.id)
+		emit(makeEvent("consistency.checked", self.id, { revision, violations: withLoop }), self.id)
+	}
+
+	// A spend-cap stop stays for the run (review I3): a change request can't reopen a gate that refuses every model call.
+	let stuck: string | null = null
+	// Ends the run unsettled as "needs you": the contract freezes and the builds in flight finish first, as at the
+	// revision cap (review I1); only an engineer's change request re-arms it, never after a spend-cap stop (sticky).
+	const needsYou = (summary: string, sticky = false) => {
+		const s = state()
+		if (sticky) stuck = summary
+		if (s.needsYou && (done || draining)) return
+		s.needsYou = summary
+		capped = true
+		s.contract.freeze(NEEDS_YOU_REASON)
+		// Settled already (a stay or bench run between rounds): nothing is building, nothing to settle again.
+		if (done) return
+		if (!draining) {
+			draining = true
+			drainUntil = Date.now() + DRAIN_MS
+		}
+		if (timer) clearTimeout(timer)
+		timer = setTimeout(evaluate, opts.quietMs)
+	}
+	state().onNeedsYou = needsYou
 
 	const settle = (settled: boolean) => {
 		if (done) return
 		done = true
 		const revision = state().contract.revision
-		emit(makeEvent("design.settled", self.id, { revision, settled }), self.id)
-		opts.onSettled({ settled, revision })
+		const needs = settled ? undefined : (state().needsYou ?? undefined)
+		emit(makeEvent("design.settled", self.id, { revision, settled, ...(needs ? { needsYou: needs } : {}) }), self.id)
+		opts.onSettled({ settled, revision, ...(needs ? { needsYou: needs } : {}) })
 	}
 
 	const nudged = new Set<FieldName>()
@@ -140,6 +197,8 @@ export function createConsistencyParticipant(opts: { quietMs: number; maxRevisio
 		timer = null
 		if (done) return
 		flushCheck()
+		// The flush may have stopped the run (a loop's stop): nothing more to judge or remind (review M1).
+		if (done) return
 		const s = state()
 		// The engineer paused the run or an agent (runner/steer.ts): nothing settles until it goes on; the resume's own
 		// event re-arms this evaluation.
@@ -158,7 +217,7 @@ export function createConsistencyParticipant(opts: { quietMs: number; maxRevisio
 				timer = setTimeout(evaluate, Math.min(5_000, Math.max(0, drainUntil - Date.now())))
 				return
 			}
-			for (const k of building) s.artifactFailures[k] = `not built: the revision budget ran out while it was building`
+			for (const k of building) s.artifactFailures[k] = s.needsYou ? `not built: the run stopped (it needs you) while it was building` : `not built: the revision budget ran out while it was building`
 			flushCheck()
 			return settle(false)
 		}
@@ -181,6 +240,12 @@ export function createConsistencyParticipant(opts: { quietMs: number; maxRevisio
 		}
 		const busy = agentsBusy || stale.length > 0 || !grounding
 		if (busy) return
+		// Quiet: the revision ends here too (loops.ts RevisionJudge). A try wakes the owners; a stop drains, then ends it.
+		const looped = loops.quiet()
+		if (looped) {
+			act(looped)
+			return
+		}
 		// Warnings (a team library's off-library parts) are reported, never held against the design.
 		const holding = blocking(violations)
 		const consistent = holding.length === 0 && s.groundingFindings.length === 0 && KINDS.every((k) => s.artifactFailures[k] === undefined)
@@ -237,6 +302,9 @@ export function createConsistencyParticipant(opts: { quietMs: number; maxRevisio
 		done = false
 		budgetBase = s.contract.revision
 		s.review.round = 0
+		// A new round of changes: its own loops, and nobody is waited for any more.
+		loops = new RevisionJudge(new LoopDetector())
+		s.needsYou = null
 	}
 
 	const participant = createHuman({
@@ -262,12 +330,24 @@ export function createConsistencyParticipant(opts: { quietMs: number; maxRevisio
 							// After the revision cap, only the engineer re-arms it: the agents' own changes, still landing,
 							// re-armed it with a fresh budget again and again (real system run, 9 Nov: 293 revisions).
 							if (capped && !isEvent(event, "change.requested")) return
+							// After a spend-cap stop, a change request is answered with the stop, not run (review I3).
+							if (stuck) {
+								const s = state()
+								s.needsYou = `${stuck}; this run takes no more changes: continue the design in a new run with a higher --max-cost`
+								emit(makeEvent("design.settled", self.id, { revision: s.contract.revision, settled: false, needsYou: s.needsYou }), self.id)
+								opts.onSettled({ settled: false, revision: s.contract.revision, needsYou: s.needsYou })
+								return
+							}
 							capped = false
 							draining = false
 							state().contract.thaw()
 							rearm()
 						}
-						if (isEvent(event, "contract.changed")) reminders = 0
+						if (isEvent(event, "contract.changed")) {
+							reminders = 0
+							// Recorded only: the revision before it is judged by the next (deferred) check's report.
+							loops.detector.change({ field: event.payload.field, by: event.payload.by, revision: event.payload.revision, reason: event.payload.reason })
+						}
 						if (isEvent(event, "contract.changed") || isEvent(event, "artifact.ready") || isEvent(event, "artifact.failed")) check()
 						if (type === "message_received.started" && awaitingReview && roleOf(event.producerId) === "reviewer") reviewerStarted = true
 						if (isEvent(event, "review.completed")) {

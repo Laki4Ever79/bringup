@@ -1,6 +1,7 @@
 import type { ContractSnapshot } from "../contract/types.ts"
 import { connectivityOf } from "../contract/connectivity.ts"
 import { DEFAULT_PERIOD_S } from "./firmware.ts"
+import { REVISION, int, num, pyDoc } from "./emit.ts"
 
 // The device's data format: one source for the firmware (include/dataformat.h, which main.cpp and record.h read) and
 // for whatever reads the device (the generated Python reader, reader/bringup_reader.py). Before, the record layout
@@ -57,11 +58,13 @@ export function readerPython(s: ContractSnapshot): string {
 	const g = DATA_FORMAT.gatt
 	const r = DATA_FORMAT.record
 	const c = connectivityOf(s)
-	const periodS = s.values.requirements?.dutyCycle?.periodS ?? DEFAULT_PERIOD_S
-	return `"""Reader for this Bringup design's data (revision ${s.revision}). Generated from the same source as the firmware's
+	// Numbers through emit.ts, the docstring's text through its Python escaper (S38).
+	const periodS = num(s.values.requirements?.dutyCycle?.periodS ?? DEFAULT_PERIOD_S, "requirements.dutyCycle.periodS")
+	const device = pyDoc(`radio ${c.radio}, reports ${c.report.join(", ")}${c.radio === "wifi" ? `, uploads every ${num(c.uploadPeriodS, "connectivity.uploadPeriodS")} s` : ""}`)
+	return `"""Reader for this Bringup design's data (revision ${int(s.revision, "the revision", ...REVISION)}). Generated from the same source as the firmware's
 include/dataformat.h (Bringup src/codegen/data-format.ts), so the two can't drift. Do not edit.
 
-The device: radio ${c.radio}, reports ${c.report.join(", ")}${c.radio === "wifi" ? `, uploads every ${c.uploadPeriodS} s` : ""}; a reading every ${periodS} s.
+The device: ${device}; a reading every ${periodS} s.
 
     decode_record(record)            one 4-byte reading -> {"temperature_c", "humidity_pct"}
     decode_history(data)             a GATT history read (newest first) -> [reading, ...]

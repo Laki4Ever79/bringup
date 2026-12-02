@@ -7,6 +7,7 @@ import { linksShapeError } from "./links.ts"
 import { caseShapeError } from "./case.ts"
 import { connectivityShapeError } from "./connectivity.ts"
 import { sizeReasonError } from "./space.ts"
+import { PART_REF, PIN_NAME, shown } from "./names.ts"
 import { ENCLOSURE_MODES, FIELDS, OWNERS, PART_ROLES, SIGNAL_PATTERN, type ContractSnapshot, type ContractValues, type FieldName, type Proposal, type ProposalResult } from "./types.ts"
 
 // A vetted part as the catalog lists it; footprint and pins are optional so a test can give just the MPN.
@@ -250,8 +251,12 @@ export function shapeError(field: FieldName, value: unknown): string | null {
 		case "outline":
 			if (!(obj(value) && isNum(value.widthMm) && isNum(value.heightMm) && isNum(value.thicknessMm))) return "outline must be {widthMm, heightMm, thicknessMm} numbers, optional sizeReason"
 			return sizeReasonError(value.sizeReason)
-		case "connectors":
-			return list((x) => isStr(x.ref) && isStr(x.edge) && isNum(x.offsetMm) && isNum(x.widthMm) && isNum(x.heightMm), "{ref, kind, edge, offsetMm, widthMm, heightMm}")
+		case "connectors": {
+			const shape = list((x) => isStr(x.ref) && isStr(x.edge) && isNum(x.offsetMm) && isNum(x.widthMm) && isNum(x.heightMm), "{ref, kind, edge, offsetMm, widthMm, heightMm}")
+			if (shape) return shape
+			const badRef = (value as { ref: string }[]).filter((c) => !PART_REF.test(c.ref))
+			return badRef.length ? `connector ref must be a reference designator (capitals, digits and _, e.g. J1): ${badRef.map((c) => shown(c.ref)).join(", ")}` : null
+		}
 		case "rails": {
 			const shape = list((x) => isStr(x.name) && isNum(x.voltageV) && isNum(x.regulatorMaxMa) && isNum(x.loadMa), "{name, voltageV, regulatorMaxMa, loadMa, averageMa?}")
 			if (shape) return shape
@@ -265,6 +270,11 @@ export function shapeError(field: FieldName, value: unknown): string | null {
 		case "parts": {
 			const shape = list((x) => isStr(x.ref) && isStr(x.role) && isStr(x.mpn) && Array.isArray(x.pins), "{ref, role, mpn, lcsc, footprint, pins[]}")
 			if (shape) return shape
+			// A part's ref is a reference designator (U1, JD1): it names the part in every generated file (S37 review I1).
+			const badRef = (value as { ref: string }[]).filter((p) => !PART_REF.test(p.ref))
+			if (badRef.length) return `part ref must be a reference designator (capitals, digits and _, e.g. U1): ${badRef.map((p) => shown(p.ref)).join(", ")}`
+			const badPin = (value as { ref: string; pins: unknown[] }[]).filter((p) => !p.pins.every((x) => typeof x === "string" && PIN_NAME.test(x)))
+			if (badPin.length) return `part pin names are letters, digits and _ + . / - (at most 32): ${badPin.map((p) => p.ref).join(", ")}`
 			const noReason = (value as { ref: string; reason?: unknown }[]).filter((p) => p.reason !== undefined && typeof p.reason !== "string")
 			if (noReason.length) return `part reason must be a string: ${noReason.map((p) => p.ref).join(", ")}`
 			const badNets = (value as { ref: string; nets?: unknown }[]).filter((p) => p.nets !== undefined && !(obj(p.nets) && Object.values(p.nets).every(isStr)))
@@ -272,8 +282,13 @@ export function shapeError(field: FieldName, value: unknown): string | null {
 			const bad = (value as { ref: string; role: string }[]).filter((p) => !(PART_ROLES as readonly string[]).includes(p.role))
 			return bad.length ? `part role must be one of ${PART_ROLES.join(", ")}; got ${bad.map((p) => `${p.ref}: "${p.role}"`).join(", ")}` : null
 		}
-		case "pins":
-			return list((x) => isStr(x.signal) && isNum(x.gpio) && isStr(x.partRef) && isStr(x.partPin), "{signal, gpio, partRef, partPin}")
+		case "pins": {
+			const shape = list((x) => isStr(x.signal) && isNum(x.gpio) && isStr(x.partRef) && isStr(x.partPin), "{signal, gpio, partRef, partPin}")
+			if (shape) return shape
+			// The patterns a live proposal holds them to, here too, so a contract read from disk meets them (S37 review I1).
+			const bad = (value as { signal: string; partRef: string; partPin: string }[]).filter((p) => !SIGNAL_PATTERN.test(p.signal) || !PART_REF.test(p.partRef) || !PIN_NAME.test(p.partPin))
+			return bad.length ? `signal names must match ${SIGNAL_PATTERN}, partRef be a reference designator and partPin a pin name: ${bad.map((p) => `${shown(p.signal)} on ${shown(p.partRef)}.${shown(p.partPin)}`).join(", ")}` : null
+		}
 		case "model": {
 			const shape = 'model must be {task, sensor: "microphone"|"motion"|"camera", sampleRateHz, windowMs, channels, weightsKb, arenaKb, runtime, quantization: "int8"|"float32", listening: "always"|"on-wake"}, numbers positive'
 			if (!obj(value)) return shape

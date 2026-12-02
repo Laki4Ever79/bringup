@@ -2,6 +2,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from
 import { join, resolve } from "node:path"
 import type { ChassisSpec } from "../tools/chassis.ts"
 import type { ContractSnapshot } from "../contract/types.ts"
+import { checkedSnapshot } from "../contract/checked.ts"
 import { writeRosPackage } from "./package.ts"
 import { rosImageReady, runRosAcceptance, ROS_IMAGE } from "./run.ts"
 import { prepareFirmware } from "../tools/firmware.ts"
@@ -39,11 +40,40 @@ export function arenaOf(root: string, contract: ContractSnapshot | undefined): A
 	return t ? { sizeMm: t.value, wallMm: t.wallMm, source: t.source.where } : undefined
 }
 
+// A chassis spec as the ROS writers read it (tools/chassis.ts ChassisSpec, written by the chassis build): every number
+// finite, every boolean a boolean, every word plain text (letters, digits, space, _ . - :), at most 64 characters. Its
+// numbers and names go into the URDF, YAML and Python the ROS package writes.
+export function chassisSpecError(v: unknown, at = "spec"): string | null {
+	if (v === null || typeof v === "boolean") return null
+	if (typeof v === "number") return Number.isFinite(v) ? null : `${at} is not a finite number`
+	if (typeof v === "string") return /^[A-Za-z0-9 _.:-]{0,64}$/.test(v) ? null : `${at} is not a plain word`
+	if (Array.isArray(v)) {
+		for (let i = 0; i < v.length; i++) {
+			const e = chassisSpecError(v[i], `${at}[${i}]`)
+			if (e) return e
+		}
+		return null
+	}
+	if (typeof v === "object") {
+		for (const [k, x] of Object.entries(v as Record<string, unknown>)) {
+			if (!/^[A-Za-z_][A-Za-z0-9_]{0,63}$/.test(k)) return `${at} has a key that isn't a plain name`
+			const e = chassisSpecError(x, `${at}.${k}`)
+			if (e) return e
+		}
+		return null
+	}
+	return `${at} is not JSON data`
+}
+
 export function rosWorkspace(root: string, run: string, ws: string): { spec: ChassisSpec; contract?: ContractSnapshot; fw: string | null } {
 	const chassis = lastRev(join(run, "chassis"))
 	if (!chassis || !existsSync(join(chassis, "spec.json"))) throw new Error(`${run} has no chassis build (chassis/rev-*/spec.json): is it a robot's run?`)
+	// A run folder can come from someone else (S37 review I2): the contract through its full shape check, the chassis spec
+	// through its own (every number finite, every word plain), before anything is written from them.
 	const spec = JSON.parse(readFileSync(join(chassis, "spec.json"), "utf8")) as ChassisSpec
-	const contract = existsSync(join(run, "contract.json")) ? (JSON.parse(readFileSync(join(run, "contract.json"), "utf8")) as ContractSnapshot) : undefined
+	const bad = chassisSpecError(spec)
+	if (bad) throw new Error(`${join(chassis, "spec.json")} is not a usable chassis spec: ${bad}`)
+	const contract = existsSync(join(run, "contract.json")) ? checkedSnapshot(join(run, "contract.json")) : undefined
 	rmSync(join(ws, "src"), { recursive: true, force: true })
 	mkdirSync(join(ws, "src"), { recursive: true })
 	const arena = arenaOf(root, contract)

@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process"
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import type { ContractSnapshot } from "../contract/types.ts"
+import { REVISION, int } from "../codegen/emit.ts"
 
 // The robot's computer, set up from its design (ROS step 2, docs/ros.md): a Raspberry Pi 5 flashed with Ubuntu Server
 // 24.04 boots once, installs ROS 2 Jazzy and what the robot's packages need, builds its colcon workspace, and from then
@@ -57,7 +58,7 @@ export function provisionFiles(wsDir: string, pkg: string, contract: ContractSna
 	const nav = o.nav ?? true
 	const usb = robotUsbId(contract)
 	const port = usb ? "/dev/bringup" : "/dev/ttyACM0"
-	const stamp = o.revision !== undefined ? ` (design revision ${o.revision})` : ""
+	const stamp = o.revision !== undefined ? ` (design revision ${int(o.revision, "the revision", ...REVISION)})` : ""
 	const pkgs = [...aptPackages(join(wsDir, "src")), "ros-jazzy-ros-base", "ros-dev-tools"].sort()
 	const indent = (s: string, n: number) => s.split("\n").map((l) => (l ? " ".repeat(n) + l : l)).join("\n")
 	const service = `[Unit]

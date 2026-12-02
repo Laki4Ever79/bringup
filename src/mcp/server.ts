@@ -3,6 +3,7 @@ import { openViolations, warningsOf } from "../contract/violations.js"
 import { briefQuotesOut, eventBriefQuotesOut } from "../contract/brief-quote.ts"
 import { PRODUCT } from "../brand/names.js"
 import { continueSeed } from "../runner/continue.ts"
+import { specShapeErrors } from "../system/spec.ts"
 import { armPictures, armSimPictures, assemblyPictures, casePictures, cncSimPictures, drivePictures, overviewPicture } from "../package/assembly-pictures.ts"
 import { comparePictures } from "../package/compare-pictures.ts"
 import { compareDesigns, designAt, lastChange } from "../package/compare.ts"
@@ -326,9 +327,10 @@ export function createBringupMcpServer(deps: BringupMcpDeps): McpServer {
 				stay: z.boolean().optional().describe("Keep the run up after it settles so request_change can reach it; end it with stop_design. Default false."),
 				hardware: HARDWARE,
 				installTools: z.boolean().optional().describe("Install the missing tools first (into ~/.bringup), only after the user said yes: start_design without it says per domain what would be downloaded and how big (about 1 GB each for board and case). Never pass it on the user's behalf without asking. The run starts when the install is done; design_status says installing meanwhile."),
+				maxCostUsd: z.number().positive().optional().describe("Stop the run as \"needs you\" before a model call would pass this many US dollars of its own spend (the CLI's --max-cost). Unset: no per-run cap."),
 			},
 		},
-		async ({ brief, mock, realModels, planId, stay, hardware, installTools }) => {
+		async ({ brief, mock, realModels, planId, stay, hardware, installTools, maxCostUsd }) => {
 			const refused = paidRunRefusal(mock, realModels, deps.env ?? process.env) ?? (mock === false ? paidStartRefusal(planId, brief) : null)
 			if (refused) return fail(refused)
 			const runId = newRunId()
@@ -353,7 +355,7 @@ export function createBringupMcpServer(deps: BringupMcpDeps): McpServer {
 					}
 					writeFileSync(join(outDir, "setup.log"), notes.join("\n") + "\n")
 					const hw = await hardwareFlags(hardware)
-					const extraArgs = [...(stay ? ["--stay"] : []), ...hw.flags, ...(mock === false && planId ? ["--plan", planId] : [])]
+					const extraArgs = [...(stay ? ["--stay"] : []), ...hw.flags, ...(mock === false && planId ? ["--plan", planId] : []), ...(maxCostUsd ? ["--max-cost", String(maxCostUsd)] : [])]
 					runs.set(runId, { status: "running" })
 					track(runId, deps.launch({ briefPath, mock: mock ?? true, outDir, ...(extraArgs.length ? { extraArgs } : {}) }))
 				})()
@@ -361,7 +363,7 @@ export function createBringupMcpServer(deps: BringupMcpDeps): McpServer {
 			}
 			// Not awaited: the run goes on in its own process while the client polls.
 			const hw = await hardwareFlags(hardware)
-			const extraArgs = [...(stay ? ["--stay"] : []), ...hw.flags, ...(mock === false && planId ? ["--plan", planId] : [])]
+			const extraArgs = [...(stay ? ["--stay"] : []), ...hw.flags, ...(mock === false && planId ? ["--plan", planId] : []), ...(maxCostUsd ? ["--max-cost", String(maxCostUsd)] : [])]
 			track(runId, deps.launch({ briefPath, mock: mock ?? true, outDir, ...(extraArgs.length ? { extraArgs } : {}) }))
 			return ok({ runId, outDir, mock: mock ?? true, stay: Boolean(stay), hardware: hw.said })
 		},
@@ -379,9 +381,10 @@ export function createBringupMcpServer(deps: BringupMcpDeps): McpServer {
 				planId: z.string().optional().describe("Required with mock: false: a plan made by plan_design for this design's brief and approved by your user through approve_plan."),
 				stay: z.boolean().optional().describe("Keep the run up for request_change after it settles; end it with stop_design. Default true."),
 				hardware: HARDWARE,
+				maxCostUsd: z.number().positive().optional().describe("Stop the run as \"needs you\" before a model call would pass this many US dollars of its own spend (the CLI's --max-cost). Unset: no per-run cap."),
 			},
 		},
-		async ({ runId: fromId, revision, mock, realModels, planId, stay, hardware }) => {
+		async ({ runId: fromId, revision, mock, realModels, planId, stay, hardware, maxCostUsd }) => {
 			const from = await runDir(fromId)
 			if ("error" in from) return fail(from.error)
 			const seed = continueSeed(from.dir, revision)
@@ -396,7 +399,7 @@ export function createBringupMcpServer(deps: BringupMcpDeps): McpServer {
 			runs.set(runId, { status: "running" })
 			if (keep) stays.add(runId)
 			const hw = await hardwareFlags(hardware)
-			const extraArgs = ["--from", from.dir, ...(revision ? ["--rev", String(revision)] : []), ...(keep ? ["--stay"] : []), ...hw.flags, ...(mock === false && planId ? ["--plan", planId] : [])]
+			const extraArgs = ["--from", from.dir, ...(revision ? ["--rev", String(revision)] : []), ...(keep ? ["--stay"] : []), ...hw.flags, ...(mock === false && planId ? ["--plan", planId] : []), ...(maxCostUsd ? ["--max-cost", String(maxCostUsd)] : [])]
 			track(runId, deps.launch({ briefPath: "continue", mock: mock ?? true, outDir, extraArgs }))
 			return ok({ runId, outDir, continuedFrom: fromId, revision: seed.contract.revision, mock: mock ?? true, stay: keep, hardware: hw.said })
 		},
@@ -595,6 +598,10 @@ export function createBringupMcpServer(deps: BringupMcpDeps): McpServer {
 				if (!SYSTEM_NAME.test(system) || !existsSync(join(root, "briefs/systems", `${system}.json`))) return fail(`no bundled system ${JSON.stringify(system)}: list_starters gives the names`)
 				specPath = join(root, "briefs/systems", `${system}.json`)
 			} else {
+				// The spec's names and types before anything is written (S37): the run's own check (main.ts system) would
+				// refuse it too, but only after a run folder and a launch.
+				const shape = specShapeErrors(system)
+				if (shape.length) return fail(`the system spec can't be used: ${shape.slice(0, 3).join("; ")}`)
 				mkdirSync(outDir, { recursive: true })
 				specPath = join(outDir, "system-spec.json")
 				writeFileSync(specPath, JSON.stringify(system, null, 1))
