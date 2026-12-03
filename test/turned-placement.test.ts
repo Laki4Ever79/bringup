@@ -21,6 +21,13 @@ test("the rover's IMU, with no spot upright on the 48×29 pin-pad layout, is pla
 })
 
 test("a part that fits upright stays upright: the plain layout is as before", () => {
-	const L = layoutBoard(s, { ldoFromUsbMm: 8 })
+	// pinPadRefs: [] is the plain layout alone, without the reach-triggered second one (layoutBoard).
+	const L = layoutBoard(s, { ldoFromUsbMm: 8, pinPadRefs: [] })
 	assert.equal(L.parts.find((p) => p.ref === "U6")!.rotation, 0)
+})
+
+test("the default layout takes the pin-pad one when the plain one leaves a capacitor out of reach (the user's yes, 2 Dec 2026)", () => {
+	assert.ok(unreachableCaps(s, { ldoFromUsbMm: 8, pinPadRefs: [] }).length > 0, "the plain layout leaves one far")
+	assert.deepEqual(unreachableCaps(s, { ldoFromUsbMm: 8 }), [])
+	assert.equal(layoutBoard(s, { ldoFromUsbMm: 8 }).parts.length, boardParts(s).length)
 })

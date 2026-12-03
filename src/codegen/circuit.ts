@@ -130,14 +130,22 @@ function pinLabels(pins: string[]): string {
 // stay 0.8 mm inside.
 const EDGE_FIT: Record<string, { insetMm: number; turnDeg: number }> = { jst4_sh: { insetMm: 2.5, turnDeg: 180 }, jst6_sh: { insetMm: 2.5, turnDeg: 180 }, ts1086s: { insetMm: 4.45, turnDeg: 90 } }
 const fitOf = (footprint: string) => EDGE_FIT[footprint] ?? { insetMm: CONNECTOR_INSET_MM, turnDeg: 0 }
+// A connector's edge, or a worded error when it has none of the four (a contract that skipped its shape check): the
+// value is named without converting it, since an object can make even String() throw.
+function edgeOf(c: Connector): Connector["edge"] {
+	if (typeof c.edge === "string" && Object.hasOwn(EDGE_ROTATION, c.edge)) return c.edge
+	const said = (v: unknown) => (typeof v === "string" ? JSON.stringify(v.slice(0, 16)) : `a ${v === null ? "null" : typeof v}`)
+	throw new Error(`connector ${said(c.ref)} is on no board edge (${said(c.edge)}); it must be left, right, top or bottom`)
+}
 const edgeRotation = (c: Connector, footprint: string) => {
+	edgeOf(c)
 	const turn = fitOf(footprint).turnDeg
 	return turn === 0 ? EDGE_ROTATION[c.edge] : ((EDGE_ROTATION[c.edge] + turn + 540) % 360) - 180
 }
 
 function connectorPosition(c: Connector, w: number, h: number, footprint = ""): { x: number; y: number } {
 	const inset = fitOf(footprint).insetMm
-	switch (c.edge) {
+	switch (edgeOf(c)) {
 		case "left":
 			return { x: -w / 2 + inset, y: -h / 2 + c.offsetMm }
 		case "right":
@@ -1537,6 +1545,9 @@ export interface PlacementOptions {
 	// moved a rover's LDO and charger parts 1-2 mm and its tscircuit layouts stopped routing (rover mock 26 Nov 2026:
 	// board 43 → 106 s through Freerouting); the arm's AP63205 BST capacitor needs it (14.56 mm from its pin without).
 	pinPads?: boolean
+	// The same, for these parts only: the reach-triggered second layout (layoutBoard, the user's yes to the capacitor
+	// placement fix, 2 Dec 2026).
+	pinPadRefs?: string[]
 	// How far a series power switch sits from its feed toward the centre, mm. Unset: on the feed, then SWITCH_STEP_MM
 	// when that leaves its output rail in pieces on the power layer (layoutUncached).
 	switchStepMm?: number
@@ -1709,11 +1720,76 @@ function antennaLayout(s: ContractSnapshot, opts: PlacementOptions): Layout {
 	}
 	return { ...floor, antennaClearMm: ANTENNA_CLEAR_MM.at(-1) }
 }
+const knownPads = (opts: PlacementOptions, ref: string): boolean => !!opts.pinPads || !!opts.pinPadRefs?.includes(ref)
+// The parts placed by their pads in the reach-triggered layout: the generator's own land patterns and the SOT-23s that
+// aren't regulators (a SOT-23 LDO or charger placed by its pads moved a rover's parts and stopped its routing, 26 Nov).
+export function padPlacedRefs(s: ContractSnapshot): string[] {
+	return (s.values.parts ?? []).filter((p) => p.role !== "ldo" && p.role !== "charger" && (ownPadOffset(footprintFor(p), 1) ?? sotPinOffset(footprintFor(p), 1))).map((p) => p.ref)
+}
+// Pin capacitors by their pads (design note 2026-12-01-pin-caps-by-pads, "D+B"; the user: "Yes on the capacitor
+// placement fix"): a layout that leaves a pin capacitor past its bound is laid out once more with the own-land-pattern
+// parts and the non-regulator SOT-23s placed by their pads, and that layout kept when it places every part and leaves
+// fewer far capacitors. A layout with no far capacitor is unchanged. Measured layout-only: the CNC 8 → 16 of 32 layouts
+// buildable at 84x68 (the first one now #0), the arm 8 → 16 of 16, repeat49 24 → 48 of 48, no working layout moved.
+// Power-plane pieces beyond one per net: a layout that splits a rail on the power layer has more.
+function planePieces(s: ContractSnapshot, l: Layout): number {
+	const regions = powerPlaneRegions(s, new Map(l.parts.map((b) => [b.ref, b])), l.antennaZone ?? null)
+	return regions.length - new Set(regions.map((r) => r.net)).size
+}
+// The reach check lays the board out through layoutBoard: while deciding, it gets the first layout (decidingReach).
+let decidingReach = false
+// What each design's layout decision chose: the first layout, the one with parts placed by their pads ("pads"), or the
+// first with only its far capacitors moved (a layout).
+type Decision = "first" | "pads" | Layout
+const decided = new Map<string, Decision>()
 export function layoutBoard(s: ContractSnapshot, opts: PlacementOptions = {}): Layout {
+	if (opts.pinPads || opts.pinPadRefs || checkingSwitch || decidingReach) return layoutBoardOnce(s, opts)
+	const key = layoutKey(s, opts)
+	const of = (d: Decision): Layout => (d === "first" ? layoutBoardOnce(s, opts) : d === "pads" ? layoutBoardOnce(s, { ...opts, pinPadRefs: padPlacedRefs(s) }) : structuredClone(d))
+	if (decided.get(key) === undefined) {
+		decidingReach = true
+		let pick: Decision = "first"
+		try {
+			const first = layoutBoardOnce(s, opts)
+			const far = reachesOn(s, first.parts).filter(capFar).length
+			if (far) {
+				// The local move first: only the far capacitors move, everything else stays where the first layout put it. It is
+				// kept even when some capacitor stays far (cnc3-real's C31 wedged between Q2 and J2): the layout with parts
+				// placed by their pads moved 38-78 parts on the CNC, arm and printer and stopped cnc3-real's routing (2 Dec).
+				// That layout only when the local move places none.
+				const local = movedFarCaps(s, first, opts.gapMm)
+				if (local) pick = local
+				const refs = local ? [] : padPlacedRefs(s)
+				if (refs.length) {
+					const alt = layoutBoardOnce(s, { ...opts, pinPadRefs: refs })
+					if (alt.parts.length >= first.parts.length && reachesOn(s, alt.parts).filter(capFar).length < far) pick = "pads"
+				}
+			}
+		} finally {
+			decidingReach = false
+		}
+		// Not a layout that needs more layers or cuts a power plane in more pieces: on the 78x55 gallery arm the pads layout
+		// took the layer estimate from 2 to 4, with VSERVO3 in 5 pieces. The layer count lays the board out again
+		// (boardLayers), outside the guard: each layout is judged with itself as the decided one.
+		if (pick !== "first") {
+			const judge = (d: Decision) => {
+				decided.set(key, d)
+				return { layers: boardLayers(s).layers, pieces: planePieces(s, of(d)) }
+			}
+			const a = judge("first"), b = judge(pick)
+			if (!(b.layers <= a.layers && b.pieces <= a.pieces)) pick = "first"
+		}
+		if (decided.size >= LAYOUT_CACHE_SIZE) decided.delete(decided.keys().next().value!)
+		decided.set(key, pick)
+	}
+	return of(decided.get(key)!)
+}
+const layoutKey = (s: ContractSnapshot, opts: PlacementOptions) => JSON.stringify(s.values) + "\u0000" + JSON.stringify(opts) + "\u0000" + measuredLayersKey(s)
+function layoutBoardOnce(s: ContractSnapshot, opts: PlacementOptions): Layout {
 	// The layout depends on the layer count where a series switch's rail is checked on the power layer (layoutUncached),
 	// and a build measured to need 4 layers says so outside the contract (layerShortfalls): the key carries it, or the
 	// 4-layer build reused the layout cached on 2 (the printer mock's VMOT_SW island survived its fix that way).
-	const key = JSON.stringify(s.values) + "\u0000" + JSON.stringify(opts) + "\u0000" + measuredLayersKey(s)
+	const key = layoutKey(s, opts)
 	const hit = layoutCache.get(key)
 	if (hit) {
 		layoutCache.delete(key)
@@ -1891,7 +1967,7 @@ function layoutOnce(s: ContractSnapshot, opts: PlacementOptions): Layout {
 		const part = parts.find((p) => p.ref === (sp.a as { ref: string }).ref)
 		if (!part) return false
 		const fp = footprintFor(part)
-		const pa = padOffset(fp, part.pins.indexOf(sp.a.pin) + 1, 0, !!opts.pinPads), pb = padOffset(fp, part.pins.indexOf(sp.b.pin) + 1, 0, !!opts.pinPads)
+		const pa = padOffset(fp, part.pins.indexOf(sp.a.pin) + 1, 0, knownPads(opts, part.ref)), pb = padOffset(fp, part.pins.indexOf(sp.b.pin) + 1, 0, knownPads(opts, part.ref))
 		return !!pa && !!pb && sideOf(pa) !== sideOf(pb)
 	}
 	const pinCaps = pinEndedSupports(s).filter((sp) => sp.added && sp.spec.kind === "capacitor" && "ref" in sp.a && sp.near !== boardCrystal(s)?.ref)
@@ -1903,11 +1979,11 @@ function layoutOnce(s: ContractSnapshot, opts: PlacementOptions): Layout {
 		return pinCaps.flatMap((sp) => {
 			const end = sp.a as { ref: string; pin: string }
 			if (end.ref !== b.ref) return []
-			const a = padOffset(footprint, part.pins.indexOf(end.pin) + 1, b.rotation, !!opts.pinPads)
+			const a = padOffset(footprint, part.pins.indexOf(end.pin) + 1, b.rotation, knownPads(opts, part.ref))
 			if (!a) return []
 			// A capacitor across two pins of the same part (the TMC2209's VCP to VS2, CPO to CPI) sits beside the middle of
 			// its two pads: beside its first pad alone, VS2's end was 7-8 mm away on a corner (CNC mock 8, 26 Nov 2026).
-			const other = acrossSides(sp) ? padOffset(footprint, part.pins.indexOf((sp.b as { pin: string }).pin) + 1, b.rotation, !!opts.pinPads) : null
+			const other = acrossSides(sp) ? padOffset(footprint, part.pins.indexOf((sp.b as { pin: string }).pin) + 1, b.rotation, knownPads(opts, part.ref)) : null
 			const at = other ? { x: (a.x + other.x) / 2, y: (a.y + other.y) / 2 } : a
 			const [cw, ch] = sizeAt(sp.spec.footprint, 0)
 			const gap = bareChip(part) ? CHIP_GAP_MM : gapMm
@@ -2116,7 +2192,7 @@ function layoutOnce(s: ContractSnapshot, opts: PlacementOptions): Layout {
 		const box = boxOf(end.ref)
 		const fp = part ? footprintFor(part) : ""
 		const pad = part ? part.pins.indexOf(end.pin) + 1 : 0
-		const at = part && box && box.rotation % 90 === 0 ? padOffset(fp, pad, box.rotation, !!opts.pinPads) : null
+		const at = part && box && box.rotation % 90 === 0 ? padOffset(fp, pad, box.rotation, knownPads(opts, part.ref)) : null
 		if (!at || !box) return null
 		// Out past the pad, away from the body: along x for a side pad, along y for a top or bottom one.
 		// A quad package's pads end 0.7 mm past their centre; 1.2 mm out leaves the 0402 clear and its trace short. A dual-row
@@ -2158,7 +2234,7 @@ function layoutOnce(s: ContractSnapshot, opts: PlacementOptions): Layout {
 		if (!("ref" in end)) return null
 		const part = parts.find((p) => p.ref === end.ref)
 		const box = boxOf(end.ref)
-		const at = part && box && box.rotation % 90 === 0 ? padOffset(footprintFor(part), part.pins.indexOf(end.pin) + 1, box.rotation, !!opts.pinPads) : null
+		const at = part && box && box.rotation % 90 === 0 ? padOffset(footprintFor(part), part.pins.indexOf(end.pin) + 1, box.rotation, knownPads(opts, part.ref)) : null
 		return at && box ? { x: (box.ox ?? box.x) + at.x, y: (box.oy ?? box.y) + at.y } : null
 	}
 	const crosses = (a: { x: number; y: number }, b: { x: number; y: number }, c: { x: number; y: number }, d: { x: number; y: number }) => {
@@ -3508,10 +3584,28 @@ export interface CapReach {
 	manhattanMm: number
 	// tscircuit's own words for this trace's ends (its pre-routing message), for the error.
 	label: string
+	// The other end's pad, in the placement's frame (for moving the capacitor to it).
+	at: { x: number; y: number }
 }
 export function capReaches(s: ContractSnapshot, opts: PlacementOptions = {}): CapReach[] {
 	if (opts.routingDisabled) return []
-	const placed = layoutBoard(s, opts).parts
+	return reachesOn(s, layoutBoard(s, opts).parts)
+}
+// The pin capacitors' reaches on a given placement.
+// What the reach check reads from the contract alone (the pin-ended capacitors with their bounds, the GND members):
+// the same for every placement, so the local move (movedFarCaps) works it out once. Each from scratch was 99% of its
+// time: 225 s for one real-CNC layout (profiled 3 Dec 2026).
+export interface ReachContext { supports: { sp: Support; bound: number }[]; ground: string[] }
+export function reachContext(s: ContractSnapshot): ReachContext {
+	return {
+		supports: pinEndedSupports(s).flatMap((sp) => {
+			const bound = capBound(s, sp)
+			return bound === null ? [] : [{ sp, bound }]
+		}),
+		ground: generatedNets(s).get("GND") ?? [],
+	}
+}
+export function reachesOn(s: ContractSnapshot, placed: Placed[], only?: string, ctx: ReachContext = reachContext(s)): CapReach[] {
 	const parts = s.values.parts ?? []
 	const out: CapReach[] = []
 	// Where each GND member's pad is on this layout: a capacitor's GND end is bounded by tscircuit to the nearest of them,
@@ -3519,7 +3613,7 @@ export function capReaches(s: ContractSnapshot, opts: PlacementOptions = {}): Ca
 	// of tscircuit layouts before the 4-layer retry, 27 Nov 2026).
 	let groundPads: { x: number; y: number }[] | null = null
 	const ground = () =>
-		(groundPads ??= (generatedNets(s).get("GND") ?? []).flatMap((e) => {
+		(groundPads ??= ctx.ground.flatMap((e) => {
 			const [ref, pin] = e.split(".")
 			const part = parts.find((p) => p.ref === ref)
 			const box = placed.find((b) => b.ref === ref)
@@ -3527,9 +3621,8 @@ export function capReaches(s: ContractSnapshot, opts: PlacementOptions = {}): Ca
 			return at && box ? [{ x: (box.ox ?? box.x) + at.x, y: (box.oy ?? box.y) + at.y }] : []
 		}))
 	const span = (a: { x: number; y: number }, b: { x: number; y: number }) => ({ straightMm: Math.hypot(a.x - b.x, a.y - b.y), manhattanMm: Math.abs(a.x - b.x) + Math.abs(a.y - b.y) })
-	for (const sp of pinEndedSupports(s)) {
-		const bound = capBound(s, sp)
-		if (bound === null) continue
+	for (const { sp, bound } of ctx.supports) {
+		if (only && sp.ref !== only) continue
 		const cap = placed.find((b) => b.ref === sp.ref)
 		const t = CAP_TERMINAL_MM[sp.spec.footprint]
 		if (!cap || t === undefined) continue
@@ -3540,7 +3633,7 @@ export function capReaches(s: ContractSnapshot, opts: PlacementOptions = {}): Ca
 			const pads = ground()
 			if (!pads.length) continue
 			const near = pads.reduce((a, g) => (Math.hypot(g.x - pin.x, g.y - pin.y) < Math.hypot(a.x - pin.x, a.y - pin.y) ? g : a))
-			out.push({ cap: sp.ref, capPin, to: "net.GND", bound, ...span(near, pin), label: `.${sp.ref} > .${capPin} to net.GND` })
+			out.push({ cap: sp.ref, capPin, to: "net.GND", bound, ...span(near, pin), label: `.${sp.ref} > .${capPin} to net.GND`, at: near })
 		}
 		// Each end on a part's pin, tscircuit bounds both: pin 1 (the a end) and pin 2 (the b end, a chip's own GND):
 		// a rover's IMU capacitor passed on pin 1 and tscircuit refused its pin 2 to U6.GND at 5.01 mm (26 Nov 2026).
@@ -3552,10 +3645,110 @@ export function capReaches(s: ContractSnapshot, opts: PlacementOptions = {}): Ca
 			const at = padOffset(footprintFor(part), part.pins.indexOf(end.pin) + 1, box.rotation)
 			if (!at) continue
 			const pin = { x: (cap.ox ?? cap.x) + sign * t * Math.cos(r), y: (cap.oy ?? cap.y) + sign * t * Math.sin(r) }
-			out.push({ cap: sp.ref, capPin, to: `.${part.ref} > .${end.pin}`, bound, ...span({ x: (box.ox ?? box.x) + at.x, y: (box.oy ?? box.y) + at.y }, pin), label: `.${part.ref} > .${end.pin} to .${sp.ref} > .${capPin}` })
+			const far = { x: (box.ox ?? box.x) + at.x, y: (box.oy ?? box.y) + at.y }
+			out.push({ cap: sp.ref, capPin, to: `.${part.ref} > .${end.pin}`, bound, ...span(far, pin), label: `.${part.ref} > .${end.pin} to .${sp.ref} > .${capPin}`, at: far })
 		}
 	}
 	return out
+}
+const capFar = (c: CapReach) => c.straightMm > c.bound + CAP_REACH_MARGIN_MM
+// The local fix for far pin capacitors (lead-2, 2 Dec 2026): each far capacitor alone is moved to the free spot nearest
+// its pins where every one of its ends is in reach, and every other part stays where it was. Where no spot is free, the
+// small passives (two-pad parts) in the way of the nearest spot in reach step aside to their own nearest free spots, if
+// that puts no capacitor out of reach; chips and connectors never move. The full layout with parts placed by their pads
+// moved 44 of 96 parts on the real CNC (Q1 by 40 mm) to fix 7 capacitor ends, and the board no longer routed.
+// Null when no capacitor could be moved.
+const SMALL_PASSIVE = /^(C|R|D|L|FB)\d/
+export function movedFarCaps(s: ContractSnapshot, l: Layout, gapMm = GAP_MM): Layout | null {
+	const { outline } = s.values
+	if (!outline) return null
+	const [W, H] = [outline.widthMm, outline.heightMm]
+	const fixed = [...(l.debug ? [l.debug] : []), ...mountingHoles(s).map((h) => ({ x: h.x, y: h.y, w: MOUNTING_HOLE.keepoutMm, h: MOUNTING_HOLE.keepoutMm }))]
+	let parts = structuredClone(l.parts)
+	const ctx = reachContext(s)
+	const reach1 = (ps: Placed[], only?: string) => reachesOn(s, ps, only, ctx)
+	const farOn = (ps: Placed[]) => reach1(ps).filter(capFar)
+	let far = farOn(parts).length
+	const start = far
+	const inside = (b: Placed) => Math.abs(b.x) + b.w / 2 <= W / 2 - CHIP_GAP_MM && Math.abs(b.y) + b.h / 2 <= H / 2 - CHIP_GAP_MM
+	const padded = (b: Placed) => ({ ...b, w: b.w + CHIP_GAP_MM, h: b.h + CHIP_GAP_MM })
+	// The placer's own gaps (layoutOnce's blocks): the parts' gap to every part, the chip gap only between a bare chip and
+	// its own capacitors. At the chip gap everywhere the rover's IMU capacitor C8 went 0.55 mm off U6 and tscircuit routed
+	// U6.VDD to it in 9-58 mm against its 5 mm bound: repeat49 and rover-nofr stopped building (2 Dec 2026).
+	const mcu = (s.values.parts ?? []).find((p) => p.role === "mcu")
+	const mcuCaps = new Set(mcu && chipProfile(mcu) ? pinEndedSupports(s).filter((sp) => "ref" in sp.a && sp.a.ref === mcu.ref).map((sp) => sp.ref) : [])
+	const hugOf = (ref: string) => (mcuCaps.has(ref) ? mcu?.ref : undefined)
+	const tooClose = (b: Placed, o: Placed, hug?: string) => Math.max(Math.abs(b.x - o.x) - (b.w + o.w) / 2, Math.abs(b.y - o.y) - (b.h + o.h) / 2) < (o.ref === hug ? CHIP_GAP_MM : gapMm)
+	const turned = (b: Placed, rotation: number, x: number, y: number): Placed => {
+		const [w, h] = rotation % 180 === b.rotation % 180 ? [b.w, b.h] : [b.h, b.w]
+		return { ref: b.ref, x, y, w, h, rotation }
+	}
+	// Spots around (cx, cy) out to r, nearest first, on a 0.25 mm grid.
+	const spots = (cx: number, cy: number, r: number) => {
+		const out: { x: number; y: number; d: number }[] = []
+		for (let dx = -r; dx <= r; dx += 0.25) for (let dy = -r; dy <= r; dy += 0.25) if (Math.hypot(dx, dy) <= r) out.push({ x: Math.round((cx + dx) * 4) / 4, y: Math.round((cy + dy) * 4) / 4, d: Math.hypot(dx, dy) })
+		return out.sort((a, b) => a.d - b.d)
+	}
+	// A placement with one part at b is taken when it fixes this capacitor's ends and leaves fewer far ends overall.
+	const accept = (ps: Placed[], cap: string) => !reach1(ps).some((c) => c.cap === cap && capFar(c)) && farOn(ps).length < far
+	for (const ref of [...new Set(farOn(parts).map((c) => c.cap))]) {
+		const i = parts.findIndex((b) => b.ref === ref)
+		if (i < 0) continue
+		const ends = reach1(parts).filter((c) => c.cap === ref)
+		if (!ends.some(capFar)) continue
+		const cx = ends.reduce((a, c) => a + c.at.x, 0) / ends.length, cy = ends.reduce((a, c) => a + c.at.y, 0) / ends.length
+		const reach = Math.max(...ends.map((c) => c.bound)) + 1
+		const box = parts[i]
+		const hug = hugOf(ref)
+		const partEnds = ends.filter((c) => c.to !== "net.GND")
+		const half = Math.max(box.w, box.h) / 2
+		let best: Placed[] | null = null
+		// A free spot first; else the nearest spot in reach whose only obstacles are small passives that can step aside.
+		// Every check here is placement-only (reachContext, mcuCaps): one that re-derived the contract per spot took 4 hours
+		// planning the real CNC's layouts in board-pass (225 s a layout, now 0.15 s; 3 Dec 2026).
+		search: for (const stepAside of [false, true])
+			for (const p of spots(cx, cy, reach))
+				for (const rotation of [0, 90, 180, 270]) {
+					const at = turned(box, rotation, p.x, p.y)
+					if (!inside(at) || fixed.some((o) => overlaps(padded(at), o))) continue
+					const hit = parts.filter((o, k) => k !== i && tooClose(at, o, hug))
+					if (hit.length && (!stepAside || hit.length > 2 || hit.some((o) => !SMALL_PASSIVE.test(o.ref) || o.w * o.h > 8))) continue
+					// Cheap first: the capacitor's centre within its bound (and its half length) of each part pad it wires to.
+					if (partEnds.some((c) => Math.hypot(at.x - c.at.x, at.y - c.at.y) > c.bound + half)) continue
+					let trial = parts.map((b, k) => (k === i ? at : b))
+					if (reach1(trial, ref).some(capFar)) continue
+					// Each obstacle to its nearest free spot within 4 mm that keeps its own ends in reach (only its own reach per spot,
+					// the whole board once after): no other capacitor may go out of reach.
+					const before = farOn(trial).filter((c) => c.cap !== ref).length
+					let ok = true
+					for (const o of hit) {
+						const j = trial.findIndex((b) => b.ref === o.ref)
+						const own = reach1(trial, o.ref)
+						const ownFar = own.filter(capFar).length
+						const oEnds = own.filter((c) => c.to !== "net.GND")
+						const oHalf = Math.max(o.w, o.h) / 2
+						let moved = false
+						for (const q of spots(o.x, o.y, 4)) {
+							const to = { ...o, x: q.x, y: q.y }
+							if (!inside(to) || fixed.some((f) => overlaps(padded(to), f)) || trial.some((b, k) => k !== j && tooClose(to, b, hugOf(o.ref)))) continue
+							if (!ownFar && oEnds.some((c) => Math.hypot(to.x - c.at.x, to.y - c.at.y) > c.bound + oHalf)) continue
+							const next = trial.map((b, k) => (k === j ? to : b))
+							if (reach1(next, o.ref).filter(capFar).length > ownFar) continue
+							trial = next
+							moved = true
+							break
+						}
+						if (!moved) { ok = false; break }
+					}
+					if (ok && hit.length && farOn(trial).filter((c) => c.cap !== ref).length > before) ok = false
+					if (ok && accept(trial, ref)) { best = trial; break search }
+				}
+		if (best) {
+			parts = best
+			far = farOn(parts).length
+		}
+	}
+	return far < start ? { ...l, parts } : null
 }
 export function unreachableCaps(s: ContractSnapshot, opts: PlacementOptions = {}): string[] {
 	return capReaches(s, opts)

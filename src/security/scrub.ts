@@ -846,6 +846,39 @@ const GIT_DELTA_BYTES = 384
 const GIT_MAX_CHAIN = 250
 const GIT_TYPES = ["", "commit", "tree", "blob", "tag"]
 const gitPackMagic = (b: Buffer) => b.length >= 12 && b.readUInt32BE(0) === 0x5041434b && (b.readUInt32BE(4) === 2 || b.readUInt32BE(4) === 3)
+/** Where a git pack starts in a file that isn't one from its first byte (S34 low): a git bundle (a text header of
+ * refs, a blank line, then the pack) or a pack behind a few junk bytes. Candidates are bounded: a bundle has one, right
+ * after its header (within PACK_BUNDLE_HEAD); otherwise at most PACK_CANDIDATES pack signatures within the first
+ * PACK_SNIFF bytes (what the cost estimate and the scan both see of a file's head). A candidate is a pack only when its
+ * trailer's SHA-1 proves it, so a binary that merely holds "PACK" stays what it was; each proof hashes the rest of the
+ * file and is charged as that much scan work (the upfront measure counts it). null: no pack proved out. */
+const PACK_SNIFF = 512
+const PACK_CANDIDATES = 4
+const PACK_BUNDLE_HEAD = 1024 * 1024
+const bundleHeader = (b: Buffer) => b.length >= 16 && /^# v[23] git bundle\n$/.test(b.toString("latin1", 0, 16))
+function junkPackStarts(head: Buffer): number[] {
+	const out: number[] = []
+	const end = Math.min(head.length, PACK_SNIFF)
+	for (let k = head.indexOf("PACK", 1, "latin1"); k > 0 && k + 12 <= end && out.length < PACK_CANDIDATES; k = head.indexOf("PACK", k + 1, "latin1"))
+		if (gitPackMagic(head.subarray(k, k + 12))) out.push(k)
+	return out
+}
+const embedsPack = (head: Buffer) => bundleHeader(head) || junkPackStarts(head).length > 0
+function embeddedPack(whole: Buffer): number | null {
+	let starts: number[]
+	if (bundleHeader(whole)) {
+		const blank = whole.subarray(0, PACK_BUNDLE_HEAD).indexOf("\n\n", 0, "latin1")
+		starts = blank < 0 ? [] : [blank + 2]
+	} else starts = junkPackStarts(whole)
+	for (const k of starts) {
+		if (whole.length - k < 32 || !gitPackMagic(whole.subarray(k, k + 12))) continue
+		WORK.bytes += whole.length - k
+		overCap()
+		const end = whole.length - 20
+		if (createHash("sha1").update(whole.subarray(k, end)).digest().equals(whole.subarray(end))) return k
+	}
+	return null
+}
 /** A git object's content without its "<type> <size>\0" header, when `out` is exactly one (a loose object inflated);
  * otherwise `out` as it is. */
 function gitObjectBody(out: Buffer): Buffer {
@@ -871,6 +904,23 @@ function treeNames(t: Buffer, names: TreeNames): void {
 		q = nul + 21
 	}
 }
+/** The names a git blob is read under: the ones its trees give it, or, for a blob no tree names (a dangling blob, or a
+ * loose one whose tree isn't in the archive; S34 low), one of each kind of text file the rules tell apart, so every rule
+ * that needs a file type applies as it would to some named file. The extra reads are scan work like any other: the
+ * upfront measure (measureFile) adds up every piece, so they are charged before the scan. A blob that is itself
+ * something the scan opens up (a committed archive or compressed file) is read once, under `fallback`, as before. */
+// Each kind's name follows a NUL, which no real member name carries (badMemberName), so a hit from these reads is told
+// apart and its path says why it was checked this way (UNNAMED_NOTE).
+const UNNAMED_KINDS = ["\0unnamed.c", "\0unnamed.js", "\0unnamed.py", "\0unnamed.ini"]
+const UNNAMED_NOTE = " (an unreferenced git object with no file name, checked as every kind of text file)"
+// Each read past a blob's first has a fixed cost on top of its bytes and lines (setting up the leaf's scan): charged
+// GIT_READ_BYTES of scan work, so a pack of many tiny unnamed blobs is charged about what it costs (scrub-cost.test.ts).
+const GIT_READ_BYTES = 1024
+function blobNames(names: string[] | undefined, fallback: string, data: Buffer): string[] {
+	const out = names?.length ? names : !data.length || opensUp(fallback, data.subarray(0, ZLIB_PROBE), data.length <= ZLIB_PROBE) ? [fallback] : UNNAMED_KINDS.map((k) => fallback + k)
+	WORK.bytes += (out.length - 1) * GIT_READ_BYTES
+	return out
+}
 // A loose object's id, from its path in an archive (.git/objects/xx/<38 hex digits>).
 const looseId = (path: string) => { const m = /(?:^|\/)\.git\/objects\/([0-9a-f]{2})\/([0-9a-f]{38})$/.exec(path); return m ? m[1] + m[2] : null }
 // What an archive's walk for loose trees may read and inflate in all (looseTreeNames): bounded like a listing's peeks.
@@ -878,7 +928,7 @@ const LOOSE_TREES_TOTAL = 8 * 1024 * 1024
 /** The file names an archive's loose trees give its loose blobs, by blob id, so a loose blob is read as the file it is
  * (round 4). Each loose object's first bytes are inflated to see its type; a tree is inflated whole and walked. Within
  * LOOSE_TREES_TOTAL read and inflated (charged as scan work); past it, or for an object that won't inflate, nothing is
- * named (those blobs are read as files of no type, and the object is still read and held as before). */
+ * named (those blobs are read as each kind of text file, blobNames, and the object is still read and held as before). */
 function looseTreeNames(members: Member[], whole: Buffer): Map<string, string[]> {
 	const names: TreeNames = new Map()
 	let left = LOOSE_TREES_TOTAL
@@ -947,7 +997,7 @@ function applyGitDelta(base: Buffer, delta: Buffer, room: number): Buffer | "too
 /** A git pack's objects within the caps, deltas resolved (see above), or { held }: "unreadable" for what can't be
  * checked (a cut or corrupt pack, a thin pack, a chain too deep, a delta that doesn't fit its base), "too-large" past a
  * cap. `pool`: inside an archive, what is left of its inflate budget. */
-export function gitPackObjects(whole: Buffer, pool?: { left: number }): { objects: { data: Buffer; names: string[] }[] } | { held: "too-large" | "unreadable" } {
+export function gitPackObjects(whole: Buffer, pool?: { left: number }): { objects: { data: Buffer; names: string[]; isBlob: boolean }[] } | { held: "too-large" | "unreadable" } {
 	const unreadable = { held: "unreadable" as const }, tooLarge = { held: "too-large" as const }
 	const count = whole.readUInt32BE(8)
 	if (count > GIT_PACK_MAX_OBJECTS) return tooLarge
@@ -1064,13 +1114,14 @@ export function gitPackObjects(whole: Buffer, pool?: { left: number }): { object
 	// Each blob read under the names its trees give it (review M3: history read as a file of no type missed the rules
 	// that need one, a password in a committed .ini), one name per kind of file the scan tells apart (langOf), so a
 	// blob is read at most once per kind. Trees are walked entry by entry ("<mode> <name>\0" and a 20-byte id); one that
-	// doesn't parse names nothing (it is still read as a binary). A blob no tree names is read under the pack's name.
+	// doesn't parse names nothing (it is still read as a binary). A blob no tree names is read as each kind of text file
+	// (blobNames).
 	const names: TreeNames = new Map()
 	for (const e of entries) if (e.type === 2) treeNames(e.data, names)
 	return {
 		objects: entries.map((e, i) => {
 			const named = e.type === 3 && names.size ? names.get(ids.get(i) ?? gitId(e.type, e.data)) : undefined
-			return { data: e.data, names: named ? [...named.values()] : [] }
+			return { data: e.data, names: named ? [...named.values()] : [], isBlob: e.type === 3 }
 		}),
 	}
 }
@@ -1375,7 +1426,7 @@ export function archiveKind(name: string, head: Buffer): ArchiveKind | null {
 // A member name that would land outside the folder it is unpacked into, or can't be a path.
 const badMemberName = (n: string) => n === "" || n.includes("\0") || /^[\\/]/.test(n) || /^[A-Za-z]:/.test(n) || n.split(/[\\/]/).includes("..")
 // A member the scan will inflate again (and charge for): a gzip, or a zstd where Node reads it.
-const gzMember = (name: string, head: Buffer) => gzName(name) || /\.tgz$/i.test(name) || gzipHeader(head) || brName(name) || zzName(name) || zlibHeader(head) || gitPackMagic(head) || (!!ZSTD.decompress && (zstdName(name) || zstdMagic(head)))
+const gzMember = (name: string, head: Buffer) => gzName(name) || /\.tgz$/i.test(name) || gzipHeader(head) || brName(name) || zzName(name) || zlibHeader(head) || gitPackMagic(head) || embedsPack(head) || (!!ZSTD.decompress && (zstdName(name) || zstdMagic(head)))
 
 function zipListing(read: Reader, size: number): Listing | Held {
 	const unreadable: Held = { held: "unreadable" }
@@ -1421,7 +1472,8 @@ function zipListing(read: Reader, size: number): Listing | Held {
 		// Whether it will be inflated again as a gzip: by its name, or by its first bytes, stored or (audit S32: a .docx's
 		// image1.emz, a logo.svgz) inflated from the start of its deflate stream. Bytes that can't be seen cheaply are
 		// charged as if they were a gzip; the scan holds it to that.
-		const head = method === 0 ? read(at, Math.min(12, csize)) : usize < 12 ? Buffer.alloc(0) : inflateHead(read(at, Math.min(csize, PEEK_IN)), csize, false, 12, peek)
+		// Its first PACK_SNIFF bytes at most: what a git bundle's header or a pack behind junk needs (embedsPack).
+		const head = method === 0 ? read(at, Math.min(PACK_SNIFF, csize)) : usize < 12 ? Buffer.alloc(0) : inflateHead(read(at, Math.min(csize, PEEK_IN)), csize, false, Math.min(usize, PACK_SNIFF), peek)
 		const gz = head === null || gzMember(name, head)
 		total += usize
 		if (total > ARCHIVE_MAX_OUT) return { held: "too-large" }
@@ -1511,7 +1563,7 @@ function tarListing(read: Reader, size: number, name: string): Listing | Held | 
 		if (++count > ARCHIVE_MAX_MEMBERS) return { held: "too-large" }
 		if (badMemberName(member)) return unreadable
 		if (type === "0" || type === "\0" || type === "7") {
-			const gz = gzMember(member, read(at, Math.min(12, len)))
+			const gz = gzMember(member, read(at, Math.min(PACK_SNIFF, len)))
 			if (gz) gzAllow += gzipAllowance(len)
 			members.push({ name: member, at, size: len, usize: len, method: 0, gz })
 		} else if (type === "5" || type === "1" || type === "2" || type === "3" || type === "4" || type === "6") {
@@ -1591,12 +1643,21 @@ function* unpack(whole: Buffer, name: string, d: Depth, sub: string): Generator<
 			const body = gitObjectBody(r.out)
 			if (body !== r.out) {
 				const inner = gitDepth({ ...d, pool: own })
-				for (const n of d.names?.length ? d.names : [name]) yield* unpack(body, n, inner, sub)
+				for (const n of r.out.toString("latin1", 0, 5) === "blob " ? blobNames(d.names, name, body) : [name]) yield* unpack(body, n, inner, sub)
 				if (d.pool) d.pool.left -= start - own.left
 			} else if (d.pool) d.pool.left -= start - own.left
 			if (body === r.out) yield* unpack(body, zzName(name) ? name.slice(0, -3) : name, { ...d, gzipped: true, outer: false, names: undefined }, sub)
 			// Then its own bytes as a binary's strings: zlib ignores what follows its stream, yet it is in the served file.
 			return yield { sub, name, data: whole, whole: true, strings: true }
+		}
+	}
+	// A git bundle, or a pack behind junk bytes: the pack read as a pack, then what comes before it as a binary's strings.
+	// When no pack proves out, the file is read below as it was before.
+	if (!gitPackMagic(whole) && embedsPack(whole.subarray(0, PACK_SNIFF))) {
+		const k = embeddedPack(whole)
+		if (k !== null) {
+			yield* unpack(whole.subarray(k), name, d, sub)
+			return yield { sub, name, data: whole.subarray(0, k), whole: true, strings: true }
 		}
 	}
 	// A git pack: its whole objects, each inflated once (as a zlib member is), then its own bytes as a binary's strings.
@@ -1614,7 +1675,7 @@ function* unpack(whole: Buffer, name: string, d: Depth, sub: string): Generator<
 			return yield { sub, held: r.held }
 		}
 		// A blob under each name its trees give it (one per kind of file), else under the pack's.
-		for (const o of r.objects) for (const n of o.names.length ? o.names : [name]) yield* unpack(o.data, n, inner, sub)
+		for (const o of r.objects) for (const n of o.isBlob ? blobNames(o.names, name, o.data) : [name]) yield* unpack(o.data, n, inner, sub)
 		if (d.pool) d.pool.left -= start - own.left
 		return yield { sub, name, data: whole, whole: true, strings: true }
 	}
@@ -1665,7 +1726,7 @@ function* unpack(whole: Buffer, name: string, d: Depth, sub: string): Generator<
 }
 /** Whether the scan opens a file up (a gzip, a zstd, a zip or a tar, by name or first bytes; or a compressed format it
  * holds) instead of reading it as it is. */
-export const opensUp = (name: string, head: Buffer, all = false) => looksGzip(name, head) || looksBrotliOrZlib(name, head, all) || gitPackMagic(head) || packedKind(name, head) !== null || archiveKind(name, head) !== null
+export const opensUp = (name: string, head: Buffer, all = false) => looksGzip(name, head) || looksBrotliOrZlib(name, head, all) || gitPackMagic(head) || embedsPack(head) || packedKind(name, head) !== null || archiveKind(name, head) !== null
 /** What the scan reads inside a file it opens up (opensUp): a gzip's content, each zip or tar member (a gzip member
  * inflated once), or { held } past a cap or where it can't be read. Shared with the gallery packer's gate. */
 export const fileContents = (whole: Buffer, name: string): Generator<Piece> => unpack(whole, name, { gzipped: false, inArchive: false }, "")
@@ -1797,8 +1858,12 @@ function scanChunks(path: string, lang: Lang, chunks: Iterator<Buffer>, hits: Se
 		// One MAX_FILE_VALUES count for the whole file, shared by its members (audit S32, low 4): 200 members of 9,990
 		// values each are held as soon as the same text as one file is.
 		const values = { values: MAX_FILE_VALUES }
+		// The same bytes read again under another name (a git blob under each kind of file, blobNames): its values were
+		// counted once already, and a hit it gives that is already listed (same path, line and kind) is the same hit.
+		const read = new WeakSet<Buffer>()
+		const key = (h: SecretHit) => `${h.path}\0${h.line}\0${h.kind}`
 		for (const p of fileContents(whole, path)) {
-			const at = path + p.sub
+			const at = path + p.sub + ("name" in p && p.name?.includes("\0unnamed.") ? UNNAMED_NOTE : "")
 			if (p.sub) nameHits(at, p.sub.slice(1), hits)
 			if ("held" in p) hits.push({ path: at, line: 0, kind: p.held })
 			else if ("frames" in p) {
@@ -1808,9 +1873,17 @@ function scanChunks(path: string, lang: Lang, chunks: Iterator<Buffer>, hits: Se
 			} else if (p.whole && hits.length > before) continue // already held by what came out of it
 			else if (p.strings) scanStrings(at, bufferChunks(p.data), hits, firstPerFile)
 			else {
+				const again = read.has(p.data)
+				read.add(p.data)
 				const it = bufferChunks(p.data)
 				const f = it.next()
-				scanLeaf(at, langOf(p.name), f.done ? Buffer.alloc(0) : f.value, it, hits, firstPerFile, values)
+				if (!again) scanLeaf(at, langOf(p.name), f.done ? Buffer.alloc(0) : f.value, it, hits, firstPerFile, values)
+				else {
+					const more: SecretHit[] = []
+					scanLeaf(at, langOf(p.name), f.done ? Buffer.alloc(0) : f.value, it, more, firstPerFile, { values: values.values })
+					const listed = new Set(hits.slice(before).map(key))
+					for (const h of more) if (!listed.has(key(h))) { listed.add(key(h)); hits.push(h) }
+				}
 			}
 			if (firstPerFile && hits.length > before) return
 		}

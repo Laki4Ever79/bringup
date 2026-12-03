@@ -162,7 +162,9 @@ test("the pin-pad layouts (pinPads) come after every plain one, so a board that 
 	const plain = layoutAttempts(s, [{}])
 	const all = withPinPadLayouts(s, plain)
 	assert.deepEqual(all.slice(0, plain.length), plain)
-	assert.ok(all.length > plain.length && all.slice(plain.length).every((p) => p.pinPads))
+	// Since the reach-triggered layout (2 Dec 2026) the arm's plain layouts already place its pin parts by their pads,
+	// so a pinPads try that lays out the same is dropped: the extras may be none, and any there are come last.
+	assert.ok(all.slice(plain.length).every((p) => p.pinPads))
 })
 
 test("on every layout the build tries, the debug footprint's holes stay clear of the top parts (C2 sat on them on a pin-pad layout)", async () => {

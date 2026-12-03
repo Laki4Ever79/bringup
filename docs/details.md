@@ -641,7 +641,7 @@ contract (`src/codegen/wokwi.ts`: the ESP32-C3 and the sensor on the contract's 
 to `<runDir>/simulation.json` and the report. Without the pieces below a run skips it and says why; the test suite excludes it for now (`BRINGUP_WOKWI=1 npx tsx --test test/wokwi.int.test.ts` runs it, and then it fails, naming what is missing, rather than skipping) (it reads WOKWI_CLI_TOKEN alone from `.env`, or from the main checkout's `.env` in a git worktree).
 
 1. A token: create one at wokwi.com (CI dashboard) and add `WOKWI_CLI_TOKEN=...` to `.env`. The free plan has 50 minutes
-   per 30 days and 5 minutes per session, so Bringup only simulates on demand, never on every build.
+   per 30 days and 5 minutes per session, so Oposum only simulates on demand, never on every build.
 2. The CLI, repo-local, pinned and checksum-checked (no `curl | sh`, nothing system-wide):
    ```bash
    mkdir -p tools/wokwi-cli && cd tools/wokwi-cli

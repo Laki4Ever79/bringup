@@ -458,3 +458,19 @@ test("board.circuit.tsx: a pin name that would rewire a trace (a space, > or , i
 	// The names the designs use pass: an nRF52840's P0.13 and a connector's N/C.
 	assert.ok(PIN_NAME.test("P0.13") && PIN_NAME.test("N/C") && PIN_NAME.test("GPIO8") && PIN_NAME.test("VIN+"))
 })
+
+test("a connector on no board edge is refused by its shape, and the placer names it instead of a TypeError", () => {
+	const c = (edge: unknown) => [{ ref: "J1", kind: "usb-c", edge, offsetMm: 10, widthMm: 9, heightMm: 3.2 }]
+	for (const edge of ["left", "right", "top", "bottom"]) assert.equal(shapeError("connectors", c(edge)), null, edge)
+	for (const edge of ["middle", "", "LEFT", "left\n", "__proto__"]) assert.match(shapeError("connectors", c(edge)) ?? "", /connector edge must be one of/, JSON.stringify(edge))
+	const s = { revision: 9, versions: {} as never, values: JSON.parse(JSON.stringify(ROVER_BOARD)) } as ContractSnapshot
+	const first = s.values.connectors![0] as { edge: string }
+	first.edge = "middle"
+	assert.throws(() => placeCircuit(s), (e: Error) => !(e instanceof TypeError) && /on no board edge/.test(e.message))
+	// Past the shape check (a contract that skipped it), an edge that isn't text is still named, not converted.
+	for (const odd of [{ toString: "x" }, null, 7, ["top"]]) {
+		const t = { revision: 9, versions: {} as never, values: JSON.parse(JSON.stringify(ROVER_BOARD)) } as ContractSnapshot
+		Object.assign(t.values.connectors![0], { edge: odd })
+		assert.throws(() => placeCircuit(t), (e: Error) => !(e instanceof TypeError) && /on no board edge/.test(e.message), JSON.stringify(odd))
+	}
+})

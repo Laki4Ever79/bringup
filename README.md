@@ -81,6 +81,9 @@ revision.
 Status: scripted and real-model runs settle with 0 violations on the real tools; no board or robot has been built yet,
 so a prototype order is next.
 
+Oposum does its best on every design and runs every check, and a design's report names any problem it couldn't close;
+it doesn't promise a design that works the first time, and the clearer the brief, the closer the first one gets.
+
 ## More
 
 - [docs/overview.md](docs/overview.md): robots in detail, every feature, the architecture, the honest status

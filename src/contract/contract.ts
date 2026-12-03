@@ -205,6 +205,7 @@ function withoutTeamKeys<P extends object>(part: P): P {
 	return Object.fromEntries(Object.entries(part).filter(([k]) => !k.startsWith("team"))) as P
 }
 
+const CONNECTOR_EDGES = ["left", "right", "top", "bottom"] as const
 const isNum = (v: unknown) => typeof v === "number" && Number.isFinite(v)
 const isStr = (v: unknown) => typeof v === "string"
 const obj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v)
@@ -254,6 +255,9 @@ export function shapeError(field: FieldName, value: unknown): string | null {
 		case "connectors": {
 			const shape = list((x) => isStr(x.ref) && isStr(x.edge) && isNum(x.offsetMm) && isNum(x.widthMm) && isNum(x.heightMm), "{ref, kind, edge, offsetMm, widthMm, heightMm}")
 			if (shape) return shape
+			// Every builder places a connector by its edge; an edge outside these four has no position at all.
+			const badEdge = (value as { ref: string; edge: string }[]).filter((c) => !CONNECTOR_EDGES.includes(c.edge as never))
+			if (badEdge.length) return `connector edge must be one of ${CONNECTOR_EDGES.map((e) => `"${e}"`).join(", ")}: ${badEdge.map((c) => `${shown(c.ref)} has ${shown(c.edge)}`).join(", ")}`
 			const badRef = (value as { ref: string }[]).filter((c) => !PART_REF.test(c.ref))
 			return badRef.length ? `connector ref must be a reference designator (capitals, digits and _, e.g. J1): ${badRef.map((c) => shown(c.ref)).join(", ")}` : null
 		}

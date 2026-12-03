@@ -11,6 +11,7 @@ import { spawn } from "node:child_process"
 import { accessSync, constants, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, statSync } from "node:fs"
 import { homedir } from "node:os"
 import { basename, delimiter, dirname, isAbsolute, join, relative, resolve } from "node:path"
+import { PRODUCT } from "../brand/names.js"
 import { CONFIG_EDIT_MAX, JsonEditRefused, setMember, writeFileAtomic } from "./json-edit.ts"
 
 // The order a person is offered them in (`connect`'s question).
@@ -149,7 +150,7 @@ export function addClient(client: Client, opts: { platform?: NodeJS.Platform; en
 		if (!config || typeof config !== "object" || Array.isArray(config)) return byHand("isn't a JSON object")
 		const servers = config[key]
 		if (servers !== undefined && (!servers || typeof servers !== "object" || Array.isArray(servers))) return byHand(`has a "${key}" that isn't an object`)
-		if (JSON.stringify((servers as Record<string, unknown> | undefined)?.[SERVER_NAME]) === JSON.stringify(want)) return { written: false, already: true, path, message: `${client}: Bringup is already in ${path}` }
+		if (JSON.stringify((servers as Record<string, unknown> | undefined)?.[SERVER_NAME]) === JSON.stringify(want)) return { written: false, already: true, path, message: `${client}: ${PRODUCT} is already in ${path}` }
 		replaced = Boolean(servers && SERVER_NAME in servers)
 		try {
 			next = setMember(text, [key, SERVER_NAME], want)
@@ -171,7 +172,7 @@ export function addClient(client: Client, opts: { platform?: NodeJS.Platform; en
 		if (code === "EPERM" || code === "EBUSY" || code === "EACCES") return byHand(`couldn't be replaced (${code}: is the app holding it open?)`)
 		throw e
 	}
-	return { written: true, path, message: `${client}: Bringup ${replaced ? "updated" : "added"} in ${path}${backup ? ` (the original is kept as ${backup})` : ""}; restart ${client === "vscode" ? "VS Code's MCP servers (MCP: List Servers)" : "the app"} to load it` }
+	return { written: true, path, message: `${client}: ${PRODUCT} ${replaced ? "updated" : "added"} in ${path}${backup ? ` (the original is kept as ${backup})` : ""}; restart ${client === "vscode" ? "VS Code's MCP servers (MCP: List Servers)" : "the app"} to load it` }
 }
 
 // Whether a config may be written: the file itself (its write bits, and this user's access), or for a new file the
@@ -360,8 +361,8 @@ export function withoutComments(text: string): string {
 export async function addCliClient(client: CliClient, run: Runner, platform: NodeJS.Platform = process.platform): Promise<AddResult> {
 	const { cmd, args } = cliAddCommand(client, platform)
 	const r = await run(cmd, args)
-	if (r.code === 0) return { written: true, message: `${client}: Bringup added (${cliAddLine(client, platform)})` }
-	if (/already exists|already configured/i.test(r.stdout + r.stderr)) return { written: false, already: true, message: `${client}: Bringup is already there` }
+	if (r.code === 0) return { written: true, message: `${client}: ${PRODUCT} added (${cliAddLine(client, platform)})` }
+	if (/already exists|already configured/i.test(r.stdout + r.stderr)) return { written: false, already: true, message: `${client}: ${PRODUCT} is already there` }
 	throw new Error(`${cliAddLine(client, platform)} exited ${r.code}: ${(r.stderr || r.stdout).trim().split("\n").slice(-1)[0] ?? ""}`)
 }
 
@@ -369,7 +370,7 @@ export async function addCliClient(client: CliClient, run: Runner, platform: Nod
 export async function addCli(argv: string[], say: { out: (m: string) => void; err: (m: string) => void } = { out: (m) => console.log(m), err: (m) => console.error(m) }, run: Runner = realRunner()): Promise<number> {
 	const client = argv.find((a) => !a.startsWith("-"))
 	if (!client || !(CLIENTS as readonly string[]).includes(client)) {
-		say.err(`usage: npx bringup-mcp add <${CLIENTS.join("|")}> [--print]\n  puts Bringup's MCP server in that client (a config file is changed in place, its original kept once as <file>.bringup-<date>.bak; Claude Code, Codex and Gemini through their own mcp add); --print only shows it`)
+		say.err(`usage: npx bringup-mcp add <${CLIENTS.join("|")}> [--print]\n  puts ${PRODUCT}'s MCP server in that client (a config file is changed in place, its original kept once as <file>.bringup-<date>.bak; Claude Code, Codex and Gemini through their own mcp add); --print only shows it`)
 		return client ? 2 : 0
 	}
 	try {

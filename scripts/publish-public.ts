@@ -24,8 +24,8 @@ import { dirname, join, normalize } from "node:path"
 // Who the public repo's commits are by: the account's GitHub no-reply address, never a personal one.
 export const PUBLIC_EMAIL = "156609103+Laki4Ever79@users.noreply.github.com"
 const PUBLIC_IDENTITY = { GIT_AUTHOR_NAME: "Laki4Ever79", GIT_AUTHOR_EMAIL: PUBLIC_EMAIL, GIT_COMMITTER_NAME: "Laki4Ever79", GIT_COMMITTER_EMAIL: PUBLIC_EMAIL }
-export const PRIVATE_ROOTS = ["src/dashboard/", "src/demo.ts", "docs/design/dashboard.md", "src/sim/", "py/mech/live.py", "examples/", "cloud/", "docs/studio-guide.md", "docs/img/studio-guide/", "docs/rename.md", "scripts/gallery-pack.ts", "docs/launch/", "NOTES.md", "docs/backlog.md"]
-export const PUBLIC_INSIDE = ["examples/learn/"]
+import { PRIVATE_ROOTS, PUBLIC_INSIDE, underRoots } from "../src/publish/private-roots.ts"
+export { PRIVATE_ROOTS, PUBLIC_INSIDE }
 // Never in a public tree (they are gitignored; a hit means something slipped in).
 const FORBIDDEN = [/(^|\/)\.env(\.(?!example$)[^/]*)?$/, /^catalog\/learned\//, /(^|\/)\.cache\//]
 const CODE = /\.(ts|mts|js|mjs|tsx)$/
@@ -49,7 +49,6 @@ export function resolveImport(from: string, spec: string, files: Set<string>): s
 	return null
 }
 
-const underRoots = (f: string) => !PUBLIC_INSIDE.some((p) => f.startsWith(p)) && PRIVATE_ROOTS.some((r) => (r.endsWith("/") ? f.startsWith(r) : f === r))
 
 // A test or script that reads a private example by a literal file path (examples/rover-pi/boards/main/contract.json)
 // would fail in the public tree: it goes too. Only the data roots count: code roots are followed through imports, and
