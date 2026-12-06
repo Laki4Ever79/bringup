@@ -49,17 +49,17 @@ const fakeFetch = (status: number, body: string) => (async () => new Response(bo
 
 test("checkOffer says live, refused, no offer data or offline, with the time it checked", async () => {
 	const now = () => new Date("2026-11-15T12:00:00Z")
-	const live = await checkOffer("https://shop.example/p/1", { fetch: fakeFetch(200, page({ "@type": "Offer", price: "9.95", priceCurrency: "USD", availability: "InStock" })), now })
+	const live = await checkOffer("https://shop.example/p/1", { gentle: false, fetch: fakeFetch(200, page({ "@type": "Offer", price: "9.95", priceCurrency: "USD", availability: "InStock" })), now })
 	assert.equal(live.status, "live")
 	assert.equal(live.offer?.price, 9.95)
 	assert.equal(live.checkedAt, "2026-11-15T12:00:00.000Z")
-	const refused = await checkOffer("https://shop.example/p/1", { fetch: fakeFetch(403, "denied"), now })
+	const refused = await checkOffer("https://shop.example/p/1", { gentle: false, fetch: fakeFetch(403, "denied"), now })
 	assert.equal(refused.status, "refused")
 	assert.match(refused.note, /refused the automated check \(HTTP 403\)/)
 	assert.equal(refused.offer, null)
-	const none = await checkOffer("https://shop.example/p/1", { fetch: fakeFetch(200, "<html></html>"), now })
+	const none = await checkOffer("https://shop.example/p/1", { gentle: false, fetch: fakeFetch(200, "<html></html>"), now })
 	assert.equal(none.status, "no offer data")
-	const offline = await checkOffer("https://shop.example/p/1", { fetch: (async () => { throw new Error("ENOTFOUND") }) as unknown as typeof fetch, now })
+	const offline = await checkOffer("https://shop.example/p/1", { gentle: false, fetch: (async () => { throw new Error("ENOTFOUND") }) as unknown as typeof fetch, now })
 	assert.equal(offline.status, "offline")
 })
 
@@ -71,11 +71,11 @@ test("a page is fetched once per half hour: a parts list rewritten on every chan
 	}) as unknown as typeof fetch
 	let t = new Date("2026-11-15T12:00:00Z").getTime()
 	const now = () => new Date(t)
-	await checkOffer("https://shop.example/cached", { fetch: f, now })
-	await checkOffer("https://shop.example/cached", { fetch: f, now })
+	await checkOffer("https://shop.example/cached", { gentle: false, fetch: f, now })
+	await checkOffer("https://shop.example/cached", { gentle: false, fetch: f, now })
 	assert.equal(calls, 1)
 	t += 31 * 60_000
-	await checkOffer("https://shop.example/cached", { fetch: f, now })
+	await checkOffer("https://shop.example/cached", { gentle: false, fetch: f, now })
 	assert.equal(calls, 2)
 })
 

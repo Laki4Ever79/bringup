@@ -75,5 +75,6 @@ test("the printer's and mill's lists pick no discontinued part and no placeholde
 		assert.deepEqual(ls.filter((l) => gone.has(l.mpn)).map((l) => l.mpn), [], `${name} picks a discontinued part`)
 		assert.deepEqual(ls.filter((l) => /not in the catalog yet/.test(l.mpn)).map((l) => l.mpn), [], `${name} has a placeholder line`)
 	}
-	assert.ok(lists.printer.some((l) => l.item === "pulley" && /TBP-GT-2MR-20-6-5/.test(l.mpn)), "the cheapest pulley that fits: Ooznest's, beside its idler and belt")
+	// Ooznest's pulley is cheaper, but its shop's terms forbid automated use, so it has no price or link: goBILDA's wins.
+	assert.ok(lists.printer.some((l) => l.item === "pulley" && /GOBILDA-3422/.test(l.mpn)), "the cheapest buyable pulley that fits: goBILDA's")
 })

@@ -2,6 +2,11 @@
 // (JSON-LD) that shops publish for search engines. One reader for every shop that publishes one, so a robot's parts
 // list doesn't depend on one supplier's API or key. A shop that refuses automated requests, or publishes no Offer, is
 // reported as unchecked: Bringup never fills in a price or a lead time a shop didn't state.
+import { termsForbid } from "./shop-terms.ts"
+import { pace, robotsFor, robotsVerdict, USER_AGENT } from "./robots.ts"
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import { homedir } from "node:os"
+import { join } from "node:path"
 
 export type Availability = "in stock" | "out of stock" | "backorder" | "pre-order" | "discontinued" | "unknown"
 
@@ -209,17 +214,63 @@ export function readOffer(html: string): Offer | null {
 	return best
 }
 
-// One product page, fetched once. A browser-like User-Agent with no personal details; shops that still refuse are
-// reported as refused.
-export async function checkOffer(url: string, opts: { fetch?: typeof fetch; now?: () => Date; timeoutMs?: number } = {}): Promise<OfferCheck> {
+// One product page, fetched once, as our own bot (robots.ts USER_AGENT, no browser disguise); a shop that refuses it is
+// reported as refused, "not checked".
+// Gently (tools/robots.ts), always unless a test says gentle: false by name (lead-6 G2): the shop's robots.txt first
+// (an answer that isn't a robots file means no automated reads), then at a human pace per shop.
+// A page read once is kept on disk for a day (DISK_DAY_MS), so repeated runs read each part's page at most once a day:
+// on the real network by default (cacheDir: null turns it off), in a test only with its own cacheDir.
+export async function checkOffer(url: string, opts: { fetch?: typeof fetch; now?: () => Date; timeoutMs?: number; gentle?: boolean; sleep?: (ms: number) => Promise<void>; clock?: () => number; cacheDir?: string | null } = {}): Promise<OfferCheck> {
 	const f = opts.fetch ?? fetch
 	const at = (opts.now ?? (() => new Date()))()
+	// A shop whose terms forbid automated use is never requested, whoever asks (tools/shop-terms.ts).
+	const forbid = termsForbid(url)
+	if (forbid) return { url, status: "refused", offer: null, checkedAt: at.toISOString(), note: `not checked: ${shopHost(url)}: ${forbid}` }
 	if (!cache.has(f)) cache.set(f, new Map())
 	const kept = cache.get(f)!.get(url)
 	if (kept && at.getTime() - Date.parse(kept.checkedAt) < CACHE_MS) return kept
+	const dir = opts.cacheDir === undefined ? (opts.fetch ? null : defaultCacheDir()) : opts.cacheDir
+	const onDisk = dir ? diskGet(dir, url, at.getTime()) : null
+	if (onDisk) return onDisk
+	if (opts.gentle ?? true) {
+		const v = robotsVerdict(await robotsFor(url, f, at.getTime(), opts.timeoutMs ?? TIMEOUT_MS), url)
+		if (!v.allowed) return { url, status: "refused", offer: null, checkedAt: at.toISOString(), note: `not checked: ${shopHost(url)}: ${v.why}` }
+		await pace(url, f, v.delayMs, opts.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms))), opts.clock ?? Date.now)
+	}
 	const result = await fetchOffer(url, f, at.toISOString(), opts.timeoutMs ?? TIMEOUT_MS)
-	if (result.status !== "offline") cache.get(f)!.set(url, result)
+	if (result.status !== "offline") {
+		cache.get(f)!.set(url, result)
+		if (dir) diskPut(dir, url, result)
+	}
 	return result
+}
+
+// The dated page cache on disk: one file, url -> the check, kept for a day.
+export const DISK_DAY_MS = 24 * 3600_000
+const defaultCacheDir = () => join(process.env.XDG_CACHE_HOME || join(homedir(), ".cache"), "bringup")
+const diskFile = (dir: string) => join(dir, "offer-checks.json")
+function diskRead(dir: string): Record<string, OfferCheck> {
+	try {
+		return existsSync(diskFile(dir)) ? (JSON.parse(readFileSync(diskFile(dir), "utf8")) as Record<string, OfferCheck>) : {}
+	} catch {
+		return {}
+	}
+}
+function diskGet(dir: string, url: string, now: number): OfferCheck | null {
+	const c = diskRead(dir)[url]
+	return c && now - Date.parse(c.checkedAt) < DISK_DAY_MS ? c : null
+}
+function diskPut(dir: string, url: string, c: OfferCheck): void {
+	try {
+		const all = diskRead(dir)
+		const now = Date.parse(c.checkedAt)
+		for (const [k, v] of Object.entries(all)) if (now - Date.parse(v.checkedAt) >= DISK_DAY_MS) delete all[k]
+		all[url] = c
+		mkdirSync(dir, { recursive: true })
+		writeFileSync(diskFile(dir), JSON.stringify(all))
+	} catch {
+		// A cache that can't be written only costs a re-read.
+	}
 }
 
 async function fetchOffer(url: string, f: typeof fetch, checkedAt: string, timeoutMs: number): Promise<OfferCheck> {
@@ -231,7 +282,7 @@ async function fetchOffer(url: string, f: typeof fetch, checkedAt: string, timeo
 		}
 	})()
 	try {
-		const res = await f(url, { headers: { "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) Bringup-parts-check", Accept: "text/html" }, signal: AbortSignal.timeout(timeoutMs) })
+		const res = await f(url, { headers: { "User-Agent": USER_AGENT, Accept: "text/html" }, signal: AbortSignal.timeout(timeoutMs) })
 		if (!res.ok) return { url, status: "refused", offer: null, checkedAt, note: `not checked: ${host} refused the automated check (HTTP ${res.status})` }
 		const offer = readOffer(await res.text())
 		if (!offer) return { url, status: "no offer data", offer: null, checkedAt, note: `not checked: ${host} publishes no price or stock data on the page` }

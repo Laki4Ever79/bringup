@@ -2,6 +2,7 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import { resolve } from "node:path"
+import { readFileSync } from "node:fs"
 import { byMpn, loadMechCatalog } from "../src/mechanics/catalog.ts"
 import { loadCatalog } from "../src/tools/parts-search.ts"
 import { PART_ROLES } from "../src/contract/types.ts"
@@ -9,7 +10,9 @@ import { PART_ROLES } from "../src/contract/types.ts"
 const ROOT = resolve(import.meta.dirname, "..")
 
 test("every number of every drive part has a source: a URL and where on it", () => {
-	const cat = loadMechCatalog(ROOT)
+	// The file's own record (a shop whose terms forbid automated use loses its citation links only when the catalog loads
+	// for use: tools/shop-terms.ts).
+	const cat = JSON.parse(readFileSync(resolve(ROOT, "catalog/mechanics.json"), "utf8")) as ReturnType<typeof loadMechCatalog>
 	for (const list of [cat.sensors, cat.motors, cat.wheels, cat.casters, cat.batteries, cat.regulators ?? [], cat.hardware ?? [], cat.motorMounts ?? [], cat.driveTrain ?? []]) {
 		assert.ok(list.length > 0)
 		for (const part of list as unknown as Record<string, unknown>[]) {

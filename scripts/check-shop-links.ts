@@ -5,12 +5,14 @@
 // tests read (test/catalog-shops.test.ts: every currency a shop answers in has a USD_PER rate).
 //
 //   npx tsx scripts/check-shop-links.ts
+import { dropForbiddenLinks } from "../src/tools/shop-terms.ts"
 import { readFileSync, writeFileSync } from "node:fs"
 import { checkOffer, shopHost, UNREADABLE_SHOPS } from "../src/tools/offers.ts"
 import { USD_PER } from "../src/tools/robot-parts.ts"
 
 type Part = { mpn: string; buy?: { url?: string | null }[] }
-const catalog = JSON.parse(readFileSync("catalog/mechanics.json", "utf8")) as Record<string, unknown>
+// Shops whose terms forbid automated use are dropped first: this script never requests them (src/tools/shop-terms.ts).
+const catalog = dropForbiddenLinks(JSON.parse(readFileSync("catalog/mechanics.json", "utf8")) as Record<string, unknown>)
 const links = Object.entries(catalog).flatMap(([section, v]) => (Array.isArray(v) ? (v as Part[]) : []).flatMap((p) => (p.buy ?? []).filter((b) => b.url).map((b) => ({ section, mpn: p.mpn, url: b.url! }))))
 
 const rows: { section: string; mpn: string; url: string; status: string; price: number | null; currency: string | null }[] = []

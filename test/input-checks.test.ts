@@ -22,6 +22,10 @@ const FUSES = [
 	{ mpn: "BR-2.5", ratedA: 2.5, ratedDcV: 32 },
 	{ mpn: "BR-1", ratedA: 1, ratedDcV: 32 },
 	{ mpn: "BR-5", ratedA: 5, ratedDcV: 32 },
+	{ mpn: "PTC-1.5", ratedA: 1.5, tripA: 3.5, resettable: true, ratedDcV: 32 },
+	{ mpn: "PTC-NOTRIP", ratedA: 1, resettable: true, ratedDcV: 32 },
+	{ mpn: "IN-20-LOWBREAK", ratedA: 20, ratedDcV: 32, breakingA: 10, timeLag: true },
+	{ mpn: "IN-PTC", ratedA: 20, ratedDcV: 32, breakingA: 1000, timeLag: true, resettable: true, tripA: 40 },
 ]
 const cat = { ...base, boardParts: [...boardParts, ...FUSES] }
 const msgs = (values: object) => inputChecks(values, cat).filter((v) => !v.severity).map((v) => v.message)
@@ -103,4 +107,69 @@ test("no input connector, or a supply with no overload data on record, is held, 
 	assert.ok(msgs(odd).some((x) => /the 24 V 13 A brick isn't in catalog\/mechanics\.json/.test(x)))
 	const nodata = { ...cat, mech: { ...cat.mech, powerBricks: cat.mech.powerBricks!.map((b) => ({ ...b, overloadPct: undefined })) } }
 	assert.ok(inputChecks(printer, nodata).some((x) => /GST280A24.* has no overload range on record/.test(x.message)))
+})
+
+// lead-6's audit of 6eb798e8 (5 Dec 2026): J1-J4.
+test("J1: a part straight on the connector's VIN net, ahead of a fuse placed right, is held", () => {
+	const v = protectedPrinter("IN-20T", [part("D9", "tvs", "SMBJ28A", { A: "GND", K: "VIN_RAW" })])
+	assert.ok(msgs(v).some((x) => /^input protection: D9 is on J2's VIN net VIN_RAW, ahead of the input fuse F2: .* move it to the supply rail VMOT/.test(x)), msgs(v).join("\n"))
+})
+
+test("J2: with no supply rail at the input's volts, the fuse can't be judged in series: held", () => {
+	const v = { ...protectedPrinter(), rails: (printer.rails ?? []).filter((r: { voltageV: number }) => Math.abs(r.voltageV - 24) >= 0.5) }
+	assert.ok(msgs(v).some((x) => /F2 \(IN-20T\) can't be judged in series: the machine has no supply rail at 24 V/.test(x)))
+})
+
+test("J3: a resettable fuse is judged by its trip current; an input fuse must not be resettable", () => {
+	const ptc = protectedPrinter()
+	ptc.parts = ptc.parts.map((p: Part) => (p.ref === "F4" ? { ...p, mpn: "PTC-1.5" } : p))
+	assert.ok(msgs(ptc).some((x) => /F4 \(PTC-1\.5\) on FAN_F trips at 3\.5 A \(a resettable fuse, held 1\.5 A\), over JF1 .*'s 3 A contact/.test(x)), msgs(ptc).join("\n"))
+	const notrip = protectedPrinter()
+	notrip.parts = notrip.parts.map((p: Part) => (p.ref === "F4" ? { ...p, mpn: "PTC-NOTRIP" } : p))
+	assert.ok(msgs(notrip).some((x) => /F4 \(PTC-NOTRIP\) on FAN_F has no trip current \(tripA\)/.test(x)))
+	assert.ok(msgs(protectedPrinter("IN-PTC")).some((x) => /F2 \(IN-PTC\) is resettable: an input fuse must open and stay open/.test(x)))
+})
+
+test("J4: an input fuse that can't break the supply's sustained limit, and a branch fuse fed from no supply rail, are held", () => {
+	assert.ok(msgs(protectedPrinter("IN-20-LOWBREAK")).some((x) => /F2 \(IN-20-LOWBREAK\) breaks 10 A, under the 15\.75 A sustained limit of MEANWELL-GST280A24/.test(x)))
+	const v = protectedPrinter()
+	v.parts = v.parts.map((p: Part) => (p.ref === "F3" ? { ...p, nets: { IN: "@SOME_SIGNAL", OUT: "@HOTEND_F" } } : p))
+	assert.ok(msgs(v).some((x) => /F3 \(BR-2\.5\) on HOTEND_F takes its IN from SOME_SIGNAL, not a supply rail/.test(x)), msgs(v).join("\n"))
+})
+
+test("the supply's plug must mate the input connector (lead-6, 6 Dec 2026): the brick bought is the one whose plug the connector takes; a connector no brick mates, or one with no family on record, is held", () => {
+	assert.ok(!msgs(printer).some((x) => /mate/.test(x)))
+	assert.ok(!msgs(cnc).some((x) => /mate/.test(x)))
+	// A 6.67 A input on the Mini-Fit header buys the GST280A24-C6P (brickPick, by the header's plug): it mates.
+	const header = { ...printer, cnc: { ...printer.cnc, input: { ...printer.cnc.input, amps: 6.67 } } }
+	assert.ok(!msgs(header).some((x) => /mate/.test(x)), msgs(header).join("\n"))
+	// A connector no catalog brick mates: the plug-blind pick (the GST160A's barrel) named against it.
+	const xt = { ...cat, boardParts: (cat.boardParts as { mpn: string }[]).map((e) => (e.mpn === "DLL-5566-6A" ? { ...e, mates: "XT60" } : e)) }
+	const m = inputChecks(header, xt).map((v) => v.message)
+	assert.ok(m.some((x) => /GST160A24.*'s plug \(barrel 5\.5 x 2\.5 mm\) doesn't mate the input connector J2 \(DLL-5566-6A, XT60\)/.test(x)), m.join("\n"))
+	const unknown = { ...cat, boardParts: (cat.boardParts as { mpn: string; mates?: string }[]).map((e) => (e.mpn === "DLL-5566-6A" ? { ...e, mates: undefined } : e)) }
+	assert.ok(inputChecks(printer, unknown).some((v) => /can't tell whether .*GST280A24.* mates the input connector J2 \(DLL-5566-6A\): the connector's plug family isn't in the catalog/.test(v.message)))
+})
+
+test("a barrel's plug size: the pin from the maker's drawing passes, the listing-only outer diameter is one warning; a listing-only pin holds", () => {
+	const w = inputChecks(cnc, cat).filter((v) => v.severity === "warn").map((v) => v.message)
+	assert.ok(w.some((x) => /J2 \(DC-091-A250\) is a 5\.5 x 2\.5 mm barrel: its 2\.5 mm pin from the maker's drawing, its 5\.5 mm outer diameter from a distributor listing only/.test(x)), w.join("\n"))
+	const listed = { ...cat, boardParts: (cat.boardParts as { mpn: string }[]).map((e) => (e.mpn === "DC-091-A250" ? { ...e, plugMmFrom: undefined } : e)) }
+	assert.ok(inputChecks(cnc, listed).some((v) => !v.severity && /J2 \(DC-091-A250\): its 2\.5 mm pin size isn't from a maker's document/.test(v.message)))
+})
+
+// lead-6's re-test of 4e279866 (6 Dec 2026): N1, N2, N4.
+test("N4: the brick's own plug size by its source too: a listing-only pin holds", () => {
+	const listed = { ...cat, mech: { ...cat.mech, powerBricks: cat.mech.powerBricks!.map((b) => (/GST160A24/.test(b.mpn) ? { ...b, plugMmFrom: undefined } : b)) } }
+	assert.ok(inputChecks(cnc, listed).some((v) => !v.severity && /GST160A24.*'s plug: its 2\.5 mm pin size isn't from a maker's document/.test(v.message)))
+	assert.ok(!inputChecks(cnc, cat).some((v) => /GST160A24.*'s plug: its/.test(v.message)), "Mean Well's sheet gives both")
+})
+
+test("N1: a branch fuse fed from a logic rail is held; N2: a part bridging a supply rail onto the fused net is held", () => {
+	const logic = protectedPrinter()
+	logic.parts = logic.parts.map((p: Part) => (p.ref === "F4" ? { ...p, nets: { IN: "@V5", OUT: "@FAN_F" } } : p))
+	assert.ok(msgs(logic).some((x) => /F4 \(BR-1\) on FAN_F takes its IN from V5, not a supply rail/.test(x)), msgs(logic).join("\n"))
+	const bypass = protectedPrinter("IN-20T", [part("R99", "resistor", "0R", { A: "@VMOT_SW", B: "@FAN_F" })])
+	assert.ok(msgs(bypass).some((x) => /^branch protection: R99 bridges a supply rail onto FAN_F, around the branch fuse F4/.test(x)), msgs(bypass).join("\n"))
+	assert.deepEqual(msgs(protectedPrinter()), [])
 })

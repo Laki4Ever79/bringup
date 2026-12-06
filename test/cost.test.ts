@@ -31,7 +31,7 @@ test("priced in code from the catalog's listed prices (a mock run): every line's
 	assert.equal(cost.totalUsd, Math.round(cost.lines.reduce((n, l) => n + (l.lineUsd ?? 0), 0) * 100) / 100)
 	assert.equal(cost.verified, 0)
 	assert.equal(cost.listed + cost.unpriced.length, cost.lines.length)
-	assert.match(costText(cost), /^\$\d+\.\d{2} for \d+ of \d+ lines \(\d+ from the catalog's listed prices; \d+ at an estimated exchange rate\) = board parts \$[\d.]+ \+ JLCPCB fees \(estimate, shipping excluded\) \$[\d.]+ \+ bought parts \$[\d.]+, plus \d+ unpriced: .*; listed prices, not checked live; by tax basis: \$[\d.]+ incl\. VAT \(\d+ lines\) \+ \$[\d.]+ before VAT\/sales tax \(\d+ lines\) \+ \$[\d.]+ tax not stated \(\d+ lines\); rates fallback table, ECB 2026-12-03$/)
+	assert.match(costText(cost), /^\$\d+\.\d{2} for \d+ of \d+ lines \(\d+ from the catalog's listed prices; \d+ at an estimated exchange rate\) = board parts \$[\d.]+ \+ JLCPCB fees \(estimate, shipping excluded\) \$[\d.]+ \+ bought parts \$[\d.]+, plus \d+ unpriced: .*; listed prices, not checked live; by tax basis: \$[\d.]+ incl\. VAT \(\d+ lines?\) \+ \$[\d.]+ before VAT\/sales tax \(\d+ lines?\) \+ \$[\d.]+ tax not stated \(\d+ lines?\); rates fallback table, ECB 2026-12-03$/)
 	assert.deepEqual(kinds(withCost(printer, cost)), [])
 })
 
@@ -77,7 +77,8 @@ test("the mechanics agent's picks (cnc.partPicks): taken when they meet the desi
 	const { loadMechCatalog } = await import("../src/mechanics/catalog.ts")
 	const cat = loadMechCatalog(join(import.meta.dirname, ".."))
 	const pulleys = pickOptions(printer, cat, "pulley")
-	assert.deepEqual(pulleys.map((p) => p.mpn.split(" ")[0]), ["Ooznest", "GOBILDA-3422-0005-0020"], "the discontinued Adafruit 1251 isn't an option")
+	// Ooznest's pulley meets the design but has no shop left (its terms forbid automated use): an option, not buyable.
+	assert.deepEqual(pulleys.map((p) => [p.mpn.split(" ")[0], p.buyable]), [["GOBILDA-3422-0005-0020", true], ["Ooznest", false]], "the discontinued Adafruit 1251 isn't an option")
 	const picked = snap(PRINTER_DESIGN, { ...PRINTER_MACHINE, partPicks: { pulley: "GOBILDA-3422-0005-0020 GT2 pinion pulley 20T 5 mm bore" } } as typeof PRINTER_MACHINE)
 	assert.match(cncPartLines(picked, cat).find((l) => l.item === "pulley")!.mpn, /^GOBILDA-3422/)
 	const wrong = snap(PRINTER_DESIGN, { ...PRINTER_MACHINE, partPicks: { "heated bed": "E3D V6 1.75mm All-Metal HotEnd 24V" } } as typeof PRINTER_MACHINE)
@@ -91,8 +92,10 @@ test("the scripted mechanics agent: a part that can't be bought gets the next ca
 	const { costPicks } = await import("../src/inference/scripts.ts")
 	const cost = (await priceDesign(printer, { live: false, now: NOW }))!
 	const gone = withCost(printer, { ...cost, lines: cost.lines.map((l) => (l.item === "pulley" ? { ...l, status: "out of stock" } : l)) })
-	const next = costPicks(gone, new Set(["price-unavailable"]))!
-	assert.deepEqual(next.picks, { pulley: "GOBILDA-3422-0005-0020 GT2 pinion pulley 20T 5 mm bore" })
+	// The list's pulley is goBILDA's; the only other one that meets the design (Ooznest's) has no shop left, so it is
+	// no way out: nothing is picked for the pulley.
+	assert.match(cost.lines.find((l) => l.item === "pulley")!.mpn, /^GOBILDA-3422/)
+	assert.equal(costPicks(gone, new Set(["price-unavailable"]))?.picks.pulley, undefined)
 	assert.equal(costPicks(withCost(printer, cost, { requirements: { ...PRINTER_DESIGN.requirements!, budgetUsd: 300 } }), new Set(["over-budget"])), null, "no cheaper part in the catalog meets the printer: nothing to pick")
 })
 
@@ -116,10 +119,13 @@ test("a printed part's line (BRI-144's shared shape): grams of its filament's li
 
 test("a live price more than 5% from the listed one (audit PR1): kept and flagged for a re-check, a warning that never holds the run", async () => {
 	const { checkRobotParts } = await import("../src/tools/robot-parts.ts")
-	const pulley = robotPartLines(printer).filter((l) => l.item === "pulley")
+	const { readableShop } = await import("../src/tools/offers.ts")
+	// A line whose first shop answers automated reads and has a dated listed price.
+	const pulley = robotPartLines(printer).filter((l) => l.buy[0] && readableShop(l.buy[0].url) && l.buy[0].listed).slice(0, 1)
+	assert.equal(pulley.length, 1)
 	const link = pulley[0].buy[0]
 	const page = (price: number) => async () => new Response(`<html><script type="application/ld+json">${JSON.stringify({ "@type": "Product", name: "pulley", offers: { "@type": "Offer", price: String(price), priceCurrency: link.listed!.currency, availability: "https://schema.org/InStock" } })}</script></html>`, { status: 200, headers: { "content-type": "text/html" } })
-	const at = async (price: number) => (await checkRobotParts(pulley, { live: true, fetch: page(price) as unknown as typeof fetch, now: NOW })).lines[0]
+	const at = async (price: number) => (await checkRobotParts(pulley, { live: true, gentle: false, fetch: page(price) as unknown as typeof fetch, now: NOW })).lines[0]
 	const same = await at(link.listed!.price)
 	assert.equal(same.recheck, undefined)
 	const dear = await at(Math.round(link.listed!.price * 1.2 * 100) / 100)

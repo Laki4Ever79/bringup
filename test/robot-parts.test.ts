@@ -48,7 +48,7 @@ test("live: a shop's price, stock and lead time are used; a refusing shop is nam
 		if (url.includes("adafruit.com/product/2011")) return new Response(offerPage(12.5, "http://schema.org/OutOfStock"), { status: 200 })
 		return new Response(offerPage(14.95, "http://schema.org/InStock", { deliveryLeadTime: { value: 3, unitCode: "DAY" } }), { status: 200 })
 	}) as unknown as typeof fetch
-	const r = await checkRobotParts(robotPartLines(rover()).slice(0, 5), { live: true, fetch: shops, now: () => new Date("2026-11-15T12:00:00Z") })
+	const r = await checkRobotParts(robotPartLines(rover()).slice(0, 5), { live: true, gentle: false, fetch: shops, now: () => new Date("2026-11-15T12:00:00Z") })
 	const by = (item: string) => r.lines.find((l) => l.item === item)!
 	// Pololu refuses automated reads (UNREADABLE_SHOPS): it isn't asked at all; the motor's second shop prices it.
 	assert.ok(!asked.some((u) => u.includes("pololu.com")), asked.join(" "))
@@ -74,7 +74,7 @@ test("live: a shop's price, stock and lead time are used; a refusing shop is nam
 test("a part with no shop link in the catalog says so instead of failing", async () => {
 	const lines = robotPartLines(rover())
 	const caster = lines.find((l) => l.item === "caster")!
-	const r = await checkRobotParts([{ ...caster, buy: [] }], { live: true, fetch: (async () => { throw new Error("no fetch expected") }) as unknown as typeof fetch })
+	const r = await checkRobotParts([{ ...caster, buy: [] }], { live: true, gentle: false, fetch: (async () => { throw new Error("no fetch expected") }) as unknown as typeof fetch })
 	assert.equal(r.lines[0].status, "not checked")
 	assert.match(r.lines[0].note, /no shop link in catalog\/mechanics\.json/)
 })
@@ -195,7 +195,7 @@ test("the drive train's bought parts are parts-list lines, counted by mpn", () =
 test("a part whose only shop refuses automated reads isn't asked; the line says so", async () => {
 	const lines = robotPartLines(rover())
 	const caster = lines.find((l) => l.item === "caster")!
-	const r = await checkRobotParts([{ ...caster, buy: [{ supplier: "Botland", url: "https://botland.store/x/7292-caster.html" }] }], { live: true, fetch: (async () => { throw new Error("no fetch expected") }) as unknown as typeof fetch })
+	const r = await checkRobotParts([{ ...caster, buy: [{ supplier: "Botland", url: "https://botland.store/x/7292-caster.html" }] }], { live: true, gentle: false, fetch: (async () => { throw new Error("no fetch expected") }) as unknown as typeof fetch })
 	assert.equal(r.lines[0].status, "not checked")
 	assert.match(r.lines[0].note, /not checked: botland\.store refuses automated reads \(HTTP 403\), and the catalog has no other shop for it/)
 })
@@ -266,7 +266,7 @@ test("a shop that quotes in pounds: priced at the estimated rate, the shop's own
 	const { boughtPartsMd } = await import("../src/package/build.ts")
 	const gbp: typeof fetch = (async () => new Response(`<meta property="product:price:amount" content="9.00"><meta property="product:price:currency" content="GBP">`, { status: 200 })) as unknown as typeof fetch
 	const line = { item: "servo" as const, mpn: "MG996R", qty: 2, packs: 2, buy: [{ supplier: "The Pi Hut", url: "https://thepihut.com/products/x" }] }
-	const r = await checkRobotParts([line], { live: true, fetch: gbp })
+	const r = await checkRobotParts([line], { live: true, gentle: false, fetch: gbp })
 	const l = r.lines[0]
 	assert.equal(l.unitUsd, Math.round(9 * USD_PER.GBP * 100) / 100)
 	// The line is the shop's own total (2 × £9.00) converted, not the rounded unit doubled (BRI-141).
@@ -276,7 +276,7 @@ test("a shop that quotes in pounds: priced at the estimated rate, the shop's own
 	assert.match(boughtPartsMd(r).join("\n"), /\| \$23\.37 \(£18\.00, estimated rate\) \|/)
 	// A currency without a rate stays unpriced and says so.
 	const pln: typeof fetch = (async () => new Response(`<meta property="product:price:amount" content="99.20"><meta property="product:price:currency" content="BRL">`, { status: 200 })) as unknown as typeof fetch
-	const p = (await checkRobotParts([{ ...line, buy: [{ supplier: "A Swiss shop", url: "https://example.ch/x" }] }], { live: true, fetch: pln })).lines[0]
+	const p = (await checkRobotParts([{ ...line, buy: [{ supplier: "A Swiss shop", url: "https://example.ch/x" }] }], { live: true, gentle: false, fetch: pln })).lines[0]
 	assert.equal(p.lineUsd, null)
 	assert.match(p.note, /99\.2 BRL: no exchange rate for it/)
 })

@@ -16,7 +16,7 @@
 // user: "definitely don't to commision over function"); robot-parts.ts checkRobotParts then checks stock on the best and,
 // when it can't be had, on the alternatives, and says what each gives up.
 import type { ContractSnapshot } from "../contract/types.ts"
-import { sustainedA, type MachinePart, type MechCatalog, type PowerBrickPart } from "../mechanics/catalog.ts"
+import { brickPick, sustainedA, type MachinePart, type MechCatalog, type PlugFamily, type PowerBrickPart } from "../mechanics/catalog.ts"
 import { hotendMinWatts, isPrint, type CncAxis, type CncSpec, type PrintSpec } from "./types.ts"
 import { listedUnavailable, USD_PER, type BuyLink, type RobotPartLine } from "../tools/robot-parts.ts"
 import { BED_TCO_HOLD_MARGIN_C, pickBedCutoff } from "./print-checks.ts"
@@ -97,14 +97,8 @@ function frameProfile(s: ContractSnapshot, spec: CncSpec): { profile: [number, n
 		: { profile: [20, 40], chosen: "default", why: "chosen for you: 2040, stiffer than 2020 under the cut's side load" }
 }
 
-// The brick: the input's volts (±0.25 V), at least its amps, the plug the board's jack takes; the smallest that fits.
-function brickFor(spec: CncSpec, cat: MechCatalog, jack: { plugMm?: [number, number]; mates?: string } | null) {
-	const want = spec.input
-	const plugOk = (b: { plugMm?: [number, number]; mates?: string }) => jack !== null && (jack.plugMm && b.plugMm ? b.plugMm[0] === jack.plugMm[0] && b.plugMm[1] === jack.plugMm[1] : !!jack.mates && b.mates === jack.mates)
-	// An enclosed supply goes on the board's screw terminal: no plug to match.
-	const kindOk = (b: { terminals?: string; plugMm?: [number, number]; mates?: string }) => (want.kind === "enclosed-psu" ? b.terminals === "screw" : !b.terminals && plugOk(b))
-	return (cat.powerBricks ?? []).filter((b) => Math.abs(b.volts - want.volts) <= 0.25 && b.amps >= want.amps && kindOk(b)).sort((a, b) => a.amps - b.amps)[0]
-}
+// The brick: mechanics/catalog.ts brickPick, the same pick the input checks judge.
+const brickFor = (spec: CncSpec, cat: MechCatalog, jack: PlugFamily | null) => brickPick(spec.input, cat, jack)
 
 // The enclosed supply's safety note: on its line, in the wiring notes and the guide.
 export const MAINS_SAFETY =
@@ -325,7 +319,8 @@ export function cncListGaps(s: ContractSnapshot, lines: MachineLine[]): string[]
 // The items cncPartLines ranks with ranked(): the ones a pick can change.
 export const PICKABLE = new Set(["pulley", "idler", "end support", "belt", "rail", "extrusion", "corner bracket", "hotend", "heated bed", "extruder drive"])
 
-export function pickOptions(s: ContractSnapshot, cat: MechCatalog, item: string): { mpn: string; listedUsd: number | null }[] {
+// buyable: the catalog has a shop link for it (a part whose only shop's terms forbid automated use has none).
+export function pickOptions(s: ContractSnapshot, cat: MechCatalog, item: string): { mpn: string; listedUsd: number | null; buyable: boolean }[] {
 	const spec = s.values.cnc as CncSpec | undefined
 	if (!spec) return []
 	// Only an item the list ranks (PICKABLE) and buys as one part: "fan" is two parts (hotend fan, part blower), "t-nut" M5 and
@@ -334,12 +329,12 @@ export function pickOptions(s: ContractSnapshot, cat: MechCatalog, item: string)
 	const now = cncPartLines(s, cat).filter((l) => l.item === item)
 	if (new Set(now.map((l) => l.mpn.split(", ")[0])).size !== 1) return []
 	const all = Object.values(cat).flatMap((x) => (Array.isArray(x) ? (x as WithBuy[]) : []))
-	const out: { mpn: string; listedUsd: number | null }[] = []
+	const out: { mpn: string; listedUsd: number | null; buyable: boolean }[] = []
 	for (const p of all) {
 		if (p.discontinued || out.some((o) => o.mpn === p.mpn)) continue
 		const lines = cncPartLines({ ...s, values: { ...s.values, cnc: { ...spec, partPicks: { ...spec.partPicks, [item]: p.mpn } } } } as ContractSnapshot, cat)
 		const l = lines.find((x) => x.item === item && !x.pickRefused)
-		if (l && (l.mpn === p.mpn || l.mpn.startsWith(`${p.mpn}, `))) out.push({ mpn: p.mpn, listedUsd: listedUsd(p) })
+		if (l && (l.mpn === p.mpn || l.mpn.startsWith(`${p.mpn}, `))) out.push({ mpn: p.mpn, listedUsd: listedUsd(p), buyable: (p.buy ?? []).length > 0 })
 	}
 	return out.sort((a, b) => (a.listedUsd ?? Infinity) - (b.listedUsd ?? Infinity))
 }

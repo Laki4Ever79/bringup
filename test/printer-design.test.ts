@@ -50,7 +50,7 @@ test("a brick with a Mini-Fit plug goes to a board whose header mates with it, n
 	assert.match(armPartLines(want, cat, { mpn: "DC-091-A250", plugMm: [5.5, 2.5] }).at(-1)!.mpn, /^24 V 10 A DC brick, 5.5 x 2.5 mm plug/)
 })
 
-test("the printer's board gets the jack its brick needs from code: the Mini-Fit header, all six pins wired, the logic fed from it; the CNC keeps its barrel jack", async () => {
+test("the printer's board gets the jack its brick needs from code: the Mini-Fit header, all six pins wired, the logic fed from it; the CNC gets the same header (BRI-145: the GST280A24-C6P for both)", async () => {
 	const { completeCncBoard } = await import("../src/cnc/wiring-auto.ts")
 	const { completePowerTree } = await import("../src/contract/power-auto.ts")
 	const { machineInput } = await import("../src/codegen/circuit.ts")
@@ -76,7 +76,7 @@ test("the printer's board gets the jack its brick needs from code: the Mini-Fit 
 	assert.equal(machineInput({ ...p.s, values: { ...p.s.values, parts: p.parts } })?.net, "VMOT")
 	assert.ok(p.parts.some((x) => x.role === "buck"), "the logic's 5 V step-down from the brick")
 	const c = board(CNC_DESIGN, CNC_MACHINE, CNC_TARGETS)
-	assert.equal(c.parts.find(isBrickJack)!.mpn, "DC-091-A250")
+	assert.equal(c.parts.find(isBrickJack)!.mpn, "DLL-5566-6A")
 })
 
 test("the printer's e-stop switch turns off inside its avalanche rating at the 11.67 A brick (an estimate), and the CNC's still does", async () => {

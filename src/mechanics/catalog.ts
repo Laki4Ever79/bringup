@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs"
+import { dropForbiddenLinks } from "../tools/shop-terms.ts"
 import { join } from "node:path"
 
 // Bought drive parts (catalog/mechanics.json). Every number a check uses carries its source: the datasheet or the
@@ -166,12 +167,23 @@ export interface PowerBrickPart extends Sourced {
 	overloadMode?: "hiccup" | "constant-current" | "shutdown"
 	// The most its own output plug or adapter carries, A, when the maker states it (the GST160A's P1M adapter: 7.5 A).
 	plugMaxA?: number
+	// Where plugMm's [outer, pin] each come from: "maker" (its datasheet or drawing) or "listing" (a shop's page only);
+	// missing counts as listing (the input check holds a listing-only pin; lead-6's N4).
+	plugMmFrom?: ("maker" | "listing")[]
+	// Its short-circuit output current, A, when the maker states it: what an input fuse must break (lead-6's J4).
+	shortCircuitA?: number
 	buy?: { supplier: string; url: string; packQty?: number }[]
 }
 
 // The most a supply delivers continuously, A: its rating times the top of its datasheet overload range (hiccup only starts
 // above it; BRI-145, lead-6). Null without an overload range on record.
 export const sustainedA = (b: PowerBrickPart) => (b.overloadPct ? (b.amps * b.overloadPct[1]) / 100 : null)
+// The catalog supply a design's input names: the parts list's pick (its volts, at least its amps, the smallest), by kind
+// (an enclosed supply's screw terminals or a brick's plug).
+export function supplyOf(input: { volts: number; amps: number; kind?: string } | undefined, mech: Pick<MechCatalog, "powerBricks"> | undefined): PowerBrickPart | undefined {
+	if (!input) return undefined
+	return (mech?.powerBricks ?? []).filter((b) => Math.abs(b.volts - input.volts) <= 0.25 && b.amps >= input.amps && (input.kind === "enclosed-psu") === (b.terminals === "screw")).sort((a, b) => a.amps - b.amps)[0]
+}
 
 export interface ServoPart extends Sourced {
 	control: "pwm" | "ttl-bus"
@@ -305,8 +317,24 @@ export interface SpindlePart extends Sourced {
 	notes?: string
 }
 
+// The brick a design buys (BRI-145, one pick for the parts list and the input checks): the input's volts (±0.25 V), at
+// least its amps, an enclosed supply on screw terminals or a brick whose plug the board's input connector takes (the
+// same barrel diameters, or the same mates family); the smallest that fits. None without a known connector for a brick.
+export type PlugFamily = { plugMm?: [number, number] | number[]; mates?: string }
+export function brickPick(input: { volts: number; amps: number; kind?: string } | undefined, mech: Pick<MechCatalog, "powerBricks"> | undefined, jack: PlugFamily | null): PowerBrickPart | undefined {
+	if (!input) return undefined
+	const plugOk = (b: PlugFamily) => jack !== null && (jack.plugMm && b.plugMm ? b.plugMm[0] === jack.plugMm[0] && b.plugMm[1] === jack.plugMm[1] : !!jack.mates && b.mates === jack.mates)
+	const kindOk = (b: PowerBrickPart) => (input.kind === "enclosed-psu" ? b.terminals === "screw" : !b.terminals && plugOk(b))
+	return (mech?.powerBricks ?? []).filter((b) => Math.abs(b.volts - input.volts) <= 0.25 && b.amps >= input.amps && kindOk(b)).sort((a, b) => a.amps - b.amps)[0]
+}
+
+// The repo's own catalog, read once (code that picks parts without a catalog handed in: wiring-auto.ts brickJackFor).
+let repoCatalog: MechCatalog | null = null
+export const repoMechCatalog = (): MechCatalog => (repoCatalog ??= loadMechCatalog(join(import.meta.dirname, "../..")))
+
 export function loadMechCatalog(root: string): MechCatalog {
-	return JSON.parse(readFileSync(join(root, "catalog", "mechanics.json"), "utf8")) as MechCatalog
+	// Shops whose terms forbid automated use lose their links here, before anything reads them (tools/shop-terms.ts).
+	return dropForbiddenLinks(JSON.parse(readFileSync(join(root, "catalog", "mechanics.json"), "utf8")) as MechCatalog)
 }
 
 // A catalog part by its mpn. The catalog's mpns carry a description after the part number ("POLOLU-2366 75:1 MP 6V");

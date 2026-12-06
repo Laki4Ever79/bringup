@@ -38,7 +38,7 @@ test("the mill's list: four steppers, each screw with its nut, coupler and two e
 	assert.equal(find(ls, "motor screw")[0].qty, 16, "four per NEMA 17")
 	assert.ok(find(ls, "extrusion").every((l) => /2040/.test(l.mpn) && l.chosen === "default" && /chosen for you: 2040/.test(l.why)))
 	assert.equal(find(ls, "spindle")[0].mpn, "Genmitsu GS-775MR")
-	assert.match(find(ls, "power brick")[0].mpn, /GST160A24/)
+	assert.match(find(ls, "power brick")[0].mpn, /GST280A24-C6P/, "BRI-145 (a): the printer's brick, its Mini-Fit plug on the 27 A header")
 	assert.equal(find(ls, "hotend").length, 0)
 })
 
@@ -114,7 +114,7 @@ const offerPage = (price: number, availability: string) => `<script type="applic
 test("the best pick out of stock: the alternative in stock is the one to order now, with both totals; parts.md says so", async () => {
 	const best: MachineLine = { item: "hotend", mpn: "BEST", qty: 1, packs: 1, buy: [{ supplier: "ShopA", url: "https://shopa.example/best" }], why: "w", chosen: "default", covers: "cnc.hotend", alternatives: [{ mpn: "ALT", buy: [{ supplier: "ShopB", url: "https://shopb.example/alt" }], gives: "a 30 W heater" }] }
 	const shops = (async (url: string) => new Response(url.includes("best") ? offerPage(60, "https://schema.org/OutOfStock") : offerPage(50, "https://schema.org/InStock"), { status: 200 })) as unknown as typeof fetch
-	const r = await checkRobotParts([best], { live: true, fetch: shops, now: () => new Date("2026-11-30T12:00:00Z") })
+	const r = await checkRobotParts([best], { live: true, gentle: false, fetch: shops, now: () => new Date("2026-11-30T12:00:00Z") })
 	assert.equal(r.lines[0].mpn, "BEST", "the line stays the best pick: waiting stays an option")
 	assert.equal(r.lines[0].status, "out of stock")
 	assert.equal(r.lines[0].orderNow?.mpn, "ALT")
@@ -123,7 +123,7 @@ test("the best pick out of stock: the alternative in stock is the one to order n
 	assert.match(md, /\| ↳ order now instead \| ALT \| 1 \| \[ShopB\]\(https:\/\/shopb\.example\/alt\) \| in stock \| \$50\.00 \| gives up: a 30 W heater; or wait for the BEST \|/)
 	assert.match(md, /Order everything now .*: \$50\.00; or wait for the best picks: /)
 	// In stock: no alternative is checked, nothing to choose.
-	const fine = await checkRobotParts([best], { live: true, fetch: (async () => new Response(offerPage(60, "https://schema.org/InStock"), { status: 200 })) as unknown as typeof fetch })
+	const fine = await checkRobotParts([best], { live: true, gentle: false, fetch: (async () => new Response(offerPage(60, "https://schema.org/InStock"), { status: 200 })) as unknown as typeof fetch })
 	assert.equal(fine.lines[0].orderNow, undefined)
 	assert.equal(fine.orderNowUsd, undefined)
 })

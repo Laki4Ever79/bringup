@@ -105,10 +105,10 @@ function costLine(c: RobotPartCheck): CostLine {
 
 // The design's cost now: every design with parts has one (lead-2, 5 Dec: the user ruled pricing mandatory in every design
 // run), a bare board's too (its LCSC parts and JLCPCB's fees). Null only for a design with no parts at all yet.
-export async function priceDesign(s: ContractSnapshot, opts: { live: boolean; fetch?: typeof fetch; now?: () => Date; cat?: MechCatalog }): Promise<Cost | null> {
+export async function priceDesign(s: ContractSnapshot, opts: { live: boolean; fetch?: typeof fetch; now?: () => Date; cat?: MechCatalog; gentle?: boolean }): Promise<Cost | null> {
 	const lines = robotPartLines(s, opts.cat ?? loadMechCatalog(ROOT))
 	if (!lines.length && !boardPartGroups(s).length) return null
-	const r = lines.length ? await checkRobotParts(lines, { live: opts.live, fetch: opts.fetch, now: opts.now }) : { lines: [] as RobotPartCheck[] }
+	const r = lines.length ? await checkRobotParts(lines, { live: opts.live, fetch: opts.fetch, now: opts.now, gentle: opts.gentle }) : { lines: [] as RobotPartCheck[] }
 	// The bought parts, then the circuit board's parts and JLCPCB's fees (lead-2, 4 Dec: the design's whole cost).
 	return assembleCost(s, lines, [...r.lines.map(costLine), ...(await boardCostLines(s, { live: opts.live, fetch: opts.fetch }))], opts.live, opts.now)
 }

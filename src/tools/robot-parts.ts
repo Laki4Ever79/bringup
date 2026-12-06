@@ -7,6 +7,7 @@ import { byMpn, loadMechCatalog, type MechCatalog } from "../mechanics/catalog.t
 import type { ContractSnapshot } from "../contract/types.ts"
 import type { ArmSpec } from "../arm/types.ts"
 import { loadCatalog } from "./parts-search.ts"
+import { withheldWhy } from "./shop-terms.ts"
 import { checkOffer, offerUnitPrice, readableShop, shopHost, UNREADABLE_SHOPS, type Offer, type OfferCheck } from "./offers.ts"
 import { loadBounds, type Bounds } from "./price-bounds.ts"
 import { boardScrew, chassisSpec, CRADLE_WALL_MM, robotCables, type ChassisSpec } from "./chassis.ts"
@@ -400,12 +401,13 @@ function fromCheck(l: RobotPartLine, link: BuyLink, c: OfferCheck): RobotPartChe
 }
 
 // Each line's links in order until one shop answers with an Offer; the first link's refusal is kept when none does.
-async function checkLines(lines: RobotPartLine[], opts: { live: boolean; fetch?: typeof fetch; now?: () => Date }): Promise<RobotPartCheck[]> {
+async function checkLines(lines: RobotPartLine[], opts: { live: boolean; fetch?: typeof fetch; now?: () => Date; gentle?: boolean }): Promise<RobotPartCheck[]> {
 	const checked: RobotPartCheck[] = []
 	for (const l of lines) {
 		const blank = { status: "not checked" as const, supplier: l.buy[0]?.supplier ?? null, url: l.buy[0]?.url ?? null, unitUsd: null, lineUsd: null, leadDays: null, checkedAt: null }
 		if (!l.buy.length) {
-			checked.push({ ...l, ...blank, note: "no shop link in catalog/mechanics.json" })
+			const withheld = withheldWhy(l.mpn)
+			checked.push({ ...l, ...blank, note: withheld ?? "no shop link in catalog/mechanics.json", ...(withheld ? { priceProblem: withheld } : {}) })
 			continue
 		}
 		// Not checked live (a mock run, offline): the catalog's dated listed price, through the same arithmetic (BRI-141).
@@ -429,7 +431,7 @@ async function checkLines(lines: RobotPartLine[], opts: { live: boolean; fetch?:
 			continue
 		}
 		for (const link of askable) {
-			const c = fromCheck(l, link, await checkOffer(link.url, { fetch: opts.fetch, now: opts.now }))
+			const c = fromCheck(l, link, await checkOffer(link.url, { fetch: opts.fetch, now: opts.now, gentle: opts.gentle }))
 			first ??= c
 			if (c.status !== "not checked") answered ??= c
 			if (c.status === "in stock") {
@@ -486,7 +488,8 @@ const CANT_HAVE: RobotLineStatus[] = ["out of stock", "backorder", "discontinued
 // Every line's stock and price, the best pick first. A line whose best pick can't be had now has its alternatives (best
 // first, as parts-list.ts ranked them: never by shop or commission) checked too, and the first in stock is the one to
 // order now, with what it gives up; the line itself stays the best pick, so waiting stays an option.
-export async function checkRobotParts(lines: RobotPartLine[], opts: { live: boolean; fetch?: typeof fetch; now?: () => Date; buyer?: Buyer }): Promise<RobotParts> {
+// gentle: false only in a test, by name (offers.ts checkOffer).
+export async function checkRobotParts(lines: RobotPartLine[], opts: { live: boolean; fetch?: typeof fetch; now?: () => Date; buyer?: Buyer; gentle?: boolean }): Promise<RobotParts> {
 	// The buyer's country orders each line's shops (ships there, no customs border, lower delivery cost, then the
 	// catalog's order); the part itself stays the one the checks chose.
 	const buyer = opts.buyer ?? buyerCountry()

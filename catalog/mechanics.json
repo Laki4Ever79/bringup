@@ -2565,6 +2565,7 @@
 			"overloadPct": [105, 150],
 			"overloadMode": "hiccup",
 			"plugMaxA": 7.5,
+			"plugMmFrom": ["maker", "maker"],
 			"plugMm": [
 				5.5,
 				2.5
@@ -2575,7 +2576,7 @@
 			"source": {
 				"overloadPct": {
 					"url": "https://www.meanwell.com/Upload/PDF/GST160A/GST160A-SPEC.PDF",
-					"where": "PROTECTION, OVERLOAD: 105 ~ 150% rated output power; protection type: hiccup mode, recovers automatically after the fault condition is removed (lead-4 5 Dec 2026 via search; to re-check on audit, lead-6)"
+					"where": "PROTECTION, OVERLOAD: 105 ~ 150% rated output power; protection type: hiccup mode, recovers automatically after the fault condition is removed (read against the PDF in lead-6's audit, 5 Dec 2026)"
 				},
 				"plugMaxA": {
 					"url": "https://www.meanwell.com/Upload/PDF/GST160A/GST160A-SPEC.PDF",
@@ -2667,7 +2668,7 @@
 			"source": {
 				"overloadPct": {
 					"url": "https://www.meanwell.com/Upload/PDF/GST280A/GST280A-SPEC.PDF",
-					"where": "PROTECTION, OVERLOAD: 105 ~ 135% rated output power; protection type: hiccup mode, recovers automatically after the fault condition is removed (lead-4 5 Dec 2026 via search; to re-check on audit, lead-6)"
+					"where": "PROTECTION, OVERLOAD: 105 ~ 135% rated output power; protection type: hiccup mode, recovers automatically after the fault condition is removed (read against the PDF in lead-6's audit, 5 Dec 2026)"
 				},
 				"volts": {
 					"url": "https://www.meanwell.com/Upload/PDF/GST280A/GST280A-SPEC.PDF",

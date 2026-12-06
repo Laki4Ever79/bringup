@@ -236,8 +236,10 @@ export const CNC_DESIGN: typeof LOGGER_DESIGN = {
 		// R10), so a copy here was a surplus part wired to nothing (the 4-layer arm mock, 27 Nov 2026: part-unconnected C4).
 		...LOGGER_DESIGN.parts.filter((p) => ["U3", "J1", "D1", "R1", "R2", "R3", "C1", "C3"].includes(p.ref)),
 		...CNC_MOTORS.map((m) => cncDriver(m.driver)),
-		// The brick's jack: its VIN on the motors' rail.
-		catalogPart("DC-091-A250", "J2", { VIN: "VMOT", GND: "GND", GND_2: "GND", GND_3: "GND", GND_4: "GND" }),
+		// The brick's input: the Mini-Fit 2x3 header (27 A) for the GST280A24-C6P, the printer's brick (BRI-145, lead-2's
+		// choice (a), 6 Dec 2026: the GST160A's stock plug ends in a 7.5 A adapter and the 8 A barrel jack, under the 10 A
+		// it delivers continuously; one input design for both machines). Its VIN pins on the motors' rail.
+		catalogPart("DLL-5566-6A", "J2", { VIN: "VMOT", VIN_2: "VMOT", VIN_3: "VMOT", GND: "GND", GND_2: "GND", GND_3: "GND" }),
 		// Each motor's plug, its pins on the driver's output nets (catalog TMC2209-LA nets, src/cnc/board.ts).
 		...CNC_MOTORS.map((m) => catalogPart("B4B-XH-A(LF)(SN)", m.plug, { A1: `@${m.label}_A1`, A2: `@${m.label}_A2`, B1: `@${m.label}_B1`, B2: `@${m.label}_B2` })),
 		// The spindle switch (gap 6): the AHCT gate driver (its support: gate resistor, pull-down, flyback; catalog), the
@@ -517,7 +519,7 @@ export const PRINTER_DESIGN: typeof LOGGER_DESIGN = {
 	// the bed's Mini-Fit 2x2 (two contacts a side for 6.25 A). The thermistors' plugs with their pull-up and filter (gap
 	// 6), the fans' plugs and switches with their flybacks (gap 7). The CNC's fixed wiring puts each on its nets.
 	parts: [
-		...CNC_DESIGN.parts!.filter((p) => !SPINDLE_REFS.has(p.ref)).map((p) => (p.mpn === "DC-091-A250" ? catalogPart("DLL-5566-6A", p.ref, { VIN: "VMOT", VIN_2: "VMOT", VIN_3: "VMOT", GND: "GND", GND_2: "GND", GND_3: "GND" }) : p.nets ? { ...p, nets: Object.fromEntries(Object.entries(p.nets).map(([pin, n]) => [pin, n.replace(/^@(Y1|Y2|Z)_/, (_m, l: string) => `@${PRINTER_MOTOR[l]}_`)])) } : p)),
+		...CNC_DESIGN.parts!.filter((p) => !SPINDLE_REFS.has(p.ref)).map((p) => (p.nets ? { ...p, nets: Object.fromEntries(Object.entries(p.nets).map(([pin, n]) => [pin, n.replace(/^@(Y1|Y2|Z)_/, (_m, l: string) => `@${PRINTER_MOTOR[l]}_`)])) } : p)),
 		{ ...catalogPart("SN74AHCT1G125DBVR", "U11"), role: "heater-gate-driver" },
 		{ ...catalogPart("SN74AHCT1G125DBVR", "U12"), role: "heater-gate-driver" },
 		{ ...catalogPart("AO4354", "Q3", { S: "GND", S_2: "GND", S_3: "GND", G: "@HOTEND_GATE", D: "@HOTEND_N", D_2: "@HOTEND_N", D_3: "@HOTEND_N", D_4: "@HOTEND_N" }), role: "heater-hotend" },
@@ -1596,7 +1598,8 @@ export function costPicks(s: ContractSnapshot, kinds: Set<string>): { picks: Rec
 	}
 	for (const l of cost?.lines ?? []) {
 		if (kinds.has("price-unavailable") && (l.status === "discontinued" || l.status === "out of stock")) {
-			const alt = pickOptions(s, cat, l.item).find((o) => !l.mpn.startsWith(o.mpn))
+			// The next part that meets the design and can be bought (a part with no shop is no way out of an unavailable one).
+			const alt = pickOptions(s, cat, l.item).find((o) => o.buyable && !l.mpn.startsWith(o.mpn))
 			if (alt) {
 				picks[l.item] = alt.mpn
 				why.push(`${l.item}: ${alt.mpn} (the ${l.mpn} is ${l.status})`)

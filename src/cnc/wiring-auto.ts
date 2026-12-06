@@ -18,6 +18,8 @@
 import type { ContractSnapshot, Part } from "../contract/types.ts"
 import { BED_P_NET, cncMotors, FANS, fanSupplyRail, HEATERS, heaterSupplyRail, isBrickJack, motorSupplyRail, switchedRail } from "./board.ts"
 import { motorLabels } from "./signal-ends.ts"
+import { repoMechCatalog, supplyOf, sustainedA, type MechCatalog } from "../mechanics/catalog.ts"
+import { RATING_MARGIN } from "./print-checks.ts"
 
 const same = (pins: string[], want: string[]) => pins.length === want.length && want.every((p) => pins.includes(p))
 
@@ -72,15 +74,20 @@ export function withCncWiring(parts: Part[], s: ContractSnapshot): { parts: Part
 // jack, a plug per stepper motor, the spindle's terminal, the e-stop's plug and a limit plug per axis, from the
 // catalog, under free refs; the agent's own stay. withCncWiring then puts each on its nets.
 const BRICK_JACK = "DC-091-A250"
-// The brick's jack: the catalog's smallest-rated input connector (a VIN pin) that carries the brick's current at its
-// volts: the DC-091-A250 barrel jack (8 A) for the CNC's 6.67 A brick, the DLL-5566-6A Mini-Fit header (3 × 9 A) for the
-// printer's 11.67 A one. The barrel jack when the catalog lists no input or nothing rated for it.
-// An enclosed supply's: the catalog's screw terminal (terminal "screw") rated for its current (BRI-141 phase 2b).
-export function brickJackFor(s: ContractSnapshot, catalog: (Part & { ratedA?: number; ratedV?: number; terminal?: string })[]): string {
+// The brick's jack: the catalog's smallest-rated input connector (a VIN pin), at the input's volts, that carries what the
+// supply can push through it (BRI-145, lead-2 and lead-6, 5 Dec 2026): its sustained overload limit (amps × the top of
+// its datasheet overload range: the GST280A's 15.75 A, the GST160A's 10.01 A), and the brick's rating within the 70 %
+// margin every plug gets (RATING_MARGIN). The DLL-5566-6A Mini-Fit header (3 × 9 A, 27 A) for both bricks today; the
+// DC-091-A250 barrel jack (8 A) only for a brick under 5.6 A whose limit it carries. The barrel jack when the catalog
+// lists no input or nothing rated for it (inputChecks then holds the design and names the rating it needs).
+// An enclosed supply's: the catalog's screw terminal (terminal "screw") rated the same way (BRI-141 phase 2b).
+export function brickJackFor(s: ContractSnapshot, catalog: (Part & { ratedA?: number; ratedV?: number; terminal?: string })[], mech: Pick<MechCatalog, "powerBricks"> = repoMechCatalog()): string {
 	const want = s.values.cnc?.input
 	if (!want) return BRICK_JACK
 	const screw = want.kind === "enclosed-psu"
-	const fits = catalog.filter((c) => isBrickJack(c) && (c.terminal === "screw") === screw && (c.ratedA ?? 0) >= want.amps && (c.ratedV ?? 0) >= want.volts).sort((a, b) => (a.ratedA ?? 0) - (b.ratedA ?? 0))
+	const supply = supplyOf(want, mech)
+	const needA = Math.max((supply && sustainedA(supply)) ?? want.amps, want.amps / RATING_MARGIN)
+	const fits = catalog.filter((c) => isBrickJack(c) && (c.terminal === "screw") === screw && (c.ratedA ?? 0) >= needA && (c.ratedV ?? 0) >= want.volts).sort((a, b) => (a.ratedA ?? 0) - (b.ratedA ?? 0))
 	return fits[0]?.mpn ?? BRICK_JACK
 }
 const PLUGS: { mpn: string; prefix: string; has: (p: Part) => boolean; count: (s: ContractSnapshot) => number; why: string }[] = [

@@ -97,7 +97,7 @@ test("no plugs at all: the machine's jack, four motor plugs, spindle terminal, e
 	const none = bare.filter((p) => !PLUG.test(p.ref))
 	assert.equal(none.length, bare.length - 10)
 	const c = completeCncBoard(none, cnc(none), catalog)
-	assert.match(c.note!, /added J2 DC-091-A250, JX1 B4B-XH-A\(LF\)\(SN\), JX2 .*JX4 .*J3 KF128R-5.08-2P, JE1 B2B-XH-A-R\(LF\)\(SN\), JL1 S2B-XH-A\(LF\)\(SN\), JL2 .*JL3 /)
+	assert.match(c.note!, /added J2 DLL-5566-6A, JX1 B4B-XH-A\(LF\)\(SN\), JX2 .*JX4 .*J3 KF128R-5.08-2P, JE1 B2B-XH-A-R\(LF\)\(SN\), JL1 S2B-XH-A\(LF\)\(SN\), JL2 .*JL3 /)
 	assert.deepEqual(sorted(generatedNets(cnc(c.parts))), sorted(generatedNets(cnc(CNC_DESIGN.parts!))))
 	// The agent's own plugs count: the full scripted list gets nothing added.
 	assert.equal(withCncPlugs(CNC_DESIGN.parts!, cnc(CNC_DESIGN.parts!), catalog).note, null)
