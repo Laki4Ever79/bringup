@@ -1,4 +1,5 @@
 import { baseRunMs, buildGraceMs, runDeadline } from "./runner/run-time.ts"
+import { ecbRates, FALLBACK_RATES, setRates } from "./tools/fx.ts"
 import { readBrief } from "./brief-file.ts"
 import { sweepStaleTemp } from "./tmp.ts"
 import { modelLimitOf } from "./inference/limit.ts"
@@ -295,6 +296,10 @@ export async function runDesign(opts: RunOptions): Promise<RunResult> {
 	if (emulator) joinRuntime(emulator)
 	joinRuntime(createGroundingCheck(env, library))
 	const bom = createBomWriter({ root: env.root, fetch: opts.bomFetch, live: !opts.mock || opts.bomFetch !== undefined, library })
+	state.pricing = { live: !opts.mock || opts.bomFetch !== undefined, fetch: opts.bomFetch }
+	// Today's ECB rates in a live run (cached for the day; offline, the dated fallback table): every converted price says
+	// which (tools/fx.ts).
+	setRates(state.pricing.live ? await ecbRates({ fetch: opts.bomFetch }) : FALLBACK_RATES)
 	joinRuntime(bom)
 	createArchitectAgent({ mock: opts.mock })
 	createPartsAgent({ mock: opts.mock, library })

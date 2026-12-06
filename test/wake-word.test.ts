@@ -22,6 +22,8 @@ test("'add a wake word' ripples from the model through parts, pins and the batte
 		["requirements", "architect"],
 		["parts", "parts"],
 		["pins", "architect"],
+		// The parts changed, so the parts agent prices the design again (every design has a cost, BRI-141).
+		["cost", "parts"],
 	])
 	const contract = JSON.parse(readFileSync(join(out, "contract.json"), "utf8")).values
 	assert.equal(contract.model.listening, "always")
@@ -32,5 +34,5 @@ test("'add a wake word' ripples from the model through parts, pins and the batte
 	assert.match(report, /Violations: 0/)
 	assert.match(report, /- Model: wake word \(microphone at 16000 Hz, 1000 ms window\), weights 53 KB, arena 23 KB, int8 tflite-micro, listening always/)
 	// The change-request row credits the agents that acted.
-	assert.match(report, /\| add a wake word \| model, requirements, parts, pins \| [^|]*\bml\b/)
+	assert.match(report, /\| add a wake word \| model, requirements, parts, pins, cost \| [^|]*\bml\b/)
 })

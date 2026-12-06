@@ -1,7 +1,8 @@
 import { connectorsOntoEdges } from "./connectors.ts"
-import { antennaOverhang, boardLayers, boardParts, debugPort, layoutBoard, LANES_4L_SHARE, moduleBlocked, moduleFreedAlongEdges, placeParts, railCorridors, recoveryPads, testPoints, type RailCorridor } from "../codegen/circuit.ts"
+import { antennaOverhang, boardLayers, boardParts, debugPort, layoutBoard, LANES_4L_SHARE, moduleBlocked, moduleFreedAlongEdges, placeParts, placingOnly, railCorridors, recoveryPads, stackLayersFor, stackRoutedAreaMm2, STACK_ROUTED_PINS_PER_CM2, testPoints, type RailCorridor } from "../codegen/circuit.ts"
 export { boardLayers, LANES_4L_SHARE, railCorridors, type RailCorridor }
 import { caseOf, minCaseHeight } from "./case.ts"
+import { switchingCapsFar } from "./switching-caps.ts"
 import type { AgentRole, ContractSnapshot, FieldName, SizeReason } from "./types.ts"
 
 // Space rules (docs/space-rules.md), approved by the engineer on 6 Nov 2026:
@@ -29,6 +30,12 @@ export const SIZE_REASONS = {
 	// The minimum is a placement estimate; the router can still fail at a given size (the logger at 36×21 mm: a VBUS
 	// via beside J1's locating hole). A measured failure makes the room a manufacturing need, priority 1.
 	routing: "routing: a smaller board was built and failed its checks (measured, not guessed)",
+	// A switching regulator's BOOT, SW and COMP capacitors out of reach at a smaller size (switching-caps.ts): an
+	// electrical need, measured on the layout (lead-2, 3 Dec 2026).
+	"switching-caps": "a switching regulator's capacitors beside its pins: at the smaller size the layout leaves them out of reach (measured)",
+	// A heater board's 4 layers route its pins in time at STACK_ROUTED_PINS_PER_CM2 at most (printer mocks 1-5, 4 Dec 2026:
+	// 2.97 per cm² timed out at 900 s; the parts alone placed on 73×77, 2.94): the room is the router's, computed.
+	"heater-stack": "a heater board's routing room: its connected pins at no more than the density its 4 layers route in time (computed)",
 } as const
 export type SizeReasonKind = keyof typeof SIZE_REASONS
 
@@ -39,7 +46,10 @@ export interface MinimumBoard {
 	// Courtyards of every part the board carries, generated support parts included.
 	courtyardMm2: number
 	// What set the minimum: the packed placement, or the routing ceiling.
-	limitedBy: "placement" | "density" | "rail-copper"
+	limitedBy: "placement" | "density" | "rail-copper" | "switching-caps"
+	// The switching regulators' capacitors that were out of reach at the placed size, when they set it (limitedBy
+	// "switching-caps"): the room is theirs, a listed reason under the space rule.
+	switchingCaps?: string[]
 	// The lanes the wide rails need beside the parts (railCorridors), counted into the area when there are any.
 	corridors?: RailCorridor[]
 	// For each board height, the narrowest width that places every part: the shapes a compact board can take.
@@ -109,9 +119,11 @@ const cache = new Map<string, MinimumBoard | null>()
 export function placesAll(s: ContractSnapshot, w: number, h: number): boolean {
 	try {
 		const r = resized(s, w, h)
-		const layout = layoutBoard(r)
-		const placed = new Set(layout.parts.map((p) => p.ref))
-		return boardParts(s).every((p) => placed.has(p.ref)) && (layout.debug !== null || !debugPort(r).unplaced) && recoveryPads(r).unplaced.length === 0 && testPoints(r).unplaced.length === 0
+		return placingOnly(() => {
+			const layout = layoutBoard(r)
+			const placed = new Set(layout.parts.map((p) => p.ref))
+			return boardParts(s).every((p) => placed.has(p.ref)) && (layout.debug !== null || !debugPort(r).unplaced) && recoveryPads(r).unplaced.length === 0 && testPoints(r).unplaced.length === 0
+		})
 	} catch {
 		return false
 	}
@@ -165,16 +177,37 @@ export function minimumBoard(s: ContractSnapshot): MinimumBoard | null {
 	// board was compacted), it first grows 2 mm a side at a time, up to 40 mm, so the answer says how big it must be.
 	let [W0, H0] = [Math.ceil(o.widthMm), Math.ceil(o.heightMm)]
 	for (let k = 0; k < 20 && !fits(W0, H0); k++) [W0, H0] = [W0 + 2, H0 + 2]
-	// For each height, the narrowest width that places everything (binary search: a wider board never places fewer).
+	// For each height, the narrowest width that places everything: a staircase. A wider board never places fewer (the
+	// binary search's own premise), nor does a taller one, so a lower height needs at least the width the one above it
+	// did, and once a height doesn't place at the full width no lower one will. Each height's search starts from the
+	// last width, stepping up (1, 2, 4… mm) before it halves back. Before, every height from H0 down to 10 ran its own
+	// binary search from 10 mm: about 60 x 7 layouts of a few seconds each on the printer (its mock's checks ran past 20
+	// minutes, 3 Dec 2026).
+	// No board narrower than its parts' own boxes laid side by side: the first height's search starts there, not at 10 mm.
+	const partsMm2 = atSize.reduce((a, b) => a + b.w * b.h, 0)
+	let from = 10
 	for (let h = H0; h >= 10; h--) {
-		let lo = 10
+		let lo = Math.min(W0, Math.max(from, 10, Math.floor(partsMm2 / h)))
 		let hi = W0
-		if (!fits(hi, h)) continue
-		while (lo < hi) {
-			const mid = Math.floor((lo + hi) / 2)
-			if (fits(mid, h)) hi = mid
-			else lo = mid + 1
+		if (fits(lo, h)) hi = lo
+		else {
+			// Gallop up from the last width to bracket this height's; the full width last, and when even that doesn't place
+			// everything, no lower height will.
+			let step = 1
+			lo += 1
+			while (lo + step < W0 && !fits(lo + step, h)) {
+				lo += step + 1
+				step *= 2
+			}
+			hi = Math.min(W0, lo + step)
+			if (hi === W0 && !fits(W0, h)) break
+			while (lo < hi) {
+				const mid = Math.floor((lo + hi) / 2)
+				if (fits(mid, h)) hi = mid
+				else lo = mid + 1
+			}
 		}
+		from = hi
 		shapes.push({ widthMm: hi, heightMm: h })
 		if (!best || hi * h < best.w * best.h) best = { w: hi, h }
 	}
@@ -185,8 +218,9 @@ export function minimumBoard(s: ContractSnapshot): MinimumBoard | null {
 	const packed = best.w * best.h
 	// Wide rails need their own lanes beside the parts (a listed reason for room: rail copper): the board grows by their
 	// area, every shape scaled alike so it keeps its proportions.
-	// On 4 layers the rails ride the power plane: no lanes beside the parts.
-	const corridors = s.values.outline?.layers === 4 ? [] : railCorridors(s, atSize)
+	// On 4 layers the rails ride the power plane: no lanes beside the parts. A printer's heater stack puts it on 4 whatever
+	// its size (circuit.ts stackLayersFor): its lanes grew the printer's minimum to 94x68 mm for copper that rides In2.
+	const corridors = s.values.outline?.layers === 4 || stackLayersFor(s).length ? [] : railCorridors(s, atSize)
 	const corridorMm2 = corridors.reduce((a, c) => a + c.areaMm2, 0)
 	if (corridorMm2 > 0) {
 		const need = Math.max(packed, floorArea) + corridorMm2
@@ -196,16 +230,42 @@ export function minimumBoard(s: ContractSnapshot): MinimumBoard | null {
 		}
 		const grown = shapes.map(grow)
 		const g = grow({ widthMm: best.w, heightMm: best.h })
-		const result: MinimumBoard = { widthMm: g.widthMm, heightMm: g.heightMm, areaMm2: Math.round(need), courtyardMm2, limitedBy: "rail-copper", corridors, shapes: grown, ...(failed.length ? { failed } : {}) }
+		const result = withSwitchingRoom(s, { widthMm: g.widthMm, heightMm: g.heightMm, areaMm2: Math.round(need), courtyardMm2, limitedBy: "rail-copper", corridors, shapes: grown, ...(failed.length ? { failed } : {}) })
 		cache.set(key, result)
 		return result
 	}
-	const result: MinimumBoard =
+	const placed: MinimumBoard =
 		packed >= floorArea
 			? { widthMm: best.w, heightMm: best.h, areaMm2: packed, courtyardMm2, limitedBy: "placement", shapes, ...(failed.length ? { failed } : {}) }
 			: { widthMm: best.w, heightMm: best.h, areaMm2: Math.round(floorArea), courtyardMm2, limitedBy: "density", shapes, ...(failed.length ? { failed } : {}) }
+	const result = withSwitchingRoom(s, placed)
 	cache.set(key, result)
 	return result
+}
+
+// A switching regulator's BOOT, SW and COMP capacitors in reach outrank the packed size (lead-2, 2-3 Dec 2026): where
+// the board's layout at the smallest placed size leaves one far (the 78x55 gallery arm: 7 of its 4 bucks' capacitors
+// 8.9-45.5 mm off; at 83x55 or 78x60 none, on 2 layers), the board grows 1 mm at a time, along whichever side gets there
+// first (the smaller area when both do), up to 15 mm. A few layouts, and only for a design with a switching regulator.
+const SWITCHING_ROOM_MAX_MM = 15
+function withSwitchingRoom(s: ContractSnapshot, min: MinimumBoard): MinimumBoard {
+	const at = switchingCapsFar(resized(s, min.widthMm, min.heightMm))
+	if (!at.length) return min
+	const room = switchingRoom(s, min.widthMm, min.heightMm)
+	if (!room) return min // no room within reach fixes it: the violation (switching-cap-far) says so
+	return { ...min, widthMm: room.widthMm, heightMm: room.heightMm, areaMm2: Math.max(min.areaMm2, room.widthMm * room.heightMm), limitedBy: "switching-caps", switchingCaps: at.map((v) => v.message.split(" ")[0]), shapes: [room] }
+}
+// The nearest board to w x h whose layout keeps every switching capacitor in reach: one side longer, 1 mm at a time up to
+// SWITCHING_ROOM_MAX_MM, the smaller area when both sides get there at once. Null when none does.
+export function switchingRoom(s: ContractSnapshot, w0: number, h0: number): { widthMm: number; heightMm: number } | null {
+	for (let k = 1; k <= SWITCHING_ROOM_MAX_MM; k++) {
+		const fits = [[w0 + k, h0], [w0, h0 + k]].filter(([w, h]) => !switchingCapsFar(resized(s, w, h)).length)
+		if (fits.length) {
+			const [w, h] = fits.reduce((a, b) => (b[0] * b[1] < a[0] * a[1] ? b : a))
+			return { widthMm: w, heightMm: h }
+		}
+	}
+	return null
 }
 
 // The compact board closest to the current proportions: of the shapes that place every part within the limit, the
@@ -253,6 +313,15 @@ const withinLimit = (x: { widthMm: number; heightMm: number }, lim: { widthMm: n
 // compactOutline: 62×47 → 71×54 → 71×54).
 export const sizeOf = (c: { widthMm: number; heightMm: number } | null, min: MinimumBoard) => `${c?.widthMm ?? min.widthMm}×${c?.heightMm ?? min.heightMm} mm`
 
+// A heater board's routing room (sizeReason "heater-stack"): the area its pins need at STACK_ROUTED_PINS_PER_CM2, in the
+// board's proportions; null without a heater stack.
+export function heaterRoom(s: ContractSnapshot): { widthMm: number; heightMm: number; areaMm2: number; pins: number } | null {
+	const { areaMm2, pins } = stackRoutedAreaMm2(s)
+	const o = s.values.outline
+	if (!areaMm2 || !o) return null
+	const w = Math.ceil(Math.sqrt(areaMm2 * (o.widthMm / o.heightMm)))
+	return { widthMm: w, heightMm: Math.ceil(areaMm2 / w), areaMm2, pins }
+}
 export function compactOutline(s: ContractSnapshot): { widthMm: number; heightMm: number } | null {
 	const o = s.values.outline
 	const min = o ? minimumBoard(s) : null
@@ -301,6 +370,12 @@ export function sizeReasonHolds(s: ContractSnapshot, r: SizeReason | undefined):
 	// 50×41 board to 56×46 citing "no room for U8 at 46×38", a placement failure at an older size, which the smallest
 	// board already counts, and ended 85% over it.
 	if (r.kind === "routing") return routingFailures(s).length > 0
+	// The heater floor: while the board is within the slack of the area its pins need (bigger than that is slack again).
+	if (r.kind === "heater-stack") {
+		const o = s.values.outline
+		const floor = stackRoutedAreaMm2(s).areaMm2
+		return floor > 0 && !!o && o.widthMm * o.heightMm <= floor * (1 + SLACK_LIMIT)
+	}
 	if (r.kind !== "engineer-size") return true
 	const size = s.values.requirements?.size
 	if (size?.exact) return true
@@ -351,7 +426,7 @@ export function spaceChecks(s: ContractSnapshot, opts: { quick?: boolean } = {})
 		if (slack > SLACK_LIMIT && !sizeReasonHolds(s, o.sizeReason))
 			v.push({
 				kind: "space-slack",
-				message: `the board is ${o.widthMm}×${o.heightMm} mm (${o.widthMm * o.heightMm} mm²), ${pct(slack)} over the smallest it can be (${base} mm², e.g. ${base === min.areaMm2 ? `${sizeOf(compactOutline(s), min)} by placement` : "the smallest within the engineer's size limit"}): shrink it to within ${pct(SLACK_LIMIT)}, or record why in outline.sizeReason${limit ? `. The engineer's size (${o.sizeReason!.detail}) is a limit, not a reason for extra room: a board within it and compact meets it. Only an exact size (an existing housing, a chassis: requirements.size exact true) keeps it` : ""}`,
+				message: `the board is ${o.widthMm}×${o.heightMm} mm (${o.widthMm * o.heightMm} mm²), ${pct(slack)} over the smallest it can be (${base} mm², e.g. ${base === min.areaMm2 ? `${sizeOf(compactOutline(s), min)} by placement` : "the smallest within the engineer's size limit"})${heaterRoom(s) ? `. A heater board: its ${heaterRoom(s)!.pins} connected pins route in time on 4 layers at ${STACK_ROUTED_PINS_PER_CM2} per cm² at most, ${heaterRoom(s)!.areaMm2} mm² (e.g. ${heaterRoom(s)!.widthMm}×${heaterRoom(s)!.heightMm} mm): that room is a listed reason, sizeReason "heater-stack"` : ""}: shrink it to within ${pct(SLACK_LIMIT)}, or record why in outline.sizeReason${limit ? `. The engineer's size (${o.sizeReason!.detail}) is a limit, not a reason for extra room: a board within it and compact meets it. Only an exact size (an existing housing, a chassis: requirements.size exact true) keeps it` : ""}`,
 				fields: ["outline"],
 				affects: ["architect"],
 			})
@@ -431,7 +506,7 @@ export function spaceFactLines(s: ContractSnapshot): string[] {
 	if (!o || !min) return []
 	const slack = (o.widthMm * o.heightMm) / min.areaMm2 - 1
 	const lines = [
-		`Board: ${o.widthMm}×${o.heightMm} mm = ${o.widthMm * o.heightMm} mm²; the smallest it can be is ${min.areaMm2} mm² (${min.limitedBy === "placement" ? `every part placed at ${sizeOf(compactOutline(s), min)}` : min.limitedBy === "rail-copper" ? `the parts placed, plus the wide rails' lanes (${(min.corridors ?? []).map((c) => `${c.net} ${c.widthMm} mm × ${c.lengthMm} mm`).join(", ")}, IPC-2221 widths, lengths estimated)` : `courtyards ${min.courtyardMm2} mm² at the ${pct(MAX_DENSITY)} routing ceiling`}${failedNote(min)}); slack ${pct(slack)}, limit ${pct(SLACK_LIMIT)}${o.sizeReason ? `, over it for a recorded reason: ${o.sizeReason.kind} (${o.sizeReason.detail})` : ""}.`,
+		`Board: ${o.widthMm}×${o.heightMm} mm = ${o.widthMm * o.heightMm} mm²; the smallest it can be is ${min.areaMm2} mm² (${min.limitedBy === "placement" ? `every part placed at ${sizeOf(compactOutline(s), min)}` : min.limitedBy === "switching-caps" ? `room for the switching regulators' capacitors to sit by their pins (${(min.switchingCaps ?? []).join(", ")} were out of reach at the packed size)` : min.limitedBy === "rail-copper" ? `the parts placed, plus the wide rails' lanes (${(min.corridors ?? []).map((c) => `${c.net} ${c.widthMm} mm × ${c.lengthMm} mm`).join(", ")}, IPC-2221 widths, lengths estimated)` : `courtyards ${min.courtyardMm2} mm² at the ${pct(MAX_DENSITY)} routing ceiling`}${failedNote(min)}); slack ${pct(slack)}, limit ${pct(SLACK_LIMIT)}${o.sizeReason ? `, over it for a recorded reason: ${o.sizeReason.kind} (${o.sizeReason.detail})` : ""}.`,
 	]
 	const c = caseOf(s)
 	const need = minCaseHeight(s, c)

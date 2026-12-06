@@ -1,0 +1,13 @@
+{
+	"_about": "The board side of Pololu's D36V50F5 5 V 5.5 A step-down module (#4091), which is mounted off the board (25.4 x 25.4 mm, 2x6 holes on 0.1 in: Pololu drawing 0J1732): two KF301-5.0-2P screw terminals (LCSC C474881, 5.0 mm pitch, 17 A / 250 V by LCSC's specification table) and a 2.54 mm 1x2 header for EN. Millimetres, top view, origin at the centre of the three housings, y up. Pin 1 VIN and 2 GND (the module's input, from the pack), 3 VOUT and 4 GND_2 (its 5 V back to the servos), 5 EN and 6 GND_3. Terminal holes 1.2 mm with 2.6 mm pads (the catalog's KF301 land, audit 1 Dec 2026); header holes 1.0 mm with 1.7 mm pads (2.54 mm headers). Housings: the KF301's 10.0 x 7.6 mm (catalog body, an ESTIMATE from the family's drawings, taken as centred on its pins), the header's 5.08 x 2.54 mm. Current: the module gives at most 5.5 A out, about 6.3 A in at 80 % from its 5.5 V minimum input, so one 17 A terminal a side carries it.",
+	"pads": [
+		{ "pin": 1, "maker": "T1-1 VIN", "shape": "circle", "x": -8.0, "y": 2.25, "outer": 2.6, "hole": 1.2 },
+		{ "pin": 2, "maker": "T1-2 GND", "shape": "circle", "x": -3.0, "y": 2.25, "outer": 2.6, "hole": 1.2 },
+		{ "pin": 3, "maker": "T2-1 VOUT", "shape": "circle", "x": 3.0, "y": 2.25, "outer": 2.6, "hole": 1.2 },
+		{ "pin": 4, "maker": "T2-2 GND", "shape": "circle", "x": 8.0, "y": 2.25, "outer": 2.6, "hole": 1.2 },
+		{ "pin": 5, "maker": "H-1 EN", "shape": "circle", "x": -1.27, "y": -4.75, "outer": 1.7, "hole": 1.0 },
+		{ "pin": 6, "maker": "H-2 GND", "shape": "circle", "x": 1.27, "y": -4.75, "outer": 1.7, "hole": 1.0 }
+	],
+	"holes": [],
+	"body": { "w": 21.0, "h": 12.1 }
+}

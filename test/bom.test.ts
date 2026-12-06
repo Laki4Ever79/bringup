@@ -120,7 +120,7 @@ test("a robot's mechanics put its motors, wheels, caster, battery and sensor in 
 	await waitFor(() => existsSync(t.path))
 	const bom = t.read()
 	assert.deepEqual(bom.robot?.lines.map((l) => `${l.qty}× ${l.item}`), ["2× motor", "2× wheel", "1× caster", "1× battery", "1× distance sensor", "6× board screw", "4× caster screw", "4× caster nut", "4× sensor screw", "4× sensor nut", "1× sensor cable", "4× clamp screw"])
-	assert.match(bom.robot?.summary ?? "", /not checked \(mock run\)/)
+	assert.match(bom.robot?.summary ?? "", /not checked live \(mock run\)/)
 	// The fasteners, counted from the chassis, and what the design doesn't fasten yet.
 	assert.ok(bom.robot?.lines.some((l) => l.item === "board screw" && l.qty > 0))
 	// The sensor is screwed to its bracket, the motors clamped and the battery strapped (16 Nov 2026).

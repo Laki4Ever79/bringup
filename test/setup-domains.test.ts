@@ -156,9 +156,10 @@ test("the sim domain counts as installed with MuJoCo in the venv and QEMU in too
 test("the CNC packs: listed under their own heading with their sizes, and not in \"all\"", async () => {
 	const { GENERAL_DOMAINS, CNC_DOMAINS } = await import("../src/setup/domains.ts")
 	assert.deepEqual(GENERAL_DOMAINS, ["board", "case", "firmware", "sim"])
-	assert.deepEqual(CNC_DOMAINS, ["grblhal", "fluidnc"])
+	assert.deepEqual(CNC_DOMAINS, ["grblhal", "fluidnc", "marlin"])
 	const listing = setupListing(tempDir())
-	assert.match(listing, /For CNC machines only \(not in "all"/)
+	assert.match(listing, /For CNC machines and 3D printers only \(not in "all"/)
+	assert.match(listing, /marlin\s+not installed\s+~155 MB/)
 	assert.match(listing, /fluidnc\s+not installed\s+~2\.9 GB/)
 	assert.match(DOMAINS.grblhal.needs!, /firmware domain first/)
 })
@@ -220,4 +221,31 @@ test("fluidnc: the pinned clone and its platform install into FluidNC's own Plat
 	assert.equal(pkg?.core, core, "FluidNC's platform goes into its own PlatformIO home, not the shared ~/.platformio")
 	assert.ok(installedDomains(home).includes("fluidnc"))
 	assert.equal((await installDomain("fluidnc", { home, exec, log: () => {} })).installed, false)
+})
+
+test("marlin: a shallow clone of its 2.1.3 tag, held to the pinned commit; installed by the files its builds use", async () => {
+	const home = tempDir()
+	mkdirSync(join(home, ".venv", "bin"), { recursive: true })
+	writeFileSync(join(home, ".venv", "bin", "pio"), "")
+	const calls: string[][] = []
+	const exec = async (cmd: string, all: string[]) => {
+		const args = cmd === "git" ? own(all) : all
+		calls.push([cmd, ...args])
+		if (cmd === "git" && args[0] === "clone") {
+			const dest = args.at(-1)!
+			mkdirSync(join(dest, "Marlin", "src"), { recursive: true })
+			writeFileSync(join(dest, "platformio.ini"), "")
+			writeFileSync(join(dest, "Marlin", "src", "MarlinCore.cpp"), "")
+		}
+		return 0
+	}
+	assert.equal(installedDomains(home).includes("marlin"), false)
+	const r = await installDomain("marlin", { home, exec, log: () => {} })
+	assert.equal(r.installed, true)
+	assert.match(r.note, /GPLv3, local only/)
+	const clone = calls.find((c) => c[0] === "git" && c[1] === "clone")!
+	assert.deepEqual(clone.slice(1, 7), ["clone", "-q", "--depth", "1", "--branch", "2.1.3"])
+	assert.ok(calls.some((c) => c.includes("checkout") && c.includes("1f3bcf236341b088251353026ab3757dd101e4d4")))
+	assert.ok(installedDomains(home).includes("marlin"))
+	assert.equal((await installDomain("marlin", { home, exec, log: () => {} })).installed, false)
 })

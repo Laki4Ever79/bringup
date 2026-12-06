@@ -10,6 +10,7 @@
 import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { homedir } from "node:os"
 import { dirname, join, resolve, sep } from "node:path"
+import { envPath } from "../env/paths.ts"
 
 // A plain name: an account id or a run id (no "/", no leading dot, so no "." or "..").
 const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/
@@ -52,7 +53,7 @@ export function simInputsOf(dir: string): string[] {
 	return out
 }
 
-export const defaultSimCache = () => join(process.env.BRINGUP_HOME ?? join(homedir(), ".bringup"), "sim-cache")
+export const defaultSimCache = () => join(envPath("BRINGUP_HOME") ?? join(homedir(), ".bringup"), "sim-cache")
 
 // Fetches owner's run runId's simulation inputs from Studio into <cacheRoot>/<owner>/<runId> and returns that folder.
 // A file already cached is kept (a revision's files don't change); the list is asked for every time. studio.account: this

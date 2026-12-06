@@ -9,12 +9,12 @@ import { pinsHeader } from "../src/codegen/firmware.ts"
 import { addedForYou, addedForYouFactLines, addedForYouSection } from "../src/contract/added.ts"
 import { designFacts } from "../src/agents/design-facts.ts"
 import { LOGGER_DESIGN } from "../src/inference/scripts.ts"
-import { fixtureContract } from "./fixture.ts"
+import { fixtureContract, repriced } from "./fixture.ts"
 
 const logger = () => {
 	const s = fixtureContract()
 	s.values = { ...s.values, ...structuredClone(LOGGER_DESIGN) }
-	return s
+	return repriced(s)
 }
 
 test("a deep-sleeping logger gets a VBUS-sense divider on a free wake pin, and the firmware learns the pin", () => {

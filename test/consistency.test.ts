@@ -1,7 +1,7 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import { checkConsistency, type ViolationKind } from "../src/contract/consistency.ts"
-import { fixtureArtifacts, fixtureContract } from "./fixture.ts"
+import { fixtureArtifacts, fixtureContract, repriced } from "./fixture.ts"
 import { MIC_PART } from "../src/inference/scripts.ts"
 
 function only(kind: ViolationKind, affects: string[], mutate: (c: ReturnType<typeof fixtureContract>, a: ReturnType<typeof fixtureArtifacts>) => void) {
@@ -89,6 +89,7 @@ test("part-mismatch: the board places another part than the contract lists", () 
 		a.board!.parts = Object.fromEntries(c.values.parts!.map((p) => [p.ref, { mpn: p.mpn, pins: p.pins }]))
 		// The board was built before the sensor swap; the contract has the new one.
 		c.values.parts = c.values.parts!.map((p) => (p.ref === "U2" ? { ...p, mpn: "BME280", lcsc: "C92489" } : p))
+		repriced(c)
 	}))
 
 test("part-mismatch: a contract part the board does not have", () =>
@@ -154,6 +155,7 @@ test("a case built before vents existed (no vents field) is not judged on them",
 const U5_AT = { xMm: 40.5, yMm: 6 }
 const withMic = (c: ReturnType<typeof fixtureContract>, a: ReturnType<typeof fixtureArtifacts>) => {
 	c.values.parts = [...c.values.parts!, MIC_PART]
+	repriced(c)
 	a.board!.placements = { U5: U5_AT }
 	a.enclosure!.ports = [{ ref: "U5", xMm: 41.2, yMm: 6, diameterMm: 2 }]
 }

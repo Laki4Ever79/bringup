@@ -21,7 +21,9 @@ const freePort = () => new Promise<number>((ok) => { const s = createServer().li
 const exe = (file: string, body: string) => { writeFileSync(file, `#!/usr/bin/env bash\n${body}\n`); chmodSync(file, 0o755) }
 
 // A package as git archive would ship it: the build script, the guard and what it imports, and a server.
-function pkg(t: string, name: string, o: { build?: "ok" | "fails" | "stale" | "none" } = {}): string {
+// Its server answers /healthz, /docs (200, or 500 when docs: "broken") and 404 for anything else, like Studio's
+// /docs/backlog, which is never served.
+function pkg(t: string, name: string, o: { build?: "ok" | "fails" | "stale" | "none"; docs?: "ok" | "broken"; startS?: number } = {}): string {
 	const d = join(t, `src-${name}`)
 	mkdirSync(join(d, "cloud"), { recursive: true }); mkdirSync(join(d, "src/dashboard"), { recursive: true }); mkdirSync(join(d, "scripts"), { recursive: true })
 	cpSync(join(REPO, "scripts/build-cloud.ts"), join(d, "scripts/build-cloud.ts"))
@@ -30,7 +32,12 @@ function pkg(t: string, name: string, o: { build?: "ok" | "fails" | "stale" | "n
 	writeFileSync(join(d, "cloud/cli.ts"), `import "./build-guard.ts"
 import { createServer } from "node:http"
 const port = Number(process.argv[process.argv.indexOf("--port") + 1])
-createServer((q, r) => r.end(q.url === "/healthz" ? "ok ${name} " + (import.meta.url.includes("/.build-cloud/") ? "built" : "source") : "")).listen(port, "127.0.0.1")
+const server = createServer((q, r) => {
+	if (q.url === "/healthz") return r.end("ok ${name} " + (import.meta.url.includes("/.build-cloud/") ? "built" : "source"))
+	r.statusCode = q.url === "/docs" ? ${o.docs === "broken" ? 500 : 200} : 404
+	r.end()
+})
+setTimeout(() => server.listen(port, "127.0.0.1"), ${(o.startS ?? 0) * 1000})
 `)
 	const build = o.build ?? "ok"
 	// "stale": the build runs, then a source file is saved after it (what a deploy that skipped the rebuild looks like).
@@ -72,7 +79,7 @@ esac`)
 	const deploy = (tgz: string, sha: string) => {
 		const drop = join(t, "run", `oposum-studio-deploy.ABCDEF${String(n++).padStart(2, "0")}`)
 		mkdirSync(drop); cpSync(tgz, join(drop, "studio.tgz"))
-		return spawnSync("bash", [script, sha, drop], { encoding: "utf8", env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, STUDIO_DROP_ROOT: join(t, "run"), STUDIO_APP: app, STUDIO_DATA: join(t, "data"), STUDIO_BACKUPS: join(t, "backups"), STUDIO_LOCK: join(t, "run/lock/deploy.lock"), STUDIO_UNIT_DIR: units, STUDIO_PORT: String(port), STUDIO_WAIT_S: "20" } })
+		return spawnSync("bash", [script, sha, drop], { encoding: "utf8", env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, STUDIO_DROP_ROOT: join(t, "run"), STUDIO_APP: app, STUDIO_DATA: join(t, "data"), STUDIO_BACKUPS: join(t, "backups"), STUDIO_LOCK: join(t, "run/lock/deploy.lock"), STUDIO_UNIT_DIR: units, STUDIO_PORT: String(port), STUDIO_WAIT_S: "20", STUDIO_POLL_S: "1" } })
 	}
 	const health = () => { try { return execFileSync("curl", ["-fsS", "--max-time", "2", `http://127.0.0.1:${port}/healthz`], { encoding: "utf8" }) } catch { return "" } }
 	const stop = () => { try { process.kill(-Number(readFileSync(join(shim, "pid"), "utf8")), "SIGTERM") } catch {} }
@@ -92,7 +99,7 @@ test("deploy-remote: built copies start from their build, a failed build doesn't
 		// A copy with the build: built in .new, renamed, started from .build-cloud through the drop-in.
 		const second = d.deploy(pkg(d.t, "b2"), "bbbbbbbb")
 		assert.equal(second.status, 0, second.stderr)
-		assert.match(second.stdout, /Deployed bbbbbbbb \(precompiled\)/)
+		assert.match(second.stdout, /Deployed bbbbbbbb \(precompiled\): Studio answers, and \/docs and \/docs\/backlog as they should/)
 		assert.equal(d.health(), "ok b2 built")
 		assert.match(readFileSync(join(d.units, DROPIN), "utf8"), /^ExecStart=\n.*\.build-cloud\/cloud\/cli\.js --data /m)
 		assert.match(readFileSync(join(d.app, "DEPLOYED"), "utf8"), /bbbbbbbb/)
@@ -108,11 +115,25 @@ test("deploy-remote: built copies start from their build, a failed build doesn't
 		const t0 = Date.now()
 		const stale = d.deploy(pkg(d.t, "d4", { build: "stale" }), "dddddddd")
 		assert.equal(stale.status, 1)
-		assert.match(stale.stderr, /build is stale \(exit 2\)/)
+		assert.match(stale.stderr, /Deploy of dddddddd failed: Studio refused to start: its build is stale \(exit 2\)\./)
 		assert.match(stale.stderr, /Put the previous copy back \(bbbbbbbb, precompiled\)/)
 		assert.ok(Date.now() - t0 < 15_000, "a stale build is caught at once, not after the whole wait")
 		assert.equal(d.health(), "ok b2 built")
 		assert.match(readFileSync(join(d.app + ".failed", "DEPLOYED"), "utf8"), /dddddddd/)
+
+		// A copy that answers /healthz but breaks /docs (98f299a0, 3 Dec 2026): the smoke check names the URL, and b2 runs again.
+		const broken = d.deploy(pkg(d.t, "e6", { docs: "broken" }), "eeeeeeee")
+		assert.equal(broken.status, 1)
+		assert.match(broken.stderr, /Deploy of eeeeeeee failed: Failed the smoke check for 20 s: http:\/\/127\.0\.0\.1:\d+\/docs answered 500, not 200\./)
+		assert.match(broken.stderr, /Put the previous copy back \(bbbbbbbb, precompiled\)/)
+		assert.equal(d.health(), "ok b2 built")
+		assert.match(readFileSync(join(d.app + ".failed", "DEPLOYED"), "utf8"), /eeeeeeee/)
+
+		// A copy that starts slowly (the 1-CPU droplet under a deploy's load, ef306d28 on 3 Dec 2026): polled until it
+		// answers, not rolled back.
+		const slow = d.deploy(pkg(d.t, "f7", { startS: 5 }), "ffffffff")
+		assert.equal(slow.status, 0, slow.stderr)
+		assert.equal(d.health(), "ok f7 built")
 
 		// A rollback to a commit without the build (--force on the laptop side): the drop-in goes, it starts with tsx.
 		const back = d.deploy(pkg(d.t, "a5", { build: "none" }), "aaaaaaab")

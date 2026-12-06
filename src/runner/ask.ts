@@ -1,4 +1,3 @@
-import "dotenv/config"
 import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { readFile } from "node:fs/promises"
 import { join } from "node:path"

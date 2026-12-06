@@ -157,8 +157,21 @@ export interface PowerBrickPart extends Sourced {
 	// publish it. brickMaxV is what the board's input must stand.
 	tolerancePct?: number
 	mains: string
+	// An enclosed supply (LRS-350 class): +V/-V on screw terminals, its mains side wired by the builder. Absent: a desktop
+	// brick on a DC plug (plugMm or mates).
+	terminals?: "screw"
+	// Its overload protection, [min, max] % of rated output power, and how it acts (the maker's datasheet; BRI-145): up to
+	// max % it can deliver continuously (hiccup starts above), so the board's input is sized for amps × max %.
+	overloadPct?: [number, number]
+	overloadMode?: "hiccup" | "constant-current" | "shutdown"
+	// The most its own output plug or adapter carries, A, when the maker states it (the GST160A's P1M adapter: 7.5 A).
+	plugMaxA?: number
 	buy?: { supplier: string; url: string; packQty?: number }[]
 }
+
+// The most a supply delivers continuously, A: its rating times the top of its datasheet overload range (hiccup only starts
+// above it; BRI-145, lead-6). Null without an overload range on record.
+export const sustainedA = (b: PowerBrickPart) => (b.overloadPct ? (b.amps * b.overloadPct[1]) / 100 : null)
 
 export interface ServoPart extends Sourced {
 	control: "pwm" | "ttl-bus"
@@ -213,6 +226,8 @@ export interface MechCatalog {
 	motorMounts?: MotorMountPart[]
 	// Emergency stop buttons and the like (safety.ts).
 	safety?: SafetyPart[]
+	// An enclosed supply's mains side (BRI-141 phase 2b): the fused, switched IEC inlet, its fuses, the earth lug.
+	mains?: { mpn: string; kind: string; buy?: unknown[]; note?: string; maker?: string; part?: string; standard?: string }[]
 	// Servos for an arm's joints (src/arm).
 	servos?: ServoPart[]
 	powerBricks?: PowerBrickPart[]
@@ -220,6 +235,30 @@ export interface MechCatalog {
 	steppers?: StepperPart[]
 	rails?: RailPart[]
 	spindles?: SpindlePart[]
+	// A stepper machine's other bought parts (src/cnc/parts-list.ts): frame extrusion, brackets, T-nuts, lead-screw end
+	// supports, open belt, idlers, rail lengths, and a printer's hotend, heated bed, thermistor and fans.
+	machine?: MachinePart[]
+	// A 3D printer bed's one-shot thermal cutoffs (print-checks.ts pickBedCutoff): off the board, on the bed.
+	thermalCutoffs?: ThermalCutoffPart[]
+}
+
+// A machine part's kind and its numbers (each sourced, like every catalog value): what parts-list.ts filters by.
+export interface MachinePart extends Sourced {
+	kind: "extrusion" | "corner-bracket" | "t-nut" | "end-support" | "belt-open" | "idler" | "rail-length" | "hotend" | "heated-bed" | "thermistor" | "fan-axial" | "fan-blower" | "extruder-drive"
+	notes?: string
+	[k: string]: unknown
+}
+
+
+// A thermal cutoff (TCO): it opens for good at tripC (Tf); holdC (Th) is the most its spot may reach in normal use
+// without drift. ratedDcV null: the maker gives no DC rating.
+export interface ThermalCutoffPart extends Sourced {
+	tripC: number
+	holdC: number
+	ratedA: number
+	ratedAcV: number
+	ratedDcV: number | null
+	bodyMm: [number, number]
 }
 
 // A stepper motor: per-phase rating, and its pull-out torque by speed (from the maker's curve, at pulloutAt's supply).

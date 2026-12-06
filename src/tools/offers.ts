@@ -6,8 +6,19 @@
 export type Availability = "in stock" | "out of stock" | "backorder" | "pre-order" | "discontinued" | "unknown"
 
 export interface Offer {
+	// The price of one unit at the smallest quantity the page sells (the first tier's), never a range's low end: an
+	// AggregateOffer's lowPrice is its biggest quantity break (Ooznest's T-nut: 0.07 GBP at 500+ against 0.22 for 1-9,
+	// BRI-141), or the cheapest of several variants. null when the page states no single price.
 	price: number | null
 	currency: string | null
+	// Quantity breaks as the page states them (schema.org eligibleQuantity), lowest quantity first: the price for a count
+	// is its tier's (offerUnitPrice).
+	tiers?: { min: number; max: number | null; price: number }[]
+	// The price is per this much length (UnitPriceSpecification referenceQuantity: Ooznest's cut-to-size extrusion is
+	// priced per 0.10 m), not per piece: a line prices it by its cut length.
+	perLengthMm?: number
+	// Different prices for different variants (sizes, colours) with no way to tell ours: no price is taken from it.
+	range?: { low: number; high: number }
 	availability: Availability
 	// Days until it ships, only when the shop states it (deliveryLeadTime, or shippingDetails' handling time).
 	leadDays: number | null
@@ -93,15 +104,53 @@ function leadDaysOf(o: Record<string, any>): number | null {
 	return null
 }
 
-function offerOf(o: Record<string, any>): Offer | null {
-	const raw = o["@type"] === "AggregateOffer" ? o.lowPrice ?? o.price : o.price ?? o.priceSpecification?.price
-	const price = raw === undefined || raw === null || raw === "" ? null : Number(raw)
-	return {
-		price: price !== null && Number.isFinite(price) ? price : null,
-		currency: o.priceCurrency ?? o.priceSpecification?.priceCurrency ?? null,
-		availability: availabilityOf(o.availability),
-		leadDays: leadDaysOf(o),
+const num = (v: unknown): number | null => (v === undefined || v === null || v === "" ? null : Number.isFinite(Number(v)) ? Number(v) : null)
+// A UnitPriceSpecification's reference length in mm (MTR, CMT, MMT), or null for a per-piece price.
+function perLengthOf(spec: unknown): number | null {
+	const specs = Array.isArray(spec) ? spec : spec ? [spec] : []
+	for (const sp of specs as Record<string, any>[]) {
+		const q = sp?.referenceQuantity
+		const v = num(q?.value), unit = String(q?.unitCode ?? "").toUpperCase()
+		const mm = unit === "MTR" ? 1000 : unit === "CMT" ? 10 : unit === "MMT" ? 1 : null
+		if (v !== null && v > 0 && mm !== null) return v * mm
 	}
+	return null
+}
+
+function offerOf(o: Record<string, any>): Offer | null {
+	const currency = o.priceCurrency ?? o.priceSpecification?.priceCurrency ?? null
+	const base = { currency, availability: availabilityOf(o.availability), leadDays: leadDaysOf(o) }
+	if (o["@type"] === "AggregateOffer" || (Array.isArray(o["@type"]) && o["@type"].includes("AggregateOffer"))) {
+		// Its own offers, when it lists them: quantity breaks (each with eligibleQuantity) give the tiers.
+		const kids = (Array.isArray(o.offers) ? o.offers : o.offers ? [o.offers] : []) as Record<string, any>[]
+		const tiers = kids
+			.map((k) => ({ min: num(k.eligibleQuantity?.minValue) ?? (k.eligibleQuantity ? 1 : null), max: num(k.eligibleQuantity?.maxValue), price: num(k.price ?? k.priceSpecification?.price), per: perLengthOf(k.priceSpecification) }))
+			.filter((t): t is { min: number; max: number | null; price: number; per: number | null } => t.min !== null && t.price !== null)
+			.sort((a, b) => a.min - b.min)
+		if (tiers.length && tiers.length === kids.length) {
+			const pers = new Set(tiers.map((t) => t.per))
+			if (pers.size > 1) return { ...base, price: null, range: { low: Math.min(...tiers.map((t) => t.price)), high: Math.max(...tiers.map((t) => t.price)) } }
+			const per = tiers[0].per
+			return { ...base, price: tiers[0].price, tiers: tiers.map(({ min, max, price }) => ({ min, max, price })), ...(per !== null ? { perLengthMm: per } : {}) }
+		}
+		// No tiers: one price only when low and high agree (a single price); a range of variants is no price for ours.
+		const low = num(o.lowPrice), high = num(o.highPrice), price = num(o.price)
+		if (low !== null && high !== null && low !== high) return { ...base, price: null, range: { low, high } }
+		const one = low ?? high ?? price
+		const per = perLengthOf(o.priceSpecification)
+		return { ...base, price: one, ...(per !== null ? { perLengthMm: per } : {}) }
+	}
+	const price = num(o.price ?? o.priceSpecification?.price)
+	const per = perLengthOf(o.priceSpecification)
+	return { ...base, price, ...(per !== null ? { perLengthMm: per } : {}) }
+}
+
+// The unit price for a count: its quantity break's when the page states breaks, else the one price.
+export function offerUnitPrice(o: Offer, count: number): number | null {
+	if (o.price === null) return null
+	if (!o.tiers?.length) return o.price
+	const t = o.tiers.find((x) => count >= x.min && (x.max === null || count <= x.max)) ?? (count < o.tiers[0].min ? o.tiers[0] : o.tiers.at(-1)!)
+	return t.price
 }
 
 // A page with no JSON-LD Offer may still state its price in Open Graph product tags (product:price:amount and
@@ -126,8 +175,9 @@ function metaOffer(html: string): Offer | null {
 	return { price, currency: meta("product:price:currency") ?? meta("og:price:currency"), availability: a, leadDays: null }
 }
 
-// Every Offer in the page's JSON-LD (inside a Product, a @graph or a list); the lowest-priced one, preferring one in
-// stock at the same price. null when the page has none.
+// Every Offer in the page's JSON-LD (inside a Product, a @graph or a list). One priced offer, or several at the same
+// price: that one, in stock first. Several at different prices are variants (or sellers) we can't tell apart: no price,
+// the range kept (BRI-141: the cheapest variant was taken for ours). null when the page has none.
 export function readOffer(html: string): Offer | null {
 	const offers: Offer[] = []
 	const visit = (node: unknown): void => {
@@ -152,8 +202,11 @@ export function readOffer(html: string): Offer | null {
 	}
 	if (!offers.length) return metaOffer(html)
 	const priced = offers.filter((o) => o.price !== null)
-	if (!priced.length) return offers[0]
-	return priced.sort((a, b) => a.price! - b.price! || Number(b.availability === "in stock") - Number(a.availability === "in stock"))[0]
+	if (!priced.length) return offers.find((o) => o.range) ?? offers[0]
+	const prices = new Set(priced.map((o) => o.price))
+	const best = priced.sort((a, b) => Number(b.availability === "in stock") - Number(a.availability === "in stock"))[0]
+	if (prices.size > 1) return { ...best, price: null, tiers: undefined, range: { low: Math.min(...priced.map((o) => o.price!)), high: Math.max(...priced.map((o) => o.price!)) } }
+	return best
 }
 
 // One product page, fetched once. A browser-like User-Agent with no personal details; shops that still refuse are

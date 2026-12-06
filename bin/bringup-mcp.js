@@ -9,7 +9,11 @@
 import { register } from "tsx/esm/api"
 import { PRODUCT, STUDIO } from "../src/brand/names.js"
 
-register()
+// S51: no tsconfig: tsx would otherwise take the one in the folder we start in (any project the client opened). Nothing
+// in ours changes how the sources run.
+register({ tsconfig: false })
+// Model keys from ~/.bringup/.env (or a git checkout's own), never the working folder's .env (BRI-136, src/env/load-env.ts).
+await import("../src/env/load-env.ts")
 if (["--help", "-h", "help"].includes(process.argv[2])) {
 	// A person typing it, not an MCP client (which starts it with no arguments): without this it started the server and
 	// waited silently on stdin.
@@ -20,6 +24,8 @@ if (["--help", "-h", "help"].includes(process.argv[2])) {
                                        listening for ${STUDIO} until Ctrl-C (--yes, --clients=a,b, --no-tools, --no-listen)
   npx bringup-mcp listen               listen only: take ${STUDIO}'s commands for this machine until Ctrl-C, no setup
   npx bringup-mcp                      the MCP server on stdio (what your AI agent starts)
+  npx -y bringup-mcp ai [choice]       choose this machine's AI: claude (Pro/Max), anthropic, openai, gemini,
+                                       openrouter or ollama; a key is asked for, checked and kept in ~/.bringup/.env
   npx bringup-mcp add <client>         put Oposum in one agent: claude-code, cursor, vscode, windsurf, claude-desktop,
                                        codex or gemini (--print: show it instead)
   npx bringup-mcp setup [domain...]    list the hardware tools, or install board, case, firmware, sim or all
@@ -28,6 +34,10 @@ if (["--help", "-h", "help"].includes(process.argv[2])) {
 
 Docs: https://github.com/Laki4Ever79/bringup/blob/main/docs/mcp.md`)
 	process.exit(0)
+} else if (process.argv[2] === "ai") {
+	// This machine's AI: a Claude login, an API key (hidden prompt, saved in ~/.bringup/.env) or a local model (src/setup/ai.ts).
+	const { aiCli } = await import("../src/setup/ai.ts")
+	process.exit(await aiCli(process.argv.slice(3)))
 } else if (process.argv[2] === "add") {
 	// Oposum's server in an MCP client: a config file, or the client's own `mcp add` (src/setup/clients.ts).
 	const { addCli } = await import("../src/setup/clients.ts")

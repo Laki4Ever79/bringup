@@ -10,6 +10,7 @@
 //
 // Public, in the engine: never imports src/dashboard or cloud/.
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { STUDIO } from "../brand/names.js"
 import { randomBytes } from "node:crypto"
 import { homedir, hostname } from "node:os"
 import { join } from "node:path"
@@ -20,15 +21,16 @@ import { approveCommand, takeAsk, takeBuildYes, takeRealRun, YES_TTL_MS } from "
 import { recordRunPlan } from "../runner/plan-actual.ts"
 import type { RunProcessArgs } from "../runner/spawn-run.ts"
 import { approveRunPlan, estimateLine, makeRunPlan, markPlanStarted, pendingPlan, plainLine, planMode, planText, readRunPlan, shownText, subjectHash, type PlanMode } from "../system/plan-gate.ts"
-import { providerProblem } from "../inference/providers.ts"
+import { providerProblem, resolveProvider } from "../inference/providers.ts"
 import { specErrors, type SystemSpec } from "../system/spec.ts"
 import { BOARD_NAME } from "../contract/names.ts"
+import { envPath } from "../env/paths.ts"
 
 // Where this machine's runs go, as the MCP server keeps them: a git checkout's out/, an npm install's ~/.bringup/runs;
 // BRINGUP_OUT overrides both.
 export function runsRoot(): string {
 	const root = fileURLToPath(new URL("../..", import.meta.url))
-	return process.env.BRINGUP_OUT ?? (existsSync(join(root, ".git")) ? join(root, "out") : join(homedir(), ".bringup", "runs"))
+	return envPath("BRINGUP_OUT") ?? (existsSync(join(root, ".git")) ? join(root, "out") : join(homedir(), ".bringup", "runs"))
 }
 
 export const TEXT_MAX = 2_000
@@ -192,7 +194,7 @@ export function handleCommand(c: MachineCommand, ctx: MachineContext): void {
 		}
 		if (c.kind === "plan") {
 			// Free: plain code, no model call. The plan stays in this machine's plan store, for the start to name.
-			const plan = makeRunPlan({ brief: parent ? parent.brief : (c as { brief: string }).brief }, ctx.outRoot, env, new Date(), subject, parent ? { change: (c as { text: string }).text } : {})
+			const plan = makeRunPlan({ brief: parent ? parent.brief : (c as { brief: string }).brief }, ctx.outRoot, env, new Date(), subject, parent ? { change: (c as { text: string }).text } : { draft: true })
 			return ctx.reply({ commandId: c.id, status: "planned", planId: plan.id, plan: planText(plan), estimate: plan.estimate, questions: plan.questions })
 		}
 		if (running) return refuse(`busy: run ${running.runId} is still running on this machine`)
@@ -365,6 +367,16 @@ export interface ListenerOpts {
 	// The port of this machine's local hub (sim-cache.ts startLocalSim), told to Studio on every poll: Studio's page then
 	// opens the simulation here, with a ticket, before its own server's daily allowance.
 	simPort?: number
+	// Studio refused the token (HTTP 401: revoked, or the account gone): the listener stops by itself and says so here.
+	onRevoked?: () => void
+	// This machine's AI as Studio's welcome page shows it (BRI-140): a provider id, or "none". Asked on every poll, so a
+	// key saved while connect runs (npx -y bringup-mcp ai) shows up. Never a key; the CLI passes aiState() below.
+	ai?: () => string
+}
+
+// The provider this machine would run with, or "none" (only the id: the key never leaves the machine).
+export function aiState(env: NodeJS.ProcessEnv = process.env): string {
+	return providerProblem(env) ? "none" : (resolveProvider(env)?.id ?? "none")
 }
 
 // Studio's wire format (lead-5's server, 29 Nov 2026): a command's fields under body, the revision as revision, and a
@@ -419,12 +431,18 @@ export function startMachineListener(o: ListenerOpts): { stop(): Promise<void> }
 	}
 	let sending: Promise<void> = Promise.resolve()
 	const ctx: MachineContext = { account: o.account, outRoot: o.outRoot, launch: o.launch, spendFile: join(o.home, "studio-spend.json"), reply: (r) => (pending.push(r), (sending = sending.then(send))) }
+	let revoked = false
 	const loop = (async () => {
 		let fails = 0
 		while (!stopped) {
 			try {
 				const q = applied.last ? `?after=${encodeURIComponent(applied.last)}` : ""
-				const res = await f(`${base}/api/connector/machine/commands${q}`, { headers: o.simPort ? { ...headers, "x-bringup-sim-port": String(o.simPort) } : headers, signal: AbortSignal.any([cancel.signal, AbortSignal.timeout(35_000)]) })
+				const res = await f(`${base}/api/connector/machine/commands${q}`, { headers: { ...headers, ...(o.simPort ? { "x-bringup-sim-port": String(o.simPort) } : {}), ...(o.ai ? { "x-bringup-ai": o.ai() } : {}) }, signal: AbortSignal.any([cancel.signal, AbortSignal.timeout(35_000)]) })
+				if (res.status === 401) {
+					stopped = true
+					revoked = true
+					break
+				}
 				if (!res.ok) throw new Error(`HTTP ${res.status}`)
 				const { commands } = (await res.json()) as { commands?: unknown[] }
 				for (const c of (commands ?? []).map(fromWire)) {
@@ -441,6 +459,12 @@ export function startMachineListener(o: ListenerOpts): { stop(): Promise<void> }
 				if (stopped) break
 				await new Promise((r) => setTimeout(r, Math.min(30_000, interval * 2 ** Math.min(++fails, 10))))
 			}
+		}
+		if (revoked) {
+			releaseListenerLock(o.home)
+			listening = false
+			o.log?.(`${STUDIO} no longer accepts this machine's link (revoked or signed out): stopped listening. Link it again to resume.`)
+			o.onRevoked?.()
 		}
 	})()
 	return {

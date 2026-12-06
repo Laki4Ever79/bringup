@@ -28,13 +28,16 @@ test("a robot with no mechanics has no robot parts", () => {
 	assert.deepEqual(robotPartLines(s), [])
 })
 
-test("a mock run checks nothing and says so", async () => {
+test("a mock run asks no shop: lines with a dated listed price in the catalog are priced from it and say so; the rest are counted unpriced", async () => {
 	const r = await checkRobotParts(robotPartLines(rover()), { live: false })
 	assert.ok(r.lines.every((l) => l.status === "not checked"))
 	// The caster the rover uses (TENTE, an industrial part) has no shop link; the rest would be checked in a live run.
-	assert.deepEqual(r.lines.map((l) => l.note), ["not checked (mock run)", "not checked (mock run)", "no shop link in catalog/mechanics.json", "not checked (mock run)", "not checked (mock run)", "not checked (mock run)", "not checked (mock run)", "not checked (mock run)", "not checked (mock run)", "not checked (mock run)", "not checked (mock run)", "not checked (mock run)", "not checked (mock run)"])
-	assert.equal(r.knownUsd, null)
-	assert.match(r.summary, /13 robot parts · not checked \(mock run\)/)
+	assert.ok(r.lines.every((l) => /^(not checked live \(mock run\)|no shop link in catalog\/mechanics\.json)/.test(l.note)))
+	const listed = r.lines.filter((l) => l.priceSource === "listed")
+	assert.ok(listed.length > 0 && listed.every((l) => l.lineUsd !== null && /listed [\d.]+ [A-Z]{3} on \d{4}-\d{2}-\d{2}/.test(l.note)))
+	assert.equal(r.knownUsd, Math.round(listed.reduce((n, l) => n + l.lineUsd!, 0) * 100) / 100)
+	assert.equal(r.priceCheck!.unpriced.length, r.lines.length - listed.length)
+	assert.match(r.summary, new RegExp(`^13 robot parts · \\$${r.knownUsd!.toFixed(2).replace(".", "\\.")} for ${listed.length} of 13 lines \\(${listed.length} from the catalog's listed prices.*plus ${13 - listed.length} unpriced: .*; not checked live \\(mock run\\)$`))
 })
 
 test("live: a shop's price, stock and lead time are used; a refusing shop is named and not priced", async () => {
@@ -64,7 +67,7 @@ test("live: a shop's price, stock and lead time are used; a refusing shop is nam
 	assert.match(by("caster").note, /no shop link in catalog\/mechanics\.json/)
 	// Only what shops stated is added up, and the summary says how much is left out.
 	assert.equal(r.knownUsd, Math.round((2 * 14.95 + 14.95 + 14.95 + 12.5) * 100) / 100)
-	assert.match(r.summary, /\$72\.30 known for 4 of 5 lines/)
+	assert.match(r.summary, /\$72\.30 for 4 of 5 lines/)
 	assert.match(r.summary, /longest stated lead time 3 days/)
 })
 
@@ -207,7 +210,7 @@ test("an arm's bought parts: its servos, one line per model, with the catalog's 
 	assert.deepEqual(lines.map((l) => [l.item, l.mpn, l.qty]), [["servo", "MG996R", 3], ["servo", "SG90", 3], ["power brick", "12 V 3 A DC brick, the plug the board's input jack takes", 1]])
 	assert.ok(lines.slice(0, 2).every((l) => l.buy.length > 0))
 	const r = await checkRobotParts(lines, { live: false })
-	assert.match(r.summary, /3 robot parts · not checked \(mock run\)/)
+	assert.match(r.summary, /3 robot parts · no price for any line, plus 3 unpriced: servo, power brick; not checked live \(mock run\)/)
 	// A rover with an arm on it: both sets of lines.
 	const rover = robotPartLines(base)
 	const both = robotPartLines({ ...base, values: { ...base.values, arm: ARM } })
@@ -266,15 +269,16 @@ test("a shop that quotes in pounds: priced at the estimated rate, the shop's own
 	const r = await checkRobotParts([line], { live: true, fetch: gbp })
 	const l = r.lines[0]
 	assert.equal(l.unitUsd, Math.round(9 * USD_PER.GBP * 100) / 100)
-	assert.equal(l.lineUsd, Math.round(9 * USD_PER.GBP * 100) / 100 * 2)
+	// The line is the shop's own total (2 × £9.00) converted, not the rounded unit doubled (BRI-141).
+	assert.equal(l.lineUsd, Math.round(18 * USD_PER.GBP * 100) / 100)
 	assert.deepEqual(l.shopPrice, { price: 9, currency: "GBP" })
-	assert.match(l.note, /£9\.00 ≈ \$11\.43, estimate/)
-	assert.match(boughtPartsMd(r).join("\n"), /\| \$22\.86 \(£18\.00, estimated rate\) \|/)
+	assert.match(l.note, /£9\.00 ≈ \$11\.68 each, estimated exchange rate/)
+	assert.match(boughtPartsMd(r).join("\n"), /\| \$23\.37 \(£18\.00, estimated rate\) \|/)
 	// A currency without a rate stays unpriced and says so.
-	const pln: typeof fetch = (async () => new Response(`<meta property="product:price:amount" content="99.20"><meta property="product:price:currency" content="CHF">`, { status: 200 })) as unknown as typeof fetch
+	const pln: typeof fetch = (async () => new Response(`<meta property="product:price:amount" content="99.20"><meta property="product:price:currency" content="BRL">`, { status: 200 })) as unknown as typeof fetch
 	const p = (await checkRobotParts([{ ...line, buy: [{ supplier: "A Swiss shop", url: "https://example.ch/x" }] }], { live: true, fetch: pln })).lines[0]
 	assert.equal(p.lineUsd, null)
-	assert.match(p.note, /99\.2 CHF \(not converted\)/)
+	assert.match(p.note, /99\.2 BRL: no exchange rate for it/)
 })
 
 test("the scripted arm buys the Mean Well GST120A20: 20 V 6 A, its P1M plug fits the DC-091-A250, its tolerance is the input's", async () => {

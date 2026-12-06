@@ -22,11 +22,14 @@ const NO_READABLE_SHOP_YET: Record<string, string> = {
 	"KHK-SSA1-20J8 spur gear module 1 20T 8 mm bore": "only KHK, which publishes no price",
 	"KHK-SSA1-40J8 spur gear module 1 40T 8 mm bore": "only KHK, which publishes no price",
 	"608ZZ bearing 8x22x7 mm (SMB Bearings)": "the link is SMB's datasheet PDF, not a shop page",
+	"IEC C14 inlet, switched, 5x20 mm fuse holder": "4 Dec 2026: DigiKey, Mouser, RS, Bürklin refuse automated reads; LCSC's Delta 10C2 page doesn't confirm the switch and fuse holder",
+	"M4 ring terminal 1.5-2.5 mm²": "4 Dec 2026: no readable listing names an M4 ring for 1.5-2.5 mm² (LCSC's TE blue rings are 5 mm studs)",
 	"ARTEKIT JST PH 2-pin cable 300 mm": "only Artekit, which publishes no price",
 	"M2.5x8 thread-forming pan head screw (for plastic)": "only McMaster-Carr, which publishes no price",
 	// The CNC's (26 Nov 2026, checkOffer on each): RobotShop, ServoCity and goBILDA refuse; DigiKey refuses.
 	"GOBILDA-3501-0804-0300 lead screw 8 mm lead 300 mm": "RobotShop (ServoCity listing), servocity.com and gobilda.com all refuse",
 	"GOBILDA-3501-0804-0400 lead screw 8 mm lead 400 mm": "RobotShop (ServoCity listing), servocity.com and gobilda.com all refuse",
+	"GOBILDA-3422-0005-0020 GT2 pinion pulley 20T 5 mm bore": "servocity.com refuses the check; its listed price was read by hand on 4 Dec 2026 (the Ooznest pulley is the pick)",
 	"HIWIN MGN12H": "no shop link yet: HIWIN's catalog (via Motion USA) has the numbers but no price",
 	"MEANWELL-GST160A24-R7B 24V 6.67A 160W power supply + P1M quick adapter": "DigiKey refuses; Mouser not checked yet",
 }

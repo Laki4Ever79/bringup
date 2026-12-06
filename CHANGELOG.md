@@ -1,5 +1,65 @@
 # Changelog
 
+## 0.4.2 (4 Dec 2026)
+
+### Release notes: what changes for you
+- **Link this machine to Oposum Studio from inside your AI agent.** Ask your agent to link it, and the new MCP tool
+  `studio_login` opens a browser window on this machine where you approve, signed in as yourself; there is nothing to
+  copy, so an MCP you added by hand (`claude mcp add`, `codex mcp add`) can link too. Once linked, Oposum listens for
+  Studio while your agent is open, and stops when you log out or the link is revoked. On a remote shell it asks you to
+  run `connect` in your own terminal instead.
+- **`connect` and `login` link through the browser on this machine** when one can open, with no code to type. Without
+  a browser, the code to type elsewhere stays.
+- **Every sign-in says first that designs on Free are public,** and your desktop (not your agent) tells you whenever
+  this machine gets linked to an account, or to a different one.
+- **When your paid Studio plan ends, nothing is made public behind your back.** New designs from this machine are kept
+  private until you say OK once on your Studio account page; after that, new designs start public, as on Free. The
+  designs you have that are private stay private, and stay fully yours: you can still open, change, download and delete
+  them, or make one public yourself. Only their share links pause until you renew. The first sync after your plan or
+  pass ends, this machine tells you so and points you to the account page. It says so once per change, and again only
+  if you pay and it ends again.
+- **Set up your AI key in one command:** `npx -y bringup-mcp ai <choice>` asks for the key without showing it,
+  checks it with a free request to the provider, and saves it to `~/.bringup/.env` (readable by you only). It will not
+  take a key typed on the command line. Studio then shows whether a linked machine has its AI set up.
+- **No browser approval within 10 minutes?** That is as long as Studio keeps the request, so a first GitHub sign-in
+  fits. After that the page says the link has expired and to run the command again, and `connect` and `login` in a
+  terminal fall back to the code to type elsewhere. `studio_login` in your agent never shows a code: it asks you to run `connect` instead.
+- **Your design's Studio link:** `design_status` and `run_summary` give a `studio` field: the design's address on
+  Studio when this machine is linked and the design streamed there; otherwise how to link.
+
+### Designs and runs
+- **See the solution before you pay for it.** The plan a real-model run starts from (`plan_design`, the CLI's plan,
+  Studio's plan) now carries a free draft: the closest reference design's parts, the smallest board those parts could
+  take, and a robot's figures. Each is labelled a draft estimate: the run's agents decide, so parts can change and the
+  board can grow. Plain code, no model call. `plan_design` adds a `draft` field; its input is unchanged.
+- **3D printers get Marlin firmware built for their board.** A printer design now builds Marlin from its contract:
+  the pin map and configuration edits for its board, built in a copy of the Marlin source (`npx -y bringup-mcp setup marlin`
+  installs it), with Marlin's GPL notice beside the firmware. See docs/printer.md.
+- Finding the smallest board a design's parts fit lays the board out far fewer times, so large boards (a printer's,
+  a CNC's) are checked much faster.
+- A board that grows after its layout is placed again inside the case's outline, so it no longer runs into the case
+  or the frame.
+- The DC barrel jack (DC-091) and the 2×3 Mini-Fit header have their pads where their drawings put them; before,
+  every pin sat at the part's centre.
+- A robot arm's servo supply module (D36V50F5) sits off the board: two screw terminals and an enable header take its
+  place.
+- Capacitors that belong next to a chip's pin are moved next to it first, before the rest of the layout changes.
+- On 4-layer boards, ground is fanned out to its plane before the autorouter runs, so dense boards route more often.
+- A connector placed on no valid board edge gets a plain error naming it.
+- Part bodies (length, width, height) come from each part's own datasheet drawing.
+- The product's name in the MCP's setup messages, the report and the npm description is Oposum.
+
+### Security
+- Part numbers, values, footprints, LCSC numbers, rail and net names and connector kinds must each be one printable
+  line: a design can't slip a line break or control character into the files made from them. The SPICE deck writes
+  text only as comments and numbers only when finite, ngspice runs in a scratch folder with no network, and a CSV
+  cell never starts a formula. Part numbers may be up to 160 characters, and an adopted KiCad project's
+  library-qualified footprints (`Lib:Name`) are accepted.
+- The secret scan reads more kinds of git data (unreferenced objects and bundles) instead of passing over them, and
+  charges that work to the scan's budget first.
+- **Keys in a project `.env` now go in `~/.bringup/.env` or the environment.** Oposum no longer reads keys or settings
+  from a `.env` in the folder you run it from; this closes a working-folder settings issue present in 0.4.1.
+
 ## 0.4.1 (2 Dec 2026)
 
 ### Release notes: what changes for you

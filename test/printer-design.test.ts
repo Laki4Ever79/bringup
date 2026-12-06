@@ -23,10 +23,11 @@ test("the printer brief gets the printer's design: STM32F411, no spindle chain, 
 
 test("the printer's power: a 280 W brick it can buy, on a Mini-Fit header, and a bed the brick carries", async () => {
 	const { cncChecks } = await import("../src/cnc/checks.ts")
+	const { isInputHold } = await import("../src/cnc/input-checks.ts")
 	const { defaultCheckCatalog } = await import("../src/mechanics/checks.ts")
 	const { ownFootprint } = await import("../src/codegen/circuit.ts")
 	const cat = defaultCheckCatalog()!
-	const found = cncChecks({ ...PRINTER_DESIGN, cnc: PRINTER_MACHINE, cncTargets: PRINT_TARGETS } as never, cat).map((v) => v.message)
+	const found = cncChecks({ ...PRINTER_DESIGN, cnc: PRINTER_MACHINE, cncTargets: PRINT_TARGETS } as never, cat).filter((v) => !isInputHold(v)).map((v) => v.message)
 	// Before: "a 24 V brick of at least 12.8 A" (the first printer mock); no desktop brick that big exists.
 	assert.deepEqual(found.filter((m) => /brick/.test(m)), [])
 	const jack = PRINTER_DESIGN.parts!.find((p) => p.ref === "J2")!
@@ -90,4 +91,9 @@ test("the printer's e-stop switch turns off inside its avalanche rating at the 1
 	assert.ok(p.inrushA < PRINTER_MACHINE.input.amps, `inrush ${p.inrushA} A`)
 	assert.deepEqual(estopChecks({ ...PRINTER_DESIGN, cnc: PRINTER_MACHINE }, cat).map((v) => v.message), [])
 	assert.ok(estopFigures({ ...CNC_DESIGN, cnc: CNC_MACHINE }, sw)!.offMj < 50)
+	// The heaters' own switch (AO4409, the same gate network) on the same NC loop: the contact carries both dividers.
+	const one = p.loopMa.min
+	const solo = estopChecks({ ...PRINTER_DESIGN, parts: PRINTER_DESIGN.parts!.filter((x) => x.role !== "heater-supply-switch"), cnc: PRINTER_MACHINE }, { ...cat, mech: { ...cat.mech, safety: cat.mech.safety!.map((x) => ({ ...x, minLoadMa: 2 * one - 1 })) } })
+	assert.match(solo[0].message, new RegExp(`carries ${one} mA`))
+	assert.deepEqual(estopChecks({ ...PRINTER_DESIGN, cnc: PRINTER_MACHINE }, { ...cat, mech: { ...cat.mech, safety: cat.mech.safety!.map((x) => ({ ...x, minLoadMa: 2 * one - 1 })) } }).map((v) => v.message), [], "both dividers count")
 })

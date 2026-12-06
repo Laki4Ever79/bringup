@@ -26,8 +26,18 @@ machine, `connect` and `listen` say so and exit 0 (not a failure; a service that
 By hand, the same steps: `npx -y bringup-mcp login --url https://studio.oposum.dev`, then Oposum in your agent
 ([mcp.md](mcp.md#install)) and `npx -y bringup-mcp setup board`.
 
-The login prints a code and opens the approval page in your browser; approve it while signed in to Studio. The token is
-saved in `~/.bringup/studio.json` (readable only by you, mode 0600) and is never printed. `npx -y bringup-mcp logout`
+From 0.4.2, where a browser can open on this machine, the login opens Studio's approval page there: approve it while
+signed in, and Studio sends that browser back to this machine to finish; there is no code to type. It names this
+machine, where the request came from, and says designs on Free are public. Without a browser (a remote shell), or if
+the approval doesn't come back within 10 minutes (a browser that blocks the page from reaching this machine), it prints a
+code to type at Studio's pair page instead, as 0.4.1 always does. When this machine gets linked, or linked to a
+different account, your desktop says so in a notification of its own.
+
+From inside your AI agent (0.4.2): ask it to link this machine to Studio. Its `studio_login` tool opens the same approval
+page in a browser on this machine; nothing passes through the agent to copy. Without a browser it asks you to run
+`npx -y bringup-mcp connect` in your own terminal.
+
+The token is saved in `~/.bringup/studio.json` (readable only by you, mode 0600) and is never printed. `npx -y bringup-mcp logout`
 removes it. Runs started through the MCP server (from Claude Code, Cursor or any other AI agent) stream too. A self-hosted Studio: its own address
 after `--url`, or set `BRINGUP_STUDIO_URL`.
 
@@ -48,7 +58,8 @@ and anything over 32 MB. A growing file such as `trace.jsonl` is sent as its new
 What you do in Studio comes back as lines in the run's own files, exactly as the CLI writes them: change requests
 (`requests.jsonl`), decisions on held changes (`decisions.jsonl`), pause and resume (`steer.jsonl`), drift actions
 (`drift-actions.jsonl`) and a system's requests (`system-requests.jsonl`). Nothing else on your machine is written, and
-nothing listens on your machine: the connector only makes outgoing HTTPS requests.
+nothing listens on your machine: the connector only makes outgoing HTTPS requests. (From 0.4.2 the one exception is while
+you link it: a listener on 127.0.0.1, this machine only, waits a few minutes for the approval to come back, then closes.)
 
 ## Keep a run local
 

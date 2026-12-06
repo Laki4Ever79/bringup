@@ -2,7 +2,7 @@
 // net taken out but the MCU's gets them all back, and the board's nets are the hand-wired design's, pin for pin.
 import { afterEach, test } from "node:test"
 import assert from "node:assert/strict"
-import { CNC_DESIGN, CNC_MACHINE, CNC_TARGETS } from "../src/inference/scripts.ts"
+import { CNC_DESIGN, CNC_MACHINE, CNC_TARGETS, PRINTER_DESIGN, PRINTER_MACHINE, PRINT_TARGETS } from "../src/inference/scripts.ts"
 import { completeCncBoard, withCncPlugs, withCncWiring } from "../src/cnc/wiring-auto.ts"
 import { loadCatalog } from "../src/tools/parts-search.ts"
 import { cncChecks } from "../src/cnc/checks.ts"
@@ -39,6 +39,22 @@ test("every hand-written net of the scripted CNC comes back from code, and the b
 		for (const [pin, net] of Object.entries(p.nets!)) assert.equal(got?.[pin], net, `${p.ref}.${pin}`)
 	}
 	assert.deepEqual(sorted(generatedNets(cnc(w.parts))), sorted(generatedNets(cnc(CNC_DESIGN.parts!))))
+})
+
+test("the scripted printer's heaters, bed plug and fans get their hand-written nets back from code, and the board's nets are the same", () => {
+	const printer = (parts: Part[]): ContractSnapshot => {
+		const s = { ...b, values: { ...b.values, ...PRINTER_DESIGN, parts, cncTargets: PRINT_TARGETS, cnc: PRINTER_MACHINE } } as ContractSnapshot
+		return { ...s, values: { ...s.values, parts: completePowerTree(parts, undefined, s).parts } }
+	}
+	const bareP = PRINTER_DESIGN.parts!.map((p) => (p.role === "mcu" ? p : { ...p, nets: undefined }))
+	const w = withCncWiring(bareP, printer(bareP))
+	for (const ref of ["Q3", "Q4", "J4", "J5", "JF1", "JF2"]) {
+		const p = PRINTER_DESIGN.parts!.find((x) => x.ref === ref)!
+		assert.ok(p.nets, ref)
+		const got = w.parts.find((x) => x.ref === ref)!.nets
+		for (const [pin, net] of Object.entries(p.nets!)) assert.equal(got?.[pin], net, `${ref}.${pin}`)
+	}
+	assert.deepEqual(sorted(generatedNets(printer(w.parts))), sorted(generatedNets(printer(PRINTER_DESIGN.parts!))))
 })
 
 test("a net the agent wrote stays; a second pass changes nothing; no spindle current sense puts the MOSFET's source on GND", () => {

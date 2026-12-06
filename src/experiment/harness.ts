@@ -119,7 +119,7 @@ export async function runTrial(opts: { change: ExperimentChange; arm: "A" | "C";
 		ms,
 		baseMs,
 		woken,
-		violations: blocking(checkConsistency(truth, state.artifacts)),
+		violations: blocking(checkConsistency(truth, state.artifacts, "", { whatIf: true })),
 		changeRevisions: changeRevision - baseRevision,
 		laterRevisions: truth.revision - changeRevision,
 		truth,

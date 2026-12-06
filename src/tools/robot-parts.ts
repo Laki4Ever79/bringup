@@ -2,14 +2,18 @@
 // battery and distance sensor the contract's mechanics name, how many of each, where to buy them (catalog/
 // mechanics.json "buy") and, in a live run, each shop's own price, stock and lead time (offers.ts). Only what a shop
 // states is used: a shop that refuses or publishes nothing leaves that line "not checked", named in the summary.
+import { currentRates, FALLBACK_RATES } from "./fx.ts"
 import { byMpn, loadMechCatalog, type MechCatalog } from "../mechanics/catalog.ts"
 import type { ContractSnapshot } from "../contract/types.ts"
 import type { ArmSpec } from "../arm/types.ts"
 import { loadCatalog } from "./parts-search.ts"
-import { checkOffer, readableShop, shopHost, UNREADABLE_SHOPS, type OfferCheck } from "./offers.ts"
+import { checkOffer, offerUnitPrice, readableShop, shopHost, UNREADABLE_SHOPS, type Offer, type OfferCheck } from "./offers.ts"
+import { loadBounds, type Bounds } from "./price-bounds.ts"
 import { boardScrew, chassisSpec, CRADLE_WALL_MM, robotCables, type ChassisSpec } from "./chassis.ts"
 import type { HardwarePart } from "../mechanics/catalog.ts"
 import { resolve } from "node:path"
+import { cncPartLines, type Alternative } from "../cnc/parts-list.ts"
+import { buyerCountry, hostOf, linksForBuyer, shipFact, type Buyer, type ShipFact } from "./buyer.ts"
 
 const ROOT = resolve(import.meta.dirname, "../..")
 
@@ -17,26 +21,56 @@ export interface BuyLink {
 	supplier: string
 	url: string
 	packQty?: number // parts in one pack (wheels come in pairs); 1 when absent
+	// What the shop's price buys (BRI-141: explicit, never guessed from the page): one piece, one pack of packQty, or a
+	// length of stock cut to the line's cutMm (Ooznest's extrusion: GBP per 100 mm). Absent: a piece, or a pack when
+	// packQty > 1.
+	// A cut part: the price is for lengthMm; when the shop's page gives its own formula, a cut costs that price for the
+	// first lengthMm plus (cut - lengthMm) x restPerMm (inc. tax as the price is), else pro rata (BRI-141 audit PR4: Ooznest
+	// charges (L - 100) x 0.0077 GBP/mm ex VAT on top of the first 100 mm).
+	per?: "piece" | "pack" | { lengthMm: number; restPerMm?: number }
 	// The shop's price as read on its page on a date, for a shop whose page publishes no offer data (or blocks a check):
 	// used only when the live check gives no price, and labelled "listed" with its date.
-	listed?: { price: number; currency: string; checked: string; note?: string }
+	// stock: what the page said on `checked` when it wasn't in stock (BRI-141 audit PR6); shipsFrom: a date the shop
+	// states it dispatches from (Olimex over the holidays).
+	listed?: { price: number; currency: string; checked: string; note?: string; tiers?: { min: number; max: number | null; price: number }[]; stock?: "out of stock" | "backorder" | "discontinued"; shipsFrom?: string; vat?: "inc" | "ex" }
 }
+
+// VAT a shop adds when it sells inside the buyer's own country (BRI-141 audit PR2): standard rates, as of 4 Dec 2026.
+export const VAT_RATES: Record<string, number> = { GB: 0.2, DE: 0.19, FR: 0.2, NL: 0.21, IT: 0.22, ES: 0.21, AT: 0.2, BE: 0.21, PL: 0.23, CZ: 0.21, BG: 0.2, RS: 0.2, SE: 0.25, DK: 0.25, FI: 0.255, IE: 0.23, PT: 0.23 }
+
+// A link the catalog lists as not to be had (out of stock, back-ordered, discontinued) on its checked date.
+// How far a live price may move from the catalog's listed one before the line is flagged for a re-check.
+export const LISTED_GAP = 0.05
+export const listedUnavailable = (b: BuyLink) => Boolean(b.listed?.stock)
 // Currency to USD for listed prices: ESTIMATES (the rate moves), named in each line's note.
 // Every currency a catalog shop answers in needs a rate here (test/catalog-shops.test.ts reads catalog/shop-links.json):
 // PLN for Kamami (26 Nov 2026).
-export const USD_PER = { USD: 1, EUR: 1.08, GBP: 1.27, PLN: 0.25 } as Record<string, number>
+// The dated fallback rates (tools/fx.ts: ECB's of 3 Dec 2026), for ranking and bounds; prices convert at the run's
+// current rates (currentRates: today's ECB rates in a live run).
+export const USD_PER: Record<string, number> = FALLBACK_RATES.usdPer
 
 const SYMBOL: Record<string, string> = { GBP: "£", EUR: "€" }
 // A price as the shop states it: £19.20, €12.50, or 99.20 PLN.
 export const money = (price: number, currency: string) => (SYMBOL[currency] ? `${SYMBOL[currency]}${price.toFixed(2)}` : `${price.toFixed(2)} ${currency}`)
 
 export interface RobotPartLine {
-	item: "motor" | "wheel" | "caster" | "battery" | "distance sensor" | "board screw" | "caster screw" | "caster nut" | "sensor screw" | "sensor nut" | "motor bracket" | "clamp screw" | "sensor cable" | "motor lead" | "servo" | "power brick" | DriveTrainItem
+	item: "motor" | "wheel" | "caster" | "battery" | "distance sensor" | "board screw" | "caster screw" | "caster nut" | "sensor screw" | "sensor nut" | "motor bracket" | "clamp screw" | "sensor cable" | "motor lead" | "power supply" | "mains inlet" | "mains fuse" | "earth lug" | "servo" | "power brick" | DriveTrainItem | CncItem
 	mpn: string
 	qty: number
 	packs: number // packs to buy at the first link's pack size
 	buy: BuyLink[]
+	// A piece's length when the part is bought cut to length (extrusion, belt): a per-length price applies to it.
+	cutMm?: number
+	// A machine's lines (src/cnc/parts-list.ts) say who chose the part and why, and list the alternatives that pass the same
+	// checks, best first; a rover's and an arm's leave these out.
+	why?: string
+	chosen?: "design" | "brief" | "default"
+	covers?: string
+	alternatives?: Alternative[]
 }
+
+// A stepper machine's lines (src/cnc/parts-list.ts).
+export type CncItem = "stepper" | "end support" | "idler" | "rail" | "extrusion" | "corner bracket" | "t-nut" | "frame screw" | "motor screw" | "rail screw" | "spindle" | "e-stop" | "clamp screw" | "clamp nut" | "hotend" | "heated bed" | "fan" | "extruder drive" | "bed thermal cutoff"
 
 export type RobotLineStatus = "in stock" | "out of stock" | "backorder" | "pre-order" | "discontinued" | "stock unknown" | "not checked"
 
@@ -47,14 +81,34 @@ export interface RobotPartCheck extends RobotPartLine {
 	unitUsd: number | null // one pack's price in USD: the shop's own, or converted from its currency at USD_PER (an ESTIMATE)
 	shopPrice?: { price: number; currency: string } | null // the shop's price when it isn't in USD, as the shop states it
 	lineUsd: number | null // unitUsd × packs
+	priceBasis?: string // how lineUsd was computed (linePrice)
+	priceSource?: "live" | "listed" // the page's offer, or the catalog's dated listed price
+	estimatedRate?: boolean // converted from the shop's currency at USD_PER
+	priceProblem?: string // why the price isn't trusted (left out of the total), or a page that disagreed with the catalog's rule
+	vat?: "inc" | "ex" // the price's tax basis as the shop states it (absent: the shop doesn't say)
+	recheck?: string // the live price is more than LISTED_GAP from the listed one: why to re-check it
+	vatAdded?: { country: string; rate: number } // the buyer's VAT added to an ex-VAT price from a shop in their own country
 	leadDays: number | null
 	checkedAt: string | null
 	note: string
+	// When the best pick can't be had now (out of stock, on backorder, discontinued) and an alternative can: order it now
+	// or wait (the user, 30 Nov 2026). Each alternative's own check, in rank order.
+	alternativeChecks?: (RobotPartCheck & { gives: string })[]
+	orderNow?: RobotPartCheck & { gives: string }
+	// The chosen shop's delivery to the buyer (tools/buyer.ts), when the buyer's country is known.
+	ship?: ShipFact
 }
 
 export interface RobotParts {
 	lines: RobotPartCheck[]
 	knownUsd: number | null // the sum of the lines a shop priced; null when none was
+	// What the total is made of (BRI-141): printed beside it everywhere it shows.
+	priceCheck?: PriceCheck
+	// The same sum with each line that can't be had now replaced by its in-stock alternative (absent when none is).
+	orderNowUsd?: number | null
+	// Who the shops were picked for, and each shop the list orders from with its delivery to them (tools/buyer.ts).
+	buyer?: Buyer
+	shipping?: (ShipFact & { lines: number })[]
 	warn: boolean // a line is out of stock, discontinued or on backorder
 	summary: string
 	live: boolean
@@ -115,8 +169,9 @@ export function armPartLines(arm: ArmSpec, cat: MechCatalog = loadMechCatalog(RO
 // mech-fit check names it to the mechanics engineer).
 export function robotPartLines(s: ContractSnapshot, cat: MechCatalog = loadMechCatalog(ROOT)): RobotPartLine[] {
 	const m = s.values.mechanics
-	// Whatever the design has: a mobile robot's mechanics, an arm, or both (an arm on a rover); later a CNC's.
+	// Whatever the design has: a mobile robot's mechanics, an arm, or both (an arm on a rover), or a stepper machine's.
 	const arm = s.values.arm ? armPartLines(s.values.arm, cat, inputJack(s)) : []
+	if (s.values.cnc) return [...cncPartLines(s, cat, inputJack(s)), ...arm]
 	if (!m) return arm
 	const line = (item: RobotPartLine["item"], list: WithBuy[], mpn: string | undefined, qty: number): RobotPartLine | null => {
 		if (!mpn) return null
@@ -245,41 +300,107 @@ export function hardwareFit(s: ContractSnapshot, spec: ChassisSpec | null = chas
 // 3,000 screws for $108.09). A big cheap pack (Elecrow's 200 M2 screws for $2) is still a hobby buy.
 const BULK_PACK = 100, BULK_USD = 20
 const isBulk = (link: BuyLink, usd: number) => (link.packQty ?? 1) > BULK_PACK && usd > BULK_USD
+// A line in USD from the shop's own price per pack (or cut piece), as linePrice computes it and the cost check repeats it.
+export const lineUsdOf = (shopEach: number, packs: number, rate: number) => Math.round(Math.round(shopEach * packs * 100) / 100 * rate * 100) / 100
+
+export interface LinePrice {
+	packs: number // what the price is multiplied by: packs bought, or pieces cut
+	shopPrice: { price: number; currency: string } | null // one pack's (or cut piece's) price as the shop states it
+	unitUsd: number | null // the same in USD (converted at USD_PER: an ESTIMATE when not USD)
+	lineUsd: number | null // unitUsd × packs; null when the price can't be trusted (problem says why)
+	source: "live" | "listed" | null
+	estimatedRate: boolean
+	basis: string // how the line was computed, for the parts list
+	problem: string | null
+}
+
+// One line's price from its link's explicit rule (BuyLink.per) and the page's offer, else the catalog's listed price:
+// the quantity break for the count bought, a per-length price times the cut, never a range's low end (BRI-141). A unit
+// price outside its item's range (tools/price-bounds.ts, from the catalog's own spread) is left out of the total.
+export function linePrice(l: RobotPartLine, link: BuyLink, offer: Offer | null, bounds: Bounds | null = loadBounds()): LinePrice {
+	const rule = link.per ?? ((link.packQty ?? 1) > 1 ? "pack" : "piece")
+	const byLength = typeof rule === "object"
+	const packs = byLength ? l.qty : Math.ceil(l.qty / (link.packQty ?? 1))
+	const none = (problem: string | null): LinePrice => ({ packs, shopPrice: null, unitUsd: null, lineUsd: null, source: null, estimatedRate: false, basis: "no price", problem })
+	if (byLength && !l.cutMm) return none(`the shop prices it per ${rule.lengthMm} mm of length and the line states no cut length`)
+	// The page's offer when it states one price under our rule; else the catalog's listed price (dated).
+	let problem: string | null = null
+	let src: { price: number; currency: string; tiers?: { min: number; max: number | null; price: number }[]; source: "live" | "listed" } | null = null
+	if (offer && offer.price !== null) {
+		const pagePer = offer.perLengthMm ?? null
+		if (byLength && pagePer !== rule.lengthMm) problem = pagePer === null ? `the page's price isn't per length; the catalog's rule is per ${rule.lengthMm} mm` : `the page prices per ${pagePer} mm; the catalog's rule is per ${rule.lengthMm} mm`
+		else if (!byLength && pagePer !== null) problem = `the page prices per ${pagePer} mm of length; the catalog's rule is per ${rule}`
+		else src = { price: offer.price, currency: (offer.currency ?? "USD").toUpperCase(), tiers: offer.tiers, source: "live" }
+	} else if (offer?.range) problem = `the page shows ${offer.range.low}–${offer.range.high}${offer.currency ? ` ${offer.currency}` : ""} across its variants; ours can't be told`
+	if (!src && link.listed) src = { price: link.listed.price, currency: link.listed.currency.toUpperCase(), tiers: link.listed.tiers, source: "listed" }
+	if (!src) return none(problem)
+	const count = byLength ? l.qty : packs
+	const unit = offerUnitPrice({ price: src.price, currency: src.currency, availability: "unknown", leadDays: null, tiers: src.tiers }, count)!
+	// A cut piece: the page's own formula when the catalog states it (restPerMm), else its length pro rata.
+	const each = !byLength ? unit : rule.restPerMm !== undefined ? unit + (l.cutMm! - rule.lengthMm) * rule.restPerMm : (unit * l.cutMm!) / rule.lengthMm
+	const shopPrice = { price: Math.round(each * 100) / 100, currency: src.currency }
+	const rate = currentRates().usdPer[src.currency]
+	if (rate === undefined) return { ...none(`${src.price} ${src.currency}: no exchange rate for it`), shopPrice, source: src.source }
+	// The shop charges each piece (or cut piece) in whole pence/cents, the line that times the packs; USD at the rate.
+	// The cost check repeats exactly this (src/tools/cost.ts).
+	const unitUsd = Math.round(shopPrice.price * rate * 100) / 100
+	const lineUsd = lineUsdOf(shopPrice.price, packs, rate)
+	const tierNote = src.tiers && src.tiers.length > 1 ? ` (its price for ${count})` : ""
+	const basis = byLength
+		? rule.restPerMm !== undefined
+			? `${l.qty} × ${l.cutMm} mm at ${money(unit, src.currency)} for the first ${rule.lengthMm} mm + ${rule.restPerMm} ${src.currency}/mm (the shop's formula)${tierNote}`
+			: `${l.qty} × ${l.cutMm} mm at ${money(unit, src.currency)} per ${rule.lengthMm} mm${tierNote}`
+		: `${packs} × ${rule === "pack" ? `pack of ${link.packQty}` : "piece"} at ${money(unit, src.currency)}${tierNote}`
+	const estimatedRate = src.currency !== "USD"
+	const b = bounds?.items[l.item]
+	if (b) {
+		const v = b.per === "metre" ? (l.cutMm ? (unitUsd / l.cutMm) * 1000 : null) : unitUsd / (rule === "pack" ? link.packQty ?? 1 : 1)
+		if (v !== null && (v < b.min || v > b.max))
+			return { packs, shopPrice, unitUsd, lineUsd: null, source: src.source, estimatedRate, basis, problem: `$${v.toFixed(2)} a ${b.per} is outside $${b.min}–$${b.max} for a ${l.item} (the catalog's ${b.from} listing${b.from > 1 ? "s" : ""} × ${bounds!.spread}): check the page; left out of the total` }
+	}
+	return { packs, shopPrice, unitUsd, lineUsd, source: src.source, estimatedRate, basis, problem: src.source === "listed" ? problem : null }
+}
+
 function fromCheck(l: RobotPartLine, link: BuyLink, c: OfferCheck): RobotPartCheck {
 	const o = c.offer
-	const cur = (o?.currency ?? "USD").toUpperCase()
-	// The shop's own price in its currency; another currency than USD is converted at USD_PER, an ESTIMATE, and the line
-	// keeps the shop's figure beside it (The Pi Hut quotes in GBP: before 26 Nov 2026 those lines stayed unpriced).
-	const rate = o && o.price !== null ? USD_PER[cur] : undefined
-	const live = o && o.price !== null && rate !== undefined ? Math.round(o.price * rate * 100) / 100 : null
-	const shopPrice = o && o.price !== null && cur !== "USD" ? { price: o.price, currency: cur } : null
-	// A listed price (the catalog's, read on a date) when the page gave none; another currency at an estimated rate.
-	const listedUsd = live === null && link.listed && USD_PER[link.listed.currency.toUpperCase()] ? Math.round(link.listed.price * USD_PER[link.listed.currency.toUpperCase()] * 100) / 100 : null
-	const usd = live ?? listedUsd
-	const listedNote = listedUsd !== null ? ` · listed ${link.listed!.price} ${link.listed!.currency} on ${link.listed!.checked}${link.listed!.currency.toUpperCase() === "USD" ? "" : ` (≈ $${listedUsd} at an estimated rate)`}${link.listed!.note ? `, ${link.listed!.note}` : ""}` : ""
-	const status: RobotLineStatus = c.status !== "live" ? "not checked" : o!.availability === "unknown" ? "stock unknown" : o!.availability
-	const packs = Math.ceil(l.qty / (link.packQty ?? 1))
-	const currencyNote = o && o.price !== null && usd === null ? ` · ${o.price} ${o.currency} (not converted)` : shopPrice && live !== null ? ` · ${money(shopPrice.price, shopPrice.currency)} ≈ $${live.toFixed(2)}, estimate` : ""
-	const bulkNote = usd !== null && isBulk(link, usd) ? ` · sold only by the carton of ${link.packQty} (${usd === null ? "price unknown" : `$${usd}`}): buy a small pack locally` : ""
+	// Not checked live: the catalog's dated stock answer when it was one (out of stock, back-ordered, discontinued).
+	const status: RobotLineStatus = c.status !== "live" ? (link.listed?.stock ?? "not checked") : o!.availability === "unknown" ? "stock unknown" : o!.availability
+	const stockNote = c.status !== "live" && link.listed?.stock ? ` · ${link.listed.stock} at ${link.supplier} on ${link.listed.checked}` : ""
+	const shipsNote = link.listed?.shipsFrom ? ` · ${link.supplier} ships from ${link.listed.shipsFrom}` : ""
+	const p = linePrice(l, link, c.status === "live" ? o : null)
+	const listedNote = p.source === "listed" ? ` · listed ${link.listed!.price} ${link.listed!.currency} on ${link.listed!.checked}${link.listed!.note ? `, ${link.listed!.note}` : ""}` : ""
+	const bulk = p.unitUsd !== null && isBulk(link, p.unitUsd)
+	// A live price more than LISTED_GAP from the catalog's listed one at the same count (BRI-141 audit PR1): kept, but
+	// flagged for a re-check (a sale, a different variant or pack, a moved price) and the listing re-dated.
+	const listedP = p.source === "live" && link.listed ? linePrice(l, link, null) : null
+	const gap = listedP?.lineUsd && p.lineUsd !== null ? (p.lineUsd - listedP.lineUsd) / listedP.lineUsd : null
+	const recheck = gap !== null && Math.abs(gap) > LISTED_GAP ? `the live price $${p.lineUsd!.toFixed(2)} is ${gap > 0 ? "+" : ""}${Math.round(gap * 100)}% from the $${listedP!.lineUsd!.toFixed(2)} listed on ${link.listed!.checked}: re-check the page and re-date the listing` : null
+	const bulkNote = bulk ? ` · sold only by the carton of ${link.packQty} ($${p.unitUsd}): buy a small pack locally` : ""
 	return {
 		...l,
-		packs,
+		packs: p.packs,
 		status,
 		supplier: link.supplier,
 		url: link.url,
-		unitUsd: usd,
-		shopPrice,
+		unitUsd: p.unitUsd,
+		shopPrice: p.shopPrice && p.shopPrice.currency !== "USD" ? p.shopPrice : null,
 		// A shop that sells only bulk cartons (Fastener SuperStore: 3,000 screws for $108.09) prices a hobby build wrong:
 		// such a line is left out of the total and says so (run 9's package, 16 Nov 2026: four M2.5 screws counted $432).
-		lineUsd: usd === null || isBulk(link, usd) ? null : Math.round(usd * packs * 100) / 100,
+		lineUsd: bulk ? null : p.lineUsd,
+		...(p.lineUsd !== null || p.shopPrice ? { priceBasis: p.basis } : {}),
+		...(p.source ? { priceSource: p.source } : {}),
+		...(p.estimatedRate && p.lineUsd !== null && !bulk ? { estimatedRate: true } : {}),
+		...(p.problem ? { priceProblem: p.problem } : {}),
+		...(link.listed?.vat ? { vat: link.listed.vat } : {}),
+		...(recheck ? { recheck } : {}),
 		leadDays: o?.leadDays ?? null,
 		checkedAt: c.checkedAt,
-		note: c.note + (listedUsd !== null ? "" : currencyNote) + listedNote + bulkNote,
+		note: c.note + (p.lineUsd !== null ? ` · ${p.basis}${p.estimatedRate ? ` ≈ $${p.unitUsd!.toFixed(2)} each, estimated exchange rate` : ""}` : "") + (p.problem ? ` · ${p.problem}` : "") + listedNote + bulkNote + stockNote + shipsNote,
 	}
 }
 
 // Each line's links in order until one shop answers with an Offer; the first link's refusal is kept when none does.
-export async function checkRobotParts(lines: RobotPartLine[], opts: { live: boolean; fetch?: typeof fetch; now?: () => Date }): Promise<RobotParts> {
+async function checkLines(lines: RobotPartLine[], opts: { live: boolean; fetch?: typeof fetch; now?: () => Date }): Promise<RobotPartCheck[]> {
 	const checked: RobotPartCheck[] = []
 	for (const l of lines) {
 		const blank = { status: "not checked" as const, supplier: l.buy[0]?.supplier ?? null, url: l.buy[0]?.url ?? null, unitUsd: null, lineUsd: null, leadDays: null, checkedAt: null }
@@ -287,8 +408,12 @@ export async function checkRobotParts(lines: RobotPartLine[], opts: { live: bool
 			checked.push({ ...l, ...blank, note: "no shop link in catalog/mechanics.json" })
 			continue
 		}
+		// Not checked live (a mock run, offline): the catalog's dated listed price, through the same arithmetic (BRI-141).
+		// The link to price from: one the catalog lists a price for and doesn't list as unavailable; else one with a price
+		// though listed unavailable (its status says so, and the cost check reports it); else the first.
 		if (!opts.live) {
-			checked.push({ ...l, ...blank, note: "not checked (mock run)" })
+			const link = l.buy.find((b) => b.listed && !listedUnavailable(b)) ?? l.buy.find((b) => b.listed) ?? l.buy[0]
+			checked.push({ ...fromCheck(l, link, { url: link.url, status: "offline", offer: null, checkedAt: "", note: "not checked live (mock run)" }), checkedAt: null })
 			continue
 		}
 		// The first link in stock wins; past an out-of-stock answer the next shop or alternative is tried (run 9's
@@ -300,7 +425,7 @@ export async function checkRobotParts(lines: RobotPartLine[], opts: { live: bool
 		const askable = l.buy.filter((b) => readableShop(b.url))
 		if (!askable.length) {
 			const h = shopHost(l.buy[0].url)
-			checked.push({ ...l, ...blank, note: `not checked: ${h} ${UNREADABLE_SHOPS[h]}, and the catalog has no other shop for it` })
+			checked.push({ ...fromCheck(l, l.buy[0], { url: l.buy[0].url, status: "refused", offer: null, checkedAt: "", note: `not checked: ${h} ${UNREADABLE_SHOPS[h]}, and the catalog has no other shop for it` }), checkedAt: null })
 			continue
 		}
 		for (const link of askable) {
@@ -315,17 +440,93 @@ export async function checkRobotParts(lines: RobotPartLine[], opts: { live: bool
 		const pick = found ?? answered ?? first!
 		checked.push(pick === first || !answered || pick === answered ? pick : { ...pick, note: `${pick.note} · ${first!.supplier}'s link: ${first!.status}` })
 	}
+	return checked
+}
+
+// What a total is made of: lines priced from the shop's page today, from the catalog's dated listed price, converted at
+// an estimated exchange rate, and the lines with no price (each named: never silently left out of the total).
+export interface PriceCheck {
+	live: boolean
+	checkedAt: string
+	lines: number
+	verified: number // priced from the shop's own page today
+	listed: number // priced from the catalog's listed price (dated)
+	estimated: number // of the priced lines, converted from another currency at an estimated rate
+	unpriced: { item: string; why: string }[]
+	totalUsd: number | null
+}
+
+export function priceCheckOf(checked: RobotPartCheck[], live: boolean, at: string): PriceCheck {
+	const priced = checked.filter((c) => c.lineUsd !== null)
+	return {
+		live,
+		checkedAt: at.slice(0, 10),
+		lines: checked.length,
+		verified: priced.filter((c) => c.priceSource === "live").length,
+		listed: priced.filter((c) => c.priceSource === "listed").length,
+		estimated: priced.filter((c) => c.estimatedRate).length,
+		unpriced: checked.filter((c) => c.lineUsd === null).map((c) => ({ item: c.item, why: c.priceProblem ?? (c.url ? "the shop states no price" : "no shop in the catalog yet") })),
+		totalUsd: priced.length ? Math.round(priced.reduce((s, c) => s + c.lineUsd!, 0) * 100) / 100 : null,
+	}
+}
+
+// "$X for 17 of 25 lines (12 checked on the shops' pages today, 5 from the catalog's listed prices; 6 at an estimated
+// exchange rate), plus 8 unpriced: ...; checked 2026-12-04" or "... not checked live (mock run)".
+export function priceCheckText(p: PriceCheck): string {
+	const n = p.verified + p.listed
+	const parts = [p.verified ? `${p.verified} checked on the shops' pages` : "", p.listed ? `${p.listed} from the catalog's listed prices` : ""].filter(Boolean).join(", ")
+	const head = p.totalUsd === null ? "no price for any line" : `$${p.totalUsd.toFixed(2)} for ${n} of ${p.lines} lines (${parts}${p.estimated ? `; ${p.estimated} at an estimated exchange rate` : ""})`
+	const un = p.unpriced.length ? `, plus ${p.unpriced.length} unpriced: ${[...new Set(p.unpriced.map((u) => u.item))].join(", ")}` : ""
+	return `${head}${un}; ${p.live ? `checked ${p.checkedAt}` : "not checked live (mock run)"}`
+}
+
+// A line that can't be had now: out of stock, on backorder or discontinued.
+const CANT_HAVE: RobotLineStatus[] = ["out of stock", "backorder", "discontinued"]
+
+// Every line's stock and price, the best pick first. A line whose best pick can't be had now has its alternatives (best
+// first, as parts-list.ts ranked them: never by shop or commission) checked too, and the first in stock is the one to
+// order now, with what it gives up; the line itself stays the best pick, so waiting stays an option.
+export async function checkRobotParts(lines: RobotPartLine[], opts: { live: boolean; fetch?: typeof fetch; now?: () => Date; buyer?: Buyer }): Promise<RobotParts> {
+	// The buyer's country orders each line's shops (ships there, no customs border, lower delivery cost, then the
+	// catalog's order); the part itself stays the one the checks chose.
+	const buyer = opts.buyer ?? buyerCountry()
+	const fx = currentRates().usdPer
+	const toUsd = (a: number, c: string) => (fx[c.toUpperCase()] ? a * fx[c.toUpperCase()] : null)
+	lines = lines.map((l) => ({ ...l, buy: linksForBuyer(l.buy, buyer.country, toUsd), ...(l.alternatives ? { alternatives: l.alternatives.map((a) => ({ ...a, buy: linksForBuyer(a.buy, buyer.country, toUsd) })) } : {}) }))
+	const checked = await checkLines(lines, opts)
+	for (const [i, l] of lines.entries()) {
+		if (!l.alternatives?.length || !opts.live || !CANT_HAVE.includes(checked[i].status)) continue
+		const alts = await checkLines(l.alternatives.map((a) => ({ item: l.item, mpn: a.mpn, qty: l.qty, packs: Math.ceil(l.qty / (a.buy[0]?.packQty ?? 1)), buy: a.buy })), opts)
+		const withGives = alts.map((c, j) => ({ ...c, gives: l.alternatives![j].gives }))
+		const now = withGives.find((c) => c.status === "in stock")
+		checked[i] = { ...checked[i], alternativeChecks: withGives, ...(now ? { orderNow: now } : {}) }
+	}
+	// Each line's shop's delivery to the buyer, and the shops the order goes to.
+	if (buyer.country) for (const c of checked) {
+		if (c.url) c.ship = shipFact(c.url, buyer.country)
+		// An ex-VAT price from a shop selling inside the buyer's own country: the buyer pays its VAT on top.
+		const rate = VAT_RATES[buyer.country]
+		if (c.vat === "ex" && c.lineUsd !== null && rate !== undefined && c.ship?.from === buyer.country) {
+			c.lineUsd = Math.round(c.lineUsd * (1 + rate) * 100) / 100
+			c.vatAdded = { country: buyer.country, rate }
+			c.vat = "inc"
+			c.note += ` · ${buyer.country} VAT ${Math.round(rate * 1000) / 10}% added (the shop's price is ex VAT)`
+		}
+		if (c.orderNow?.url) c.orderNow = { ...c.orderNow, ship: shipFact(c.orderNow.url, buyer.country) }
+	}
 	const priced = checked.filter((c) => c.lineUsd !== null)
 	const knownUsd = priced.length ? Math.round(priced.reduce((s, c) => s + c.lineUsd!, 0) * 100) / 100 : null
 	const items = (st: RobotLineStatus[]) => checked.filter((c) => st.includes(c.status)).map((c) => c.item)
 	const bad = items(["out of stock", "discontinued", "backorder"])
 	const unchecked = items(["not checked"])
 	const leads = checked.map((c) => c.leadDays).filter((d): d is number => d !== null)
+	const noun = checked.some((c) => c.why) ? "machine parts" : "robot parts"
+	const pc = priceCheckOf(checked, opts.live, (opts.now ?? (() => new Date()))().toISOString())
 	const summary = !opts.live
-		? `${checked.length} robot parts · not checked (mock run)`
+		? `${checked.length} ${noun} · ${priceCheckText(pc)}`
 		: [
-				`${checked.length} robot parts`,
-				knownUsd !== null ? `$${knownUsd.toFixed(2)} known for ${priced.length} of ${checked.length} lines` : "no shop stated a price",
+				`${checked.length} ${noun}`,
+				priceCheckText(pc),
 				items(["in stock"]).length ? `${items(["in stock"]).length} in stock` : "",
 				bad.length ? `out of stock: ${bad.join(", ")}` : "",
 				unchecked.length ? `not checked: ${unchecked.join(", ")}` : "",
@@ -333,7 +534,15 @@ export async function checkRobotParts(lines: RobotPartLine[], opts: { live: bool
 			]
 				.filter(Boolean)
 				.join(" · ")
-	return { lines: checked, knownUsd, warn: bad.length > 0, summary, live: opts.live }
+	const byShop = new Map<string, ShipFact & { lines: number }>()
+	for (const c of checked) {
+		if (!c.ship) continue
+		const k = c.ship.host || hostOf(c.url ?? "")
+		byShop.set(k, { ...c.ship, lines: (byShop.get(k)?.lines ?? 0) + 1 })
+	}
+	const swapped = checked.filter((c) => c.orderNow)
+	const orderNowUsd = swapped.length ? Math.round(checked.reduce((n, c) => n + ((c.orderNow ?? c).lineUsd ?? 0), 0) * 100) / 100 : undefined
+	return { lines: checked, knownUsd, priceCheck: pc, ...(orderNowUsd !== undefined ? { orderNowUsd } : {}), buyer, ...(byShop.size ? { shipping: [...byShop.values()] } : {}), warn: bad.length > 0, summary, live: opts.live }
 }
 
 // hardwareFit as violations: the mechanics engineer owns the parts the fasteners go through.

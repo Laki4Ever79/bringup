@@ -3,7 +3,8 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { startRunProcess, type RunProcess } from "../runner/spawn-run.ts"
 import { createBringupMcpServer } from "./server.ts"
 import { readToken } from "../connector/login.ts"
-import { releaseListenerLock, runsRoot, startMachineListener } from "../connector/machine.ts"
+import { releaseListenerLock, runsRoot } from "../connector/machine.ts"
+import { studioListen } from "./studio-listen.ts"
 import { startLocalSim } from "../connector/sim-cache.ts"
 import { printableLines } from "../connector/safe-text.ts"
 import { bringupHome } from "../tools/env.ts"
@@ -31,21 +32,19 @@ const shutdown = () => {
 	process.exit(0)
 }
 
-const server = createBringupMcpServer({ launch, outRoot })
+// The listener's log can carry Studio's text (an error it answered): printable characters only (audit S36a).
+const log = (m: string) => console.error(`bringup mcp: ${printableLines(m)}`)
+const studio = studioListen({ home: bringupHome(), outRoot, launch, log, startSim: (t) => (process.env.BRINGUP_STUDIO_SIM === "off" ? Promise.resolve(null) : startLocalSim({ url: t.url, token: t.token, account: t.account, outRoot, log })) })
+const server = createBringupMcpServer({ launch, outRoot, studioLinked: () => (process.env.BRINGUP_STUDIO_LISTEN !== "off" ? void studio.start() : undefined) })
 const transport = new StdioServerTransport()
 transport.onclose = shutdown
 process.stdin.on("end", shutdown)
 for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, shutdown)
 await server.connect(transport)
 console.error(`bringup mcp: runs in ${outRoot}`)
-// Logged in to Studio: listen for its commands for this machine (continue a design, start one), unless another process
-// here already does (src/connector/machine.ts; the joint spec 2026-11-28).
-const token = readToken()
+// Linked to Studio: listen for its commands for this machine (continue a design, start one), unless another process
+// here already does (src/connector/machine.ts; the joint spec 2026-11-28). A link made on this machine (connect, login,
+// or studio_login, which starts it right after linking) is the person's yes; it stops when the link goes away.
 // The simulation for Studio's page runs on this machine too, where the hub is installed (a clone): its port goes to
 // Studio with every poll (src/connector/sim-cache.ts).
-if (token && process.env.BRINGUP_STUDIO_LISTEN !== "off") {
-	// The listener's log can carry Studio's text (an error it answered): printable characters only (audit S36a).
-	const log = (m: string) => console.error(`bringup mcp: ${printableLines(m)}`)
-	const sim = process.env.BRINGUP_STUDIO_SIM === "off" ? null : await startLocalSim({ url: token.url, token: token.token, account: token.account, outRoot, log })
-	if (!startMachineListener({ url: token.url, token: token.token, account: token.account, home: bringupHome(), outRoot, launch, log, simPort: sim?.port })) await sim?.close()
-}
+if (readToken() && process.env.BRINGUP_STUDIO_LISTEN !== "off") void studio.start()

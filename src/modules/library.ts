@@ -5,6 +5,7 @@ import type { Artifacts } from "../contract/consistency.ts"
 import type { ContractValues } from "../contract/types.ts"
 import { byMpn, loadMechCatalog, type MechCatalog } from "../mechanics/catalog.ts"
 import { loadCatalog } from "../tools/parts-search.ts"
+import { envPath } from "../env/paths.ts"
 
 // The robot module library (docs/design/module-library.md): proven blocks a robot is built from, each with the
 // evidence that it works. A module names its parts (catalog MPNs), its circuit and its driver; the evidence grows with
@@ -176,7 +177,7 @@ export function runEvidence(used: Module[], a: Artifacts, run: string, revision:
 
 // Where evidence is kept: one file per module, machine-wide like the spend ledger (BRINGUP_MODULES_DIR, else
 // ~/.bringup/modules), so every run on this machine adds to it; tests point it at a temp dir.
-export const evidenceDir = (env: NodeJS.ProcessEnv = process.env) => env.BRINGUP_MODULES_DIR ?? join(homedir(), ".bringup", "modules")
+export const evidenceDir = (env: NodeJS.ProcessEnv = process.env) => envPath("BRINGUP_MODULES_DIR", env) ?? join(homedir(), ".bringup", "modules")
 
 export function appendEvidence(records: Evidence[], dir = evidenceDir()): void {
 	if (!records.length) return

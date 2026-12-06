@@ -90,7 +90,7 @@ export function planeRegions(widthMm: number, heightMm: number, rails: RailPads[
 }
 
 // Even-odd ray test: is (x, y) inside the polygon?
-function inside(poly: { x: number; y: number }[], x: number, y: number): boolean {
+export function inside(poly: { x: number; y: number }[], x: number, y: number): boolean {
 	let in_ = false
 	for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
 		const [a, b] = [poly[i], poly[j]]

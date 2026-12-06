@@ -3,14 +3,15 @@ import type { BoardAssembly } from "../mechanics/assembly.ts"
 import type { Mechanics, MotionTargets } from "../mechanics/types.ts"
 import type { ArmSpec, ArmTargets } from "../arm/types.ts"
 import type { CncSpec, CncTargets } from "../cnc/types.ts"
+import type { Cost } from "../tools/cost.ts"
 // "reviewer" is the LLM brief reviewer and "bench" the hardware bench (agents/bench.ts); neither owns a field. "ml" owns
 // the on-device model, "test" the production test (test pads, pass limits), "enclosure" the case designer's field (case:
 // walls, height, added features); the enclosure builder makes the case from it.
 export type AgentRole = "engineer" | "architect" | "parts" | "board" | "enclosure" | "firmware" | "consistency" | "reviewer" | "bench" | "ml" | "test" | "connectivity" | "integrator" | "mechanics"
 
-export type FieldName = "requirements" | "outline" | "connectors" | "rails" | "parts" | "pins" | "behavior" | "model" | "test" | "case" | "connectivity" | "links" | "motion" | "mechanics" | "assembly" | "armTargets" | "arm" | "cncTargets" | "cnc"
+export type FieldName = "requirements" | "outline" | "connectors" | "rails" | "parts" | "pins" | "behavior" | "model" | "test" | "case" | "connectivity" | "links" | "motion" | "mechanics" | "assembly" | "armTargets" | "arm" | "cncTargets" | "cnc" | "cost"
 
-export const FIELDS: readonly FieldName[] = ["requirements", "outline", "connectors", "rails", "parts", "pins", "behavior", "model", "test", "case", "connectivity", "links", "motion", "mechanics", "assembly", "armTargets", "arm", "cncTargets", "cnc"]
+export const FIELDS: readonly FieldName[] = ["requirements", "outline", "connectors", "rails", "parts", "pins", "behavior", "model", "test", "case", "connectivity", "links", "motion", "mechanics", "assembly", "armTargets", "arm", "cncTargets", "cnc", "cost"]
 
 // The fields every design writes; behavior is optional (the firmware has defaults).
 export const CORE_FIELDS: readonly FieldName[] = ["requirements", "outline", "connectors", "rails", "parts", "pins"]
@@ -42,6 +43,8 @@ export const OWNERS: Record<FieldName, AgentRole> = {
 	// homing that meet them.
 	cncTargets: "architect",
 	cnc: "mechanics",
+	// What the bought parts cost (BRI-141, src/tools/cost.ts): the parts agent proposes it, code prices every line.
+	cost: "parts",
 }
 
 // How the device spends its time: awake for activeMs every periodS seconds, drawing sleepUa in between.
@@ -77,6 +80,9 @@ export interface Requirements {
 	// board (lab use, a dev kit, a test rig); "own" it goes into the engineer's own housing, so Bringup writes the
 	// board's mechanical interface (interface.md) for whoever designs it instead of a case.
 	enclosure?: EnclosureMode
+	// The most the bought parts may cost, in USD (the brief's "under $300"): over it, over-budget wakes the mechanics
+	// agent to pick cheaper parts (src/tools/cost.ts).
+	budgetUsd?: number
 }
 
 export type EnclosureMode = "case" | "none" | "own"
@@ -100,7 +106,7 @@ export interface Outline {
 
 // A recorded reason for space over the minimum (docs/space-rules.md): one of the listed kinds, and what it is here.
 export interface SizeReason {
-	kind: "engineer-size" | "usability" | "standard-fit" | "function" | "assembly-test" | "expansion" | "routing"
+	kind: "engineer-size" | "usability" | "standard-fit" | "function" | "assembly-test" | "expansion" | "routing" | "switching-caps" | "heater-stack"
 	detail: string
 }
 
@@ -306,6 +312,7 @@ export type ContractValues = {
 	cncTargets?: CncTargets
 	arm?: ArmSpec
 	cnc?: CncSpec
+	cost?: Cost
 }
 
 export interface ContractSnapshot {
@@ -323,7 +330,7 @@ export type ProposalResult =
 
 // Part roles the board codegen, catalog and checks understand. Every catalog role must be here (test/part-roles.test.ts):
 // real run 17 (16 Nov 2026) added the power tree's LM66100 and B5819W as "other" because diode and ideal-diode were missing.
-export const PART_ROLES = ["mcu", "sensor", "microphone", "ldo", "charger", "battery", "usb-c", "led", "charge-led", "resistor", "capacitor", "button", "connector", "motor-driver", "stepper-driver", "spindle-driver", "mosfet", "estop-switch", "enable-gate", "limit-switch", "current-sense", "estop", "start", "can-transceiver", "usb-uart", "auto-reset", "diode", "ideal-diode", "buck", "pwm-driver", "servo-supply", "imu", "servo", "other"] as const
+export const PART_ROLES = ["mcu", "sensor", "microphone", "ldo", "charger", "battery", "usb-c", "led", "charge-led", "resistor", "capacitor", "button", "connector", "motor-driver", "stepper-driver", "spindle-driver", "mosfet", "estop-switch", "heater-supply-switch", "heater-enable", "heater-interlock", "bed-fuse", "input-fuse", "branch-fuse", "heater-hotend", "heater-bed", "heater-gate-driver", "hotend-plug", "bed-power-plug", "thermistor", "fan", "fan-switch", "enable-gate", "limit-switch", "current-sense", "estop", "start", "can-transceiver", "usb-uart", "auto-reset", "diode", "ideal-diode", "buck", "pwm-driver", "servo-supply", "imu", "servo", "other"] as const
 
 // Signals become C macros (PIN_<SIGNAL>) and net names, so they must be UPPER_SNAKE.
 export const SIGNAL_PATTERN = /^[A-Z][A-Z0-9_]*$/

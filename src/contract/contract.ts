@@ -7,7 +7,8 @@ import { linksShapeError } from "./links.ts"
 import { caseShapeError } from "./case.ts"
 import { connectivityShapeError } from "./connectivity.ts"
 import { sizeReasonError } from "./space.ts"
-import { PART_REF, PIN_NAME, shown } from "./names.ts"
+import { CONNECTOR_KIND, FOOTPRINT_NAME, LCSC_NUMBER, NET_NAME, ONE_LINE_TEXT, PART_REF, PIN_NAME, RAIL_NAME, shown } from "./names.ts"
+import { costShapeError } from "../tools/cost.ts"
 import { ENCLOSURE_MODES, FIELDS, OWNERS, PART_ROLES, SIGNAL_PATTERN, type ContractSnapshot, type ContractValues, type FieldName, type Proposal, type ProposalResult } from "./types.ts"
 
 // A vetted part as the catalog lists it; footprint and pins are optional so a test can give just the MPN.
@@ -238,6 +239,7 @@ export function shapeError(field: FieldName, value: unknown): string | null {
 			if (value.usbWake !== undefined && typeof value.usbWake !== "boolean") return "requirements.usbWake must be true or false"
 			if (value.testPads !== undefined && typeof value.testPads !== "boolean") return "requirements.testPads must be true or false"
 			if (value.debugPort !== undefined && typeof value.debugPort !== "boolean") return "requirements.debugPort must be true or false"
+			if (value.budgetUsd !== undefined && !(isNum(value.budgetUsd) && (value.budgetUsd as number) > 0)) return "requirements.budgetUsd must be a positive number of US dollars (the most the bought parts may cost)"
 			const z = value.size as Record<string, unknown> | undefined
 			if (z !== undefined && !(obj(z) && isNum(z.widthMm) && isNum(z.heightMm) && (z.widthMm as number) > 0 && (z.heightMm as number) > 0 && typeof z.exact === "boolean"))
 				return "requirements.size must be {widthMm, heightMm, exact: true|false}: exact only when the engineer needs that very size (an existing housing, a chassis); \"about\" or \"at most\" is a limit (exact false)"
@@ -259,11 +261,16 @@ export function shapeError(field: FieldName, value: unknown): string | null {
 			const badEdge = (value as { ref: string; edge: string }[]).filter((c) => !CONNECTOR_EDGES.includes(c.edge as never))
 			if (badEdge.length) return `connector edge must be one of ${CONNECTOR_EDGES.map((e) => `"${e}"`).join(", ")}: ${badEdge.map((c) => `${shown(c.ref)} has ${shown(c.edge)}`).join(", ")}`
 			const badRef = (value as { ref: string }[]).filter((c) => !PART_REF.test(c.ref))
-			return badRef.length ? `connector ref must be a reference designator (capitals, digits and _, e.g. J1): ${badRef.map((c) => shown(c.ref)).join(", ")}` : null
+			if (badRef.length) return `connector ref must be a reference designator (capitals, digits and _, e.g. J1): ${badRef.map((c) => shown(c.ref)).join(", ")}`
+			const badKind = (value as { ref: string; kind?: unknown }[]).filter((c) => !(typeof c.kind === "string" && CONNECTOR_KIND.test(c.kind)))
+			return badKind.length ? `connector kind must be lower-case letters, digits and - (e.g. "usb-c", "header"): ${badKind.map((c) => `${shown(c.ref)} has ${shown(c.kind)}`).join(", ")}` : null
 		}
 		case "rails": {
 			const shape = list((x) => isStr(x.name) && isNum(x.voltageV) && isNum(x.regulatorMaxMa) && isNum(x.loadMa), "{name, voltageV, regulatorMaxMa, loadMa, averageMa?}")
 			if (shape) return shape
+			// A rail's name is a net name in every generated file (S41).
+			const badName = (value as { name: string }[]).filter((r) => !RAIL_NAME.test(r.name))
+			if (badName.length) return `rail name must be letters, digits and _ + . - (at most 32), e.g. 3V3 or VBAT: ${badName.map((r) => shown(r.name)).join(", ")}`
 			const bad = (value as Record<string, unknown>[]).filter((r) => r.averageMa !== undefined && !(isNum(r.averageMa) && (r.averageMa as number) >= 0 && (r.averageMa as number) <= (r.loadMa as number)))
 			if (bad.length) return `rail averageMa must be a number from 0 to the rail's loadMa (the peak); got ${bad.map((r) => `${r.name}: ${JSON.stringify(r.averageMa)}`).join(", ")}`
 			const source = (value as Record<string, unknown>[]).filter(
@@ -277,11 +284,16 @@ export function shapeError(field: FieldName, value: unknown): string | null {
 			// A part's ref is a reference designator (U1, JD1): it names the part in every generated file (S37 review I1).
 			const badRef = (value as { ref: string }[]).filter((p) => !PART_REF.test(p.ref))
 			if (badRef.length) return `part ref must be a reference designator (capitals, digits and _, e.g. U1): ${badRef.map((p) => shown(p.ref)).join(", ")}`
+			// Part numbers, values, footprints and LCSC numbers land in generated files: one printable line each (S41).
+			const badText = (value as { ref: string; mpn: string; value?: unknown; footprint?: unknown; lcsc?: unknown }[]).filter(
+				(p) => !ONE_LINE_TEXT.test(p.mpn) || (p.value !== undefined && !(typeof p.value === "string" && ONE_LINE_TEXT.test(p.value))) || (p.footprint !== undefined && !(typeof p.footprint === "string" && FOOTPRINT_NAME.test(p.footprint))) || (p.lcsc !== undefined && p.lcsc !== null && !(typeof p.lcsc === "string" && LCSC_NUMBER.test(p.lcsc))),
+			)
+			if (badText.length) return `part mpn and value must be one printable line (at most 160 characters), footprint one line with no space, quote or backslash, lcsc letters and digits: ${badText.map((p) => p.ref).join(", ")}`
 			const badPin = (value as { ref: string; pins: unknown[] }[]).filter((p) => !p.pins.every((x) => typeof x === "string" && PIN_NAME.test(x)))
 			if (badPin.length) return `part pin names are letters, digits and _ + . / - (at most 32): ${badPin.map((p) => p.ref).join(", ")}`
 			const noReason = (value as { ref: string; reason?: unknown }[]).filter((p) => p.reason !== undefined && typeof p.reason !== "string")
 			if (noReason.length) return `part reason must be a string: ${noReason.map((p) => p.ref).join(", ")}`
-			const badNets = (value as { ref: string; nets?: unknown }[]).filter((p) => p.nets !== undefined && !(obj(p.nets) && Object.values(p.nets).every(isStr)))
+			const badNets = (value as { ref: string; nets?: unknown }[]).filter((p) => p.nets !== undefined && !(obj(p.nets) && Object.entries(p.nets).every(([pin, net]) => PIN_NAME.test(pin) && typeof net === "string" && NET_NAME.test(net))))
 			if (badNets.length) return `part nets must map a pin to a rail name or "GND", e.g. { "2": "5V", "6": "GND" }: ${badNets.map((p) => p.ref).join(", ")}`
 			const bad = (value as { ref: string; role: string }[]).filter((p) => !(PART_ROLES as readonly string[]).includes(p.role))
 			return bad.length ? `part role must be one of ${PART_ROLES.join(", ")}; got ${bad.map((p) => `${p.ref}: "${p.role}"`).join(", ")}` : null
@@ -313,7 +325,7 @@ export function shapeError(field: FieldName, value: unknown): string | null {
 		case "test": {
 			const shape = "test must be {points: net names (contract signals and GND, 3V3, VBUS, VBAT), awakeMaxMa, sleepMaxUa}, limits positive"
 			if (!obj(value)) return shape
-			const ok = Array.isArray(value.points) && value.points.length > 0 && value.points.every(isStr) && new Set(value.points).size === value.points.length && isNum(value.awakeMaxMa) && (value.awakeMaxMa as number) > 0 && isNum(value.sleepMaxUa) && (value.sleepMaxUa as number) > 0
+			const ok = Array.isArray(value.points) && value.points.length > 0 && value.points.every((x) => typeof x === "string" && NET_NAME.test(x)) && new Set(value.points).size === value.points.length && isNum(value.awakeMaxMa) && (value.awakeMaxMa as number) > 0 && isNum(value.sleepMaxUa) && (value.sleepMaxUa as number) > 0
 			return ok ? null : shape
 		}
 		case "case":
@@ -336,6 +348,8 @@ export function shapeError(field: FieldName, value: unknown): string | null {
 			return cncTargetsShapeError(value)
 		case "cnc":
 			return cncShapeError(value)
+		case "cost":
+			return costShapeError(value)
 		case "behavior": {
 			const shape = 'behavior must be exactly {blinkMs, tiltBlinkMs, tiltDeg}: numbers, blinkMs > 0, tiltBlinkMs > 0, tiltDeg from 0 to 90, e.g. {"blinkMs":1000,"tiltBlinkMs":200,"tiltDeg":20}. It sets only the status LED blink period and the tilt threshold'
 			if (!obj(value)) return shape

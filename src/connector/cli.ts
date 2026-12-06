@@ -3,6 +3,22 @@
 // src/dashboard or cloud/.
 import { SITE_STUDIO, STUDIO } from "../brand/names.js"
 import { login, logout, openInBrowser, readToken, revokeToken, STUDIO_URL, tokenPath } from "./login.ts"
+import { hasDisplay, LoopbackTimeout, loopbackLogin } from "./loopback.ts"
+
+// Where a browser can open here, the loopback link (no code to type or leak, loopback.ts); a person in a terminal
+// without one types the device code on any device (login.ts). When the approve never comes back to this machine (a
+// browser that blocks a public page from reaching it, LOOPBACK_WAIT_MS), the person at this terminal gets the code.
+export async function linkHere(url: string, say: (m: string) => void, d: { display?: () => boolean; loopback?: typeof loopbackLogin; code?: typeof login } = {}): Promise<{ account: string }> {
+	if ((d.display ?? hasDisplay)()) {
+		try {
+			return await (d.loopback ?? loopbackLogin)(url, (u) => openInBrowser(u), { say })
+		} catch (e) {
+			if (!(e instanceof LoopbackTimeout)) throw e
+			say(`bringup: ${e.message}; linking with a code to type instead.`)
+		}
+	}
+	return (d.code ?? login)(url, (u) => openInBrowser(u), { say })
+}
 import { printableLines } from "./safe-text.ts"
 
 // argv starts at the subcommand: ["login", "--url", "https://..."] or ["logout"]. Returns the exit code.
@@ -28,7 +44,7 @@ export async function connectorCli(argv: string[], raw: Say = { out: (m) => cons
 			say,
 			defaultUrl: STUDIO_URL,
 			readToken: () => readToken(),
-			login: (url) => login(url, (u) => openInBrowser(u), { say: say.out }),
+			login: (url) => linkHere(url, say.out),
 			tty: say.tty ?? Boolean(process.stdin.isTTY && process.stdout.isTTY),
 			ask,
 			env: process.env,
@@ -103,7 +119,10 @@ export async function connectorCli(argv: string[], raw: Say = { out: (m) => cons
 		return 1
 	}
 	try {
-		const { account } = await login(url, (u) => openInBrowser(u), { say: say.out })
+		const { account } = await linkHere(url, say.out)
+		const { noticeIfLinkChanged } = await import("./link-notice.ts")
+		const { bringupHome } = await import("../tools/env.ts")
+		noticeIfLinkChanged(bringupHome(), { url: url.replace(/\/+$/, ""), account })
 		say.out(`bringup: this machine is connected to ${STUDIO}${account ? ` as ${account}` : ""}; runs stream there unless --offline (token in ${tokenPath()})`)
 		return 0
 	} catch (e) {
@@ -121,7 +140,9 @@ async function listenHere(say: Say): Promise<number> {
 		say.err(`bringup: not connected to ${STUDIO}: \`npx -y bringup-mcp login --url <Studio address>\` first`)
 		return 1
 	}
-	const { listenerHolder, runsRoot, startMachineListener } = await import("./machine.ts")
+	const { aiState, listenerHolder, runsRoot, startMachineListener } = await import("./machine.ts")
+	// Re-read ~/.bringup/.env on each poll (it only adds what isn't set): a key saved with `ai` while this runs is used.
+	const { loadEnv } = await import("../env/load-env.ts")
 	const { startRunProcess } = await import("../runner/spawn-run.ts")
 	const { bringupHome } = await import("../tools/env.ts")
 	const holder = listenerHolder(bringupHome())
@@ -139,11 +160,14 @@ async function listenHere(say: Say): Promise<number> {
 	// The simulation for Studio's page, on this machine (sim-cache.ts): its port goes to Studio with every poll.
 	const { startLocalSim } = await import("./sim-cache.ts")
 	const sim = process.env.BRINGUP_STUDIO_SIM === "off" ? null : await startLocalSim({ url: token.url, token: token.token, account: token.account, outRoot: runsRoot(), log: say.err })
-	const l = startMachineListener({ url: token.url, token: token.token, account: token.account, home: bringupHome(), outRoot: runsRoot(), launch, log: say.err, simPort: sim?.port })
+	const l = startMachineListener({ url: token.url, token: token.token, account: token.account, home: bringupHome(), outRoot: runsRoot(), launch, log: say.err, simPort: sim?.port, ai: () => (loadEnv(), aiState()) })
 	if (!l) {
 		await sim?.close()
 		return 1
 	}
+	// On the desktop, outside any agent, when this link is new here or its account changed (link-notice.ts).
+	const { noticeIfLinkChanged } = await import("./link-notice.ts")
+	noticeIfLinkChanged(bringupHome(), { url: token.url, account: token.account })
 	say.out(`bringup: listening for ${STUDIO}'s commands for this machine (${token.account}); runs go to ${runsRoot()}. Ctrl-C stops.`)
 	await new Promise<void>((done) => {
 		for (const sig of ["SIGINT", "SIGTERM"] as const) process.once(sig, () => done())

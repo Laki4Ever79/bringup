@@ -20,7 +20,7 @@ import { checkBan } from "../src/parts-library/format.ts"
 import { loadCatalog } from "../src/tools/parts-search.ts"
 import { libraryBannedSwaps } from "../src/inference/scripts.ts"
 import { announceLibrary } from "../src/run.ts"
-import { fixtureArtifacts, fixtureContract } from "./fixture.ts"
+import { fixtureArtifacts, fixtureContract, SETTLED_FIELDS, ownerOf } from "./fixture.ts"
 import { recorder, tempDir, waitFor } from "./helpers.ts"
 
 afterEach(() => new Promise((r) => setTimeout(r, 100)))
@@ -188,8 +188,8 @@ function run(library: LibraryContext | null) {
 	join(createBuilder({ kind: "enclosure", inputs: ["outline", "connectors"], build: async ({ revision }) => ({ ...a.enclosure!, revision }) }))
 	join(createBuilder({ kind: "firmware", inputs: ["parts", "pins"], build: async ({ revision }) => ({ ...a.firmware!, revision }) }))
 	const v = fixtureContract().values
-	for (const f of CORE_FIELDS) {
-		const r = state.contract.propose({ field: f, value: v[f] as ContractValues[FieldName], by: f === "parts" ? "parts" : "architect", baseVersion: state.contract.version(f) })
+	for (const f of SETTLED_FIELDS) {
+		const r = state.contract.propose({ field: f, value: v[f] as ContractValues[FieldName], by: ownerOf(f), baseVersion: state.contract.version(f) })
 		if (r.status !== "applied") throw new Error(r.status)
 		emit(makeEvent("contract.changed", desk.getId(), { field: f, version: r.version, revision: r.revision, by: "architect" }), desk.getId())
 	}

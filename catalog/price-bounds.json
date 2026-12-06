@@ -1,0 +1,132 @@
+{
+	"catalogSha": "5effbeaa09d9b64e",
+	"spread": 4,
+	"items": {
+		"belt": {
+			"min": 1.05,
+			"max": 16.82,
+			"per": "metre",
+			"from": 1
+		},
+		"clamp screw": {
+			"min": 0.05,
+			"max": 6.91,
+			"per": "piece",
+			"from": 5
+		},
+		"corner bracket": {
+			"min": 0.24,
+			"max": 5.92,
+			"per": "piece",
+			"from": 2
+		},
+		"coupler": {
+			"min": 1.24,
+			"max": 19.8,
+			"per": "piece",
+			"from": 1
+		},
+		"e-stop": {
+			"min": 3.68,
+			"max": 58.84,
+			"per": "piece",
+			"from": 1
+		},
+		"end support": {
+			"min": 0.35,
+			"max": 5.63,
+			"per": "piece",
+			"from": 1
+		},
+		"extruder drive": {
+			"min": 20,
+			"max": 320,
+			"per": "piece",
+			"from": 1
+		},
+		"extrusion": {
+			"min": 2.99,
+			"max": 78.93,
+			"per": "metre",
+			"from": 2
+		},
+		"fan": {
+			"min": 1.86,
+			"max": 46.51,
+			"per": "piece",
+			"from": 2
+		},
+		"frame screw": {
+			"min": 0.05,
+			"max": 6.91,
+			"per": "piece",
+			"from": 5
+		},
+		"heated bed": {
+			"min": 27.5,
+			"max": 439.96,
+			"per": "piece",
+			"from": 1
+		},
+		"hotend": {
+			"min": 17.28,
+			"max": 467.68,
+			"per": "piece",
+			"from": 2
+		},
+		"idler": {
+			"min": 2.04,
+			"max": 32.71,
+			"per": "piece",
+			"from": 1
+		},
+		"lead nut": {
+			"min": 2.5,
+			"max": 39.96,
+			"per": "piece",
+			"from": 1
+		},
+		"lead screw": {
+			"min": 2,
+			"max": 47.96,
+			"per": "piece",
+			"from": 3
+		},
+		"motor screw": {
+			"min": 0.05,
+			"max": 6.91,
+			"per": "piece",
+			"from": 5
+		},
+		"power brick": {
+			"min": 5.08,
+			"max": 448.03,
+			"per": "piece",
+			"from": 3
+		},
+		"pulley": {
+			"min": 1.15,
+			"max": 31.96,
+			"per": "piece",
+			"from": 3
+		},
+		"rail": {
+			"min": 6.77,
+			"max": 108.27,
+			"per": "piece",
+			"from": 1
+		},
+		"rail screw": {
+			"min": 0.05,
+			"max": 6.91,
+			"per": "piece",
+			"from": 5
+		},
+		"t-nut": {
+			"min": 0.07,
+			"max": 1.14,
+			"per": "piece",
+			"from": 2
+		}
+	}
+}

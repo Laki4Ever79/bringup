@@ -7,10 +7,11 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs"
 import { homedir, tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import type { UsageRecord } from "./usage.ts"
+import { envPath } from "../env/paths.ts"
 
 // Under `node --test` (NODE_TEST_CONTEXT) the default is a temp file: tests that record usage don't touch the real ledger.
 export const ledgerPath = (env: Record<string, string | undefined> = process.env) =>
-	env.BRINGUP_SPEND_LEDGER ?? (env.NODE_TEST_CONTEXT ? join(tmpdir(), `bringup-test-spend-${process.pid}.jsonl`) : join(homedir(), ".bringup", "spend.jsonl"))
+	envPath("BRINGUP_SPEND_LEDGER", env) ?? (env.NODE_TEST_CONTEXT ? join(tmpdir(), `bringup-test-spend-${process.pid}.jsonl`) : join(homedir(), ".bringup", "spend.jsonl"))
 
 // BRINGUP_SPEND_CAP_USD, else capUsd in cap.json beside the ledger (a machine-wide setting no worktree's .env carries).
 export function spendCap(env: Record<string, string | undefined> = process.env): number | null {

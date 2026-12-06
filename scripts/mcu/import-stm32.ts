@@ -159,7 +159,7 @@ function main(only?: string) {
 		if (!existsSync(xmlPath)) throw new Error(`${ov.id}: ${xmlPath} missing (see the header of this script)`)
 		const profile = profileFromSt(readFileSync(xmlPath, "utf8"), ov)
 		writeFileSync(join(ROOT, "catalog/mcu", `${ov.id}.json`), JSON.stringify(profile, null, "\t") + "\n")
-		console.log(`${ov.id}: ${profile.pins.length} pins, ${Object.entries(profile.peripherals).map(([k, v]) => `${k} ${v.length}`).join(", ")}`)
+		console.log(`${ov.id}: ${profile.pins.length} pins, ${Object.entries(profile.peripherals).map(([k, v]) => `${k} ${Array.isArray(v) ? v.length : v.units}`).join(", ")}`)
 	}
 }
 

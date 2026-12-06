@@ -11,7 +11,7 @@ import { CORE_FIELDS, type AgentRole, type ContractValues, type FieldName, type 
 import type { Violation } from "../src/contract/consistency.ts"
 import { writeReport } from "../src/report.ts"
 import { readFileSync } from "node:fs"
-import { fixtureArtifacts, fixtureContract } from "./fixture.ts"
+import { fixtureArtifacts, fixtureContract, SETTLED_FIELDS, ownerOf } from "./fixture.ts"
 import { recorder, tempDir, waitFor } from "./helpers.ts"
 
 afterEach(() => new Promise((r) => setTimeout(r, 100)))
@@ -66,7 +66,7 @@ function run(o: { heedsLoop: boolean }) {
 		}],
 	}))
 	const v = fixtureContract().values
-	for (const f of CORE_FIELDS) write(f, v[f], f === "parts" ? "parts" : "architect")
+	for (const f of SETTLED_FIELDS) write(f, v[f], ownerOf(f))
 	// The architect's first move.
 	write("pins", sdaOn(10), "architect")
 	return { state, events, settled }
@@ -134,12 +134,12 @@ test("a violation that shows before a revision's rebuild and clears after it (a 
 	} }))
 	join(createBuilder({ kind: "firmware", inputs: ["parts", "pins"], build: async ({ revision }) => ({ ...a.firmware!, revision }) }))
 	const write = (field: FieldName, value: unknown) => {
-		const r = state.contract.propose({ field, value: value as ContractValues[FieldName], by: field === "parts" ? "parts" : "architect", baseVersion: state.contract.version(field) })
+		const r = state.contract.propose({ field, value: value as ContractValues[FieldName], by: ownerOf(field), baseVersion: state.contract.version(field) })
 		if (r.status !== "applied") throw new Error(r.status)
-		emit(makeEvent("contract.changed", desk.getId(), { field, version: r.version, revision: r.revision, by: field === "parts" ? "parts" : "architect" }), desk.getId())
+		emit(makeEvent("contract.changed", desk.getId(), { field, version: r.version, revision: r.revision, by: ownerOf(field) }), desk.getId())
 	}
 	const v = fixtureContract().values
-	for (const f of CORE_FIELDS) write(f, v[f])
+	for (const f of SETTLED_FIELDS) write(f, v[f])
 	await waitFor(() => state.artifacts.enclosure?.revision === state.contract.revision)
 	// The architect moves J1 back and forth, one revision at a time, each after the case has caught up (and before the
 	// design goes quiet).
@@ -168,9 +168,9 @@ test("a spend-cap stop stays for the run: a later change request is answered wit
 	join(createBuilder({ kind: "enclosure", inputs: ["outline", "connectors"], build: async ({ revision }) => ({ ...a.enclosure!, revision }) }))
 	join(createBuilder({ kind: "firmware", inputs: ["parts", "pins"], build: async ({ revision }) => ({ ...a.firmware!, revision }) }))
 	const v = fixtureContract().values
-	for (const f of CORE_FIELDS) {
-		const r = state.contract.propose({ field: f, value: v[f] as never, by: f === "parts" ? "parts" : "architect", baseVersion: 0 })
-		if (r.status === "applied") emit(makeEvent("contract.changed", desk.getId(), { field: f, version: r.version, revision: r.revision, by: f === "parts" ? "parts" : "architect" }), desk.getId())
+	for (const f of SETTLED_FIELDS) {
+		const r = state.contract.propose({ field: f, value: v[f] as never, by: ownerOf(f), baseVersion: 0 })
+		if (r.status === "applied") emit(makeEvent("contract.changed", desk.getId(), { field: f, version: r.version, revision: r.revision, by: ownerOf(f) }), desk.getId())
 	}
 	await waitFor(() => settled.length > 0)
 	assert.equal(settled[0].settled, true)
@@ -196,9 +196,9 @@ test("a needs-you stop lets the builds in flight finish before the run ends, as 
 	join(createBuilder({ kind: "enclosure", inputs: ["outline", "connectors"], build: async ({ revision }) => ({ ...a.enclosure!, revision }) }))
 	join(createBuilder({ kind: "firmware", inputs: ["parts", "pins"], build: async ({ revision }) => ({ ...a.firmware!, revision }) }))
 	const v = fixtureContract().values
-	for (const f of CORE_FIELDS) {
-		const r = state.contract.propose({ field: f, value: v[f] as never, by: f === "parts" ? "parts" : "architect", baseVersion: 0 })
-		if (r.status === "applied") emit(makeEvent("contract.changed", desk.getId(), { field: f, version: r.version, revision: r.revision, by: f === "parts" ? "parts" : "architect" }), desk.getId())
+	for (const f of SETTLED_FIELDS) {
+		const r = state.contract.propose({ field: f, value: v[f] as never, by: ownerOf(f), baseVersion: 0 })
+		if (r.status === "applied") emit(makeEvent("contract.changed", desk.getId(), { field: f, version: r.version, revision: r.revision, by: ownerOf(f) }), desk.getId())
 	}
 	await new Promise((r) => setTimeout(r, 50))
 	state.onNeedsYou!("a loop the one try didn't break")
@@ -228,9 +228,9 @@ test("a ping-pong on pins is judged every revision through its contract finding,
 		return r.status
 	}
 	const v = fixtureContract().values
-	for (const f of CORE_FIELDS) {
-		const r = state.contract.propose({ field: f, value: v[f] as never, by: f === "parts" ? "parts" : "architect", baseVersion: 0 })
-		if (r.status === "applied") emit(makeEvent("contract.changed", desk.getId(), { field: f, version: r.version, revision: r.revision, by: f === "parts" ? "parts" : "architect" }), desk.getId())
+	for (const f of SETTLED_FIELDS) {
+		const r = state.contract.propose({ field: f, value: v[f] as never, by: ownerOf(f), baseVersion: 0 })
+		if (r.status === "applied") emit(makeEvent("contract.changed", desk.getId(), { field: f, version: r.version, revision: r.revision, by: ownerOf(f) }), desk.getId())
 	}
 	// The architect points SDA at U9 (a part that isn't there: pin-part-missing, a plain contract check); the parts
 	// agent points it back at U2. Each move 40 ms after the last, well inside the board's 150 ms build.
@@ -287,7 +287,7 @@ test("a ping-pong whose finding comes from the board is judged while an unrelate
 		if (r.status === "applied") emit(makeEvent("contract.changed", desk.getId(), { field, version: r.version, revision: r.revision, by }), desk.getId())
 	}
 	const v = fixtureContract().values
-	for (const f of CORE_FIELDS) write(f, v[f], f === "parts" ? "parts" : "architect")
+	for (const f of SETTLED_FIELDS) write(f, v[f], ownerOf(f))
 	await waitFor(() => state.artifacts.enclosure !== undefined)
 	// The case starts its slow rebuild, and stays behind for the whole ping-pong.
 	write("connectors", v.connectors!.map((c) => ({ ...c, offsetMm: 16 })), "architect")

@@ -14,9 +14,9 @@
 //   4. Personal information: this machine's home path, user name and host name; the git user email of this checkout
 //      and of the global config; any e-mail address outside a short allow list; a private repository's name.
 // Findings name the file, the line and the kind, never the matched value.
-import { execFileSync } from "node:child_process"
+import { execFileSync, spawnSync } from "node:child_process"
 import { createHash } from "node:crypto"
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs"
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync } from "node:fs"
 import { homedir, hostname, tmpdir, userInfo } from "node:os"
 import { join, relative } from "node:path"
 import { findSecrets } from "../src/security/scrub.ts"
@@ -84,6 +84,18 @@ export function fileFindings(files: string[], sizes: Map<string, number>): Findi
 	return f
 }
 
+// Symbolic links committed under the folders Studio serves files from (docs/, examples/): refused, as Studio would serve
+// their targets (lead-6, 3 Dec 2026; the routes don't follow them either, src/tools/real-file.ts). `lsFiles` is
+// `git ls-files -s` output: mode 120000 is a link.
+export const SERVED_ROOTS = ["docs/", "examples/"]
+export function linkFindings(lsFiles: string): Finding[] {
+	return lsFiles
+		.split("\n")
+		.map((l) => /^120000 [0-9a-f]+ \d+\t(.+)$/.exec(l)?.[1])
+		.filter((f): f is string => f !== undefined && SERVED_ROOTS.some((r) => f.startsWith(r)))
+		.map((file) => ({ check: "files", file, what: "a symbolic link under a folder Studio serves" }))
+}
+
 // The personal values to look for, gathered from this machine. Never printed.
 export function personalNeedles(root: string): { what: string; re: RegExp }[] {
 	const n: { what: string; re: RegExp }[] = []
@@ -127,6 +139,25 @@ function allowList(root: string): Allowed[] {
 	return existsSync(p) ? (JSON.parse(readFileSync(p, "utf8")) as Allowed[]) : []
 }
 
+// The packed MCP server starts where a user starts it (BRI-137): from an empty folder, a fresh HOME, stdin closed (it
+// ends when its client goes). It must say where it runs and exit 0. The dependencies are the checkout's own (linked in
+// after the file checks), as npm would install them.
+export function startFindings(dir: string, root: string): Finding[] {
+	const empty = mkdtempSync(join(tmpdir(), "release-start-"))
+	try {
+		symlinkSync(join(root, "node_modules"), join(dir, "node_modules"), "dir")
+		const env: NodeJS.ProcessEnv = { PATH: process.env.PATH, HOME: empty, XDG_CONFIG_HOME: join(empty, ".config") }
+		const r = spawnSync(process.execPath, [join(dir, "bin", "bringup-mcp.js")], { cwd: empty, env, stdio: ["ignore", "pipe", "pipe"], timeout: 60_000, encoding: "utf8" })
+		const said = /runs in /.test(r.stderr ?? "")
+		if (r.status === 0 && said) return []
+		const lines = (r.stderr ?? "").trim().split("\n")
+		const tail = (lines.find((l) => /\b\w*Error\b/.test(l)) ?? lines.slice(-3).join(" | ")).slice(0, 300)
+		return [{ check: "start", what: `the packed server started from an empty folder ${r.error ? `failed (${r.error.message})` : `exited ${r.status ?? r.signal}`}${said ? "" : ' without "runs in"'}: ${tail}` }]
+	} finally {
+		rmSync(empty, { recursive: true, force: true })
+	}
+}
+
 export function releaseCheck(root: string): { files: number; bytes: number; findings: Finding[]; allowed: number } {
 	const work = mkdtempSync(join(tmpdir(), "release-check-"))
 	try {
@@ -137,11 +168,13 @@ export function releaseCheck(root: string): { files: number; bytes: number; find
 		const dir = join(out, "package")
 		const files = walk(dir).sort()
 		const sizes = new Map(files.map((file) => [file, statSync(join(dir, file)).size]))
-		const findings = [
+		const findings: Finding[] = [
 			...versionFindings(root),
+			...linkFindings(quiet("git", ["ls-files", "-s", "--", ...SERVED_ROOTS], root)),
 			...fileFindings(files, sizes),
 			...findSecrets(dir, files).map((h) => ({ check: "secrets", file: h.path, line: h.line, what: h.kind })),
 			...personalFindings(dir, files, personalNeedles(root)),
+			...startFindings(dir, root),
 		]
 		const allow = allowList(root)
 		const lineOf = (x: Finding) => (x.file && x.line && TEXT.test(x.file) ? readFileSync(join(dir, x.file), "utf8").split("\n")[x.line - 1] ?? "" : "")

@@ -1,11 +1,32 @@
 import type { Artifacts } from "../src/contract/consistency.ts"
-import type { ContractSnapshot } from "../src/contract/types.ts"
+import type { ContractSnapshot, FieldName } from "../src/contract/types.ts"
+import { priceBoardListed } from "../src/tools/cost.ts"
 
 // ESP32-C3 logger: the reference design used across tests and the mock run.
+// Priced like a settled design (pricing is mandatory in every design run): the cost from the dated JLCPCB listing.
 export function fixtureContract(): ContractSnapshot {
+	const c = unpricedFixture()
+	c.values.cost = priceBoardListed(c, () => new Date("2026-12-04T12:00:00Z"))!
+	c.versions.cost = 1
+	return c
+}
+
+// The fields a settled design has: the core ones and its cost (the parts agent prices every design).
+export const SETTLED_FIELDS: readonly FieldName[] = ["requirements", "outline", "connectors", "rails", "parts", "pins", "cost"]
+// Who proposes each: the parts agent its parts and the cost, the architect the rest.
+export const ownerOf = (f: string) => (f === "parts" || f === "cost" ? "parts" : "architect")
+
+// A test that changed the parts prices them again, as the parts agent does in a run (the cost from the dated listing).
+export function repriced<C extends ContractSnapshot>(c: C): C {
+	c.values.cost = priceBoardListed(c, () => new Date("2026-12-04T12:00:00Z")) ?? undefined
+	return c
+}
+
+// The same design before its parts agent priced it.
+export function unpricedFixture(): ContractSnapshot {
 	return {
 		revision: 6,
-		versions: { requirements: 1, outline: 1, connectors: 1, rails: 1, parts: 1, pins: 1, behavior: 0, model: 0, test: 0, case: 0, connectivity: 0, links: 0, motion: 0, mechanics: 0, assembly: 0, armTargets: 0, arm: 0, cncTargets: 0, cnc: 0 },
+		versions: { requirements: 1, outline: 1, connectors: 1, rails: 1, parts: 1, pins: 1, behavior: 0, model: 0, test: 0, case: 0, connectivity: 0, links: 0, motion: 0, mechanics: 0, assembly: 0, armTargets: 0, arm: 0, cncTargets: 0, cnc: 0, cost: 0 },
 		values: {
 			// Held at exactly 50 × 30 mm, so tests of other rules see one fixed board (a brief's "about" would be a limit).
 			requirements: { summary: "BLE temperature logger", peripherals: ["i2c-sensor", "usb-c"], batteryLifeDays: 180, size: { widthMm: 50, heightMm: 30, exact: true } },

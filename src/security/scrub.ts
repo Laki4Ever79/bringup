@@ -1,6 +1,7 @@
 // Secret scan: before a design is served publicly, find keys, private keys, .env files and Wi-Fi passwords in its files.
 import { createHash } from "node:crypto"
-import { closeSync, openSync, readSync, statSync } from "node:fs"
+import { closeSync, fstatSync, openSync, readSync, statSync } from "node:fs"
+import { isAscii } from "node:buffer"
 import { StringDecoder } from "node:string_decoder"
 import * as zlib from "node:zlib"
 import { constants as zc, gunzipSync, inflateRawSync } from "node:zlib"
@@ -365,36 +366,42 @@ function pwPlaceholder(v: string, quoted: boolean): boolean {
 }
 // Comments removed, so code after `/* x */` is judged and a commented-out assignment is not. A `/*` that never closes
 // takes the rest of the line (a multi-line comment starts there).
+// Whether stripComments walks the line (it has a comment's first character); STRIP_WALK_SHARE: the walk's cost per
+// character, as a share of a judged character's.
+const stripWalks = (text: string, lang: Lang) => lang !== "config" && (text.includes("/") || (lang === "py" && text.includes("#")))
+export const STRIP_WALK_SHARE = 3
 function stripComments(text: string, lang: Lang): string {
 	// Nothing to strip without a comment's first character (the loop below would copy the line as it is).
-	if (lang === "config" || (!text.includes("/") && !(lang === "py" && text.includes("#")))) return text
+	if (!stripWalks(text, lang)) return text
+	// What is kept is copied a stretch at a time, never a character at a time (S33-R1: a long line of many "/" cost
+	// about ten times plain text through per-character string building).
 	let out = ""
+	let start = 0
 	let i = 0
 	let q = ""
+	const py = lang === "py"
 	while (i < text.length) {
 		const c = text[i]
 		if (q) {
-			out += c
-			if (c === "\\" && i + 1 < text.length) out += text[++i]
-			else if (c === q) q = ""
-			i++
+			if (c === "\\" && i + 1 < text.length) i += 2
+			else {
+				if (c === q) q = ""
+				i++
+			}
 		} else if (c === '"' || c === "'") {
 			q = c
-			out += c
 			i++
 		} else if (c === "/" && text[i + 1] === "*") {
 			const e = text.indexOf("*/", i + 2)
 			if (e < 0) break
-			out += " "
+			out += text.slice(start, i) + " "
 			i = e + 2
+			start = i
 		} else if (c === "/" && text[i + 1] === "/" && (i === 0 || text[i - 1] !== ":")) break
-		else if (c === "#" && lang === "py") break
-		else {
-			out += c
-			i++
-		}
+		else if (c === "#" && py) break
+		else i++
 	}
-	return out
+	return out + text.slice(start, i)
 }
 // The value after `=`/`:`: a quoted string (also C-escaped `\"..\"` from -D flags), or, in config files, the rest of the
 // line minus a ` #` / ` ;` comment.
@@ -452,8 +459,10 @@ function passwordRule(raw: string, lang: Lang): boolean {
 	if (lang === "other" || COMMENT_LINE.test(raw)) return false
 	WORK.hinted++
 	const text = stripComments(raw, lang)
-	// A comment taken off is a pass over the line's characters.
+	// A comment taken off is a pass over the line's characters. A line the stripper walked and kept whole (a long line
+	// of "/", S33-R1) still cost that walk: about a third of a judged character each (measured, scrub-cost).
 	if (text !== raw) WORK.judged += raw.length
+	else if (stripWalks(raw, lang)) WORK.judged += Math.ceil(raw.length / STRIP_WALK_SHARE)
 	// WiFi.begin("ssid", "password"), WiFi.begin(ssid, "password"), WiFi.softAP("ap", "password"): the second literal.
 	// Each pattern below only where its literal part is (a cheap includes): a hinted line pays for the ones it can match.
 	const wb = text.includes("WiFi.") ? WIFI_CALL.exec(text) : null
@@ -511,11 +520,34 @@ function passwordRule(raw: string, lang: Lang): boolean {
 	return false
 }
 // user:password@host in a URL, unless the password is a placeholder.
-const URL_CREDS = /[a-z][a-z0-9+.-]{1,10}:\/\/[^\s:/@"'`<>]{1,64}:([^\s/@"'`<>]{3,64})@[\w.-]/gi
+// S33-R1: found by "://" first, each separator tried once (as the Telegram and Discord rules do): a scheme of 2 to 11
+// characters ([a-z][a-z0-9+.-]{1,10}) ends at it, then user:password@host from just after it. The regex alone retried
+// every start inside the scheme against 64 + 64 characters with no `@` (about ten times plain text). Each separator
+// tried is charged URL_TRY_JUDGED (WORK.judged), so a line of many is charged what it costs.
+const URL_AFTER = /[^\s:/@"'`<>]{1,64}:([^\s/@"'`<>]{3,64})@[\w.-]/y
+// One separator tried, in judged characters: the user:password@host attempt reads at most 64 + 1 + 64 + 2 characters
+// once (no retried starts); measured at about a sixth of that in judged characters' cost (test/scrub-cost).
+export const URL_TRY_JUDGED = 22
+const SCHEME_CHAR = /[A-Za-z0-9+.-]/
+const SCHEME_FIRST = /[A-Za-z]/
 function urlCreds(text: string): boolean {
 	if (!text.includes("://")) return false
-	URL_CREDS.lastIndex = 0
-	for (let m = URL_CREDS.exec(text), n = 0; m && n < 20; m = URL_CREDS.exec(text), n++) if (!pwPlaceholder(m[1], false) && !/^(?:pass|password|secret|user|username|token)$/i.test(m[1])) return true
+	let found = 0
+	for (let i = text.indexOf("://"); i >= 0 && found < 20; i = text.indexOf("://", i + 3)) {
+		// The scheme: the letters, digits and + . - just before "://", at most 11; one of them, at least 2 back from the
+		// separator, must be a letter for a scheme to start there.
+		let s = i
+		while (s > 0 && i - s < 11 && SCHEME_CHAR.test(text[s - 1])) s--
+		let letter = false
+		for (let k = s; k <= i - 2 && !letter; k++) letter = SCHEME_FIRST.test(text[k])
+		if (!letter) continue
+		WORK.judged += URL_TRY_JUDGED
+		URL_AFTER.lastIndex = i + 3
+		const m = URL_AFTER.exec(text)
+		if (!m) continue
+		found++
+		if (!pwPlaceholder(m[1], false) && !/^(?:pass|password|secret|user|username|token)$/i.test(m[1])) return true
+	}
 	return false
 }
 const PRIVATE_KEY = /-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----/
@@ -690,7 +722,8 @@ function scanFile(path: string, full: string, hits: SecretHit[], firstPerFile = 
 				yield buf.subarray(0, n)
 			}
 		}
-		scanChunks(path, langOf(path), chunks(), hits, firstPerFile)
+		// Its size, so a file read whole (one the scan opens up) is read into one buffer, not chunks joined (memory).
+		scanChunks(path, langOf(path), chunks(), hits, firstPerFile, fstatSync(fd).size)
 	} finally {
 		closeSync(fd)
 	}
@@ -721,6 +754,11 @@ function spentOnHold(n: number, pool: { left: number } | undefined): void {
 }
 // What the inflated file may be at most: the gzip trailer's ISIZE (the uncompressed size mod 2^32), checked against the
 // caps. The inflate is held to exactly that, so a trailer that lies small can't buy more work than it is charged for.
+// The decoder's output buffer for a decode whose size is known beforehand (a gzip's trailer, a zip member's or a zstd
+// frame's declared size): one buffer of that size, not 16 KB pieces joined at the end, which held the output twice at
+// its peak (memory, scan-memory brief). The output and the caps are the same: maxOutputLength still bounds it. Only
+// where the size is within the ratio caps (a .blend's frames are not: a tiny one may declare 64 MB, so it isn't used).
+const exactChunk = (n: number) => Math.max(n, 64)
 function gzipLimit(size: number, isize: number): number | null {
 	if (isize > GZ_MAX_OUT || isize > Math.max(GZ_RATIO * size, GZ_RATIO_FLOOR)) return null
 	return isize
@@ -737,7 +775,7 @@ export function inflateGzip(whole: Buffer, name: string, pool?: { left: number }
 	if (limit === null || (pool && limit > pool.left)) return { held: "too-large" }
 	if (pool) pool.left -= limit
 	try {
-		return { out: gunzipSync(whole, { maxOutputLength: Math.max(limit, 1) }) }
+		return { out: gunzipSync(whole, { maxOutputLength: Math.max(limit, 1), chunkSize: exactChunk(limit) }) }
 	} catch (e) {
 		// More than the trailer said (a trailer that lies, or several members): too large to check within what it was
 		// charged. A *.gz that won't inflate: unreadable. A file that only looked like a gzip is read as what it is.
@@ -1176,7 +1214,7 @@ export const looksGzip = (name: string, head: Buffer) => gzName(name) || gzipHea
 // bytes or their name, inside an archive too (audit S32: a backup.tar.xz holding a .env passed as a binary's strings).
 // The zstd reader the scan uses; undefined where Node has none (a zstd file is then held). Not exported (review M7): only
 // withoutZstd turns it off, for one synchronous call.
-const ZSTD: { decompress?: (b: Buffer, o: { maxOutputLength: number }) => Buffer } = {
+const ZSTD: { decompress?: (b: Buffer, o: { maxOutputLength: number; chunkSize?: number }) => Buffer } = {
 	decompress: typeof (zlib as Partial<typeof zlib>).zstdDecompressSync === "function" ? (b, o) => zlib.zstdDecompressSync(b, o) : undefined,
 }
 /** Runs `f` as a Node without zstd would (tests of that path); zstd is back when it returns. */
@@ -1288,7 +1326,11 @@ export function inflateZstd(whole: Buffer, pool?: { left: number }): { out: Buff
 	const parts: Buffer[] = []
 	try {
 		for (const f of frames.frames) {
-			const out = decompress(whole.subarray(f.at, f.end), { maxOutputLength: Math.max(f.size ?? left, 1) })
+			// A frame that declares more than is left is held before anything is allocated (S42: with another frame that
+			// declares no size, the total is unknown, so only this check stops a 25 KB file from allocating hundreds of MB).
+			if (f.size !== null && f.size > left) return (spentOnHold(parts.reduce((a, b) => a + b.length, 0), pool), { held: "too-large" })
+			const limit = Math.min(f.size ?? left, left)
+			const out = decompress(whole.subarray(f.at, f.end), { maxOutputLength: Math.max(limit, 1), chunkSize: f.size === null ? undefined : exactChunk(limit) })
 			if ((f.size !== null && out.length !== f.size) || out.length > left) return (spentOnHold(out.length + parts.reduce((a, b) => a + b.length, 0), pool), { held: f.size === null ? "too-large" : "unreadable" })
 			left -= out.length
 			parts.push(out)
@@ -1297,7 +1339,9 @@ export function inflateZstd(whole: Buffer, pool?: { left: number }): { out: Buff
 		spentOnHold(Math.min(declared ?? Infinity, gzipAllowance(whole.length), pool ? pool.left : Infinity), pool)
 		return { held: e instanceof RangeError ? "too-large" : "unreadable" }
 	}
-	const out = Buffer.concat(parts)
+	// One frame (the usual case): its output as it is, not copied (Buffer.concat always copies).
+	const out = parts.length === 1 ? parts[0] : Buffer.concat(parts)
+	parts.length = 0
 	if (pool) pool.left -= out.length
 	return { out }
 }
@@ -1325,8 +1369,10 @@ function blendFrames(whole: Buffer): { held: "too-large" | "unreadable" } | { fr
 	if (fr.total !== null && fr.total > BLEND_MAX_OUT) return { held: "too-large" }
 	let left = fr.total ?? BLEND_MAX_OUT
 	const one = (f: ZstdFrame): Buffer | { held: "too-large" | "unreadable" } => {
+		// As in inflateZstd (S42): a frame declaring more than is left is held before anything is allocated.
+		if (f.size !== null && f.size > left) return (spentOnHold(0, undefined), { held: "too-large" })
 		try {
-			const out = decompress(whole.subarray(f.at, f.end), { maxOutputLength: Math.max(f.size ?? left, 1) })
+			const out = decompress(whole.subarray(f.at, f.end), { maxOutputLength: Math.max(Math.min(f.size ?? left, left), 1) })
 			if ((f.size !== null && out.length !== f.size) || out.length > left) return (spentOnHold(out.length, undefined), { held: f.size === null ? "too-large" : "unreadable" })
 			left -= out.length
 			return out
@@ -1507,6 +1553,8 @@ function paxPath(b: Buffer): string | null | undefined {
 }
 
 const ZERO_BLOCK = Buffer.alloc(512)
+// What a reference to a buffer that is done with is set to, so it can be freed.
+const EMPTY = Buffer.alloc(0)
 // The offset of the first block from `off` on that isn't all zeros (or the end): read a megabyte at a time and compared
 // a whole block at once, so a tar of 31 MB of zero blocks costs milliseconds (audit S32, low 4).
 function skipZeroBlocks(read: Reader, off: number, size: number): number {
@@ -1585,7 +1633,7 @@ function memberBytes(m: Member, whole: Buffer, pool: { left: number }): { out: B
 	if (m.usize > pool.left) return { held: "too-large" }
 	pool.left -= m.usize
 	try {
-		const out = inflateRawSync(raw, { maxOutputLength: Math.max(m.usize, 1) })
+		const out = inflateRawSync(raw, { maxOutputLength: Math.max(m.usize, 1), chunkSize: exactChunk(m.usize) })
 		return out.length === m.usize ? { out } : (spentOnHold(out.length, undefined), { held: "unreadable" })
 	} catch {
 		spentOnHold(m.usize, undefined)
@@ -1612,13 +1660,25 @@ interface Depth { gzipped: boolean; inArchive: boolean; pool?: { left: number };
 /** Where a blob out of git storage is read from: as a file on its own, within the archive's pool (a top-level pack or
  * loose object gets an archive's). Inside storage already read once, as any member out of a compression. */
 const gitDepth = (d: Depth & { pool: { left: number } }): Depth => (d.git ? { ...d, gzipped: true, outer: false, names: undefined } : { gzipped: false, inArchive: false, pool: d.pool, git: true })
-function* unpack(whole: Buffer, name: string, d: Depth, sub: string): Generator<Piece> {
+// Memory: a buffer that is done with is let go before what comes next is read (the compressed input once it is inflated
+// and nothing reads it again, an inflated content once its pieces are read), so a decode's peak is its output plus one
+// piece's scan, not every layer at once. `whole` may come in a box (`{ b }`) the caller empties, so the caller's own
+// reference doesn't keep it.
+function* unpack(input: Buffer | { b: Buffer | null }, name: string, d: Depth, sub: string): Generator<Piece> {
+	let whole = Buffer.isBuffer(input) ? input : input.b!
+	if (!Buffer.isBuffer(input)) input.b = null
 	// A gzip inside a gzip: not inflated again, and not passed as clean.
 	if (d.gzipped && isGzip(whole)) return yield { sub, held: "unreadable" }
 	if (!d.gzipped && (gzName(name) || gzipHeader(whole))) {
 		const r = inflateGzip(whole, name, d.pool)
 		if (r && "held" in r) return yield { sub, held: r.held }
-		if (r) return yield* unpack(r.out, gzName(name) ? name.slice(0, -3) : name, { ...d, gzipped: true, outer: false }, sub)
+		if (r) {
+			// Nothing reads the gzip's own bytes again: only its content is read on.
+			whole = EMPTY
+			const box: { b: Buffer | null } = { b: r.out }
+			r.out = EMPTY
+			return yield* unpack(box, gzName(name) ? name.slice(0, -3) : name, { ...d, gzipped: true, outer: false }, sub)
+		}
 		// Began with the gzip magic but isn't one: read as what it is.
 		return yield { sub, name, data: whole }
 	}
@@ -1630,7 +1690,10 @@ function* unpack(whole: Buffer, name: string, d: Depth, sub: string): Generator<
 		if (brName(name)) {
 			const r = inflateBrotli(whole, d.pool)
 			if ("held" in r) return yield { sub, held: r.held }
-			return yield* unpack(r.out, name.slice(0, -3), { ...d, gzipped: true, outer: false }, sub)
+			whole = EMPTY
+			const box: { b: Buffer | null } = { b: r.out }
+			r.out = EMPTY
+			return yield* unpack(box, name.slice(0, -3), { ...d, gzipped: true, outer: false }, sub)
 		}
 		// Its own allowance within the outer pool, shared with what a git object in it holds (as a pack's is).
 		const own = { left: Math.min(gzipAllowance(whole.length), d.pool?.left ?? Infinity) }
@@ -1640,13 +1703,21 @@ function* unpack(whole: Buffer, name: string, d: Depth, sub: string): Generator<
 		if (r) {
 			// A git loose object: its content, without the object header, read as a file on its own (gitDepth), under the
 			// names its tree gives it when the archive has that tree.
-			const body = gitObjectBody(r.out)
-			if (body !== r.out) {
+			let out = r.out
+			r.out = EMPTY
+			let body = gitObjectBody(out)
+			if (body !== out) {
 				const inner = gitDepth({ ...d, pool: own })
-				for (const n of r.out.toString("latin1", 0, 5) === "blob " ? blobNames(d.names, name, body) : [name]) yield* unpack(body, n, inner, sub)
+				for (const n of out.toString("latin1", 0, 5) === "blob " ? blobNames(d.names, name, body) : [name]) yield* unpack(body, n, inner, sub)
 				if (d.pool) d.pool.left -= start - own.left
-			} else if (d.pool) d.pool.left -= start - own.left
-			if (body === r.out) yield* unpack(body, zzName(name) ? name.slice(0, -3) : name, { ...d, gzipped: true, outer: false, names: undefined }, sub)
+			} else {
+				if (d.pool) d.pool.left -= start - own.left
+				// The content let go before the zlib's own bytes are read as strings below.
+				const box: { b: Buffer | null } = { b: body }
+				out = body = EMPTY
+				yield* unpack(box, zzName(name) ? name.slice(0, -3) : name, { ...d, gzipped: true, outer: false, names: undefined }, sub)
+			}
+			out = body = EMPTY
 			// Then its own bytes as a binary's strings: zlib ignores what follows its stream, yet it is in the served file.
 			return yield { sub, name, data: whole, whole: true, strings: true }
 		}
@@ -1695,7 +1766,10 @@ function* unpack(whole: Buffer, name: string, d: Depth, sub: string): Generator<
 		}
 		const r = inflateZstd(whole, d.pool)
 		if ("held" in r) return yield { sub, held: r.held }
-		yield* unpack(r.out, zstdInner(name), { ...d, gzipped: true, outer: false }, sub)
+		// The content let go before the zstd's own bytes are read as strings below.
+		const box: { b: Buffer | null } = { b: r.out }
+		r.out = EMPTY
+		yield* unpack(box, zstdInner(name), { ...d, gzipped: true, outer: false }, sub)
 		// Then its own bytes, as a binary's strings (review I1): a skippable frame's payload is never inflated, yet it is in
 		// the served file in the clear.
 		return yield { sub, name, data: whole, whole: true, strings: true }
@@ -1808,6 +1882,34 @@ export function scanCost(full: string, size: number, out?: { decodes: boolean })
 	}
 }
 
+// The size of the pieces the text and strings scans are fed (CHUNK, as files are read and decoded content cut). Tests
+// set another (withScanChunk): a small one puts many chunk boundaries through every line and run, Infinity feeds a
+// file's bytes as one piece (a whole scan). What a file is (UTF-16, binary, opened up) is still decided on its first
+// CHUNK, so only the scan's own carry across boundaries is exercised. Findings must not depend on it (parity gate,
+// test/scan-parity.test.ts).
+const SCAN = { chunk: CHUNK }
+/** Runs `f` with the text and strings scans fed pieces of `n` bytes (Infinity: each file's bytes whole). */
+export function withScanChunk<T>(n: number, f: () => T): T {
+	const keep = SCAN.chunk
+	SCAN.chunk = n
+	try {
+		return f()
+	} finally {
+		SCAN.chunk = keep
+	}
+}
+// The chunks as read, re-cut to SCAN.chunk: as they are at CHUNK (production), joined at Infinity. A piece is used
+// before the next is read (a file's read buffer is reused).
+function* fed(chunks: Iterable<Buffer>): Generator<Buffer> {
+	const n = SCAN.chunk
+	if (n === CHUNK) return yield* chunks
+	if (n === Infinity) {
+		const all: Buffer[] = []
+		for (const b of chunks) all.push(Buffer.from(b))
+		return yield Buffer.concat(all)
+	}
+	for (const b of chunks) for (let i = 0; i < b.length; i += n) yield b.subarray(i, i + n)
+}
 function* bufferChunks(b: Buffer): Generator<Buffer> {
 	for (let i = 0; i < b.length; i += CHUNK) yield b.subarray(i, i + CHUNK)
 }
@@ -1840,7 +1942,9 @@ function nameHits(path: string, name: string, hits: SecretHit[]): void {
 
 // A gzip, zip or tar (opensUp) is read whole (up to GZ_MAX_IN) and each piece in it scanned as its own file; any other
 // file is streamed.
-function scanChunks(path: string, lang: Lang, chunks: Iterator<Buffer>, hits: SecretHit[], firstPerFile: boolean): void {
+// sizeHint: the file's size, when known: a file read whole is copied into one buffer of that size as it is read (the
+// chunks and their join held it twice); a file that turns out longer falls back to joining its chunks.
+function scanChunks(path: string, lang: Lang, chunks: Iterator<Buffer>, hits: SecretHit[], firstPerFile: boolean, sizeHint?: number): void {
 	const head = chunks.next()
 	const first = head.done ? Buffer.alloc(0) : head.value
 	// A compressed format the scan can't read: held at once, unread.
@@ -1848,12 +1952,25 @@ function scanChunks(path: string, lang: Lang, chunks: Iterator<Buffer>, hits: Se
 	if (opensUp(path, first, first.length < CHUNK)) {
 		const parts = [Buffer.from(first)]
 		let size = first.length
+		// One buffer of the file's size, filled as it is read (null once the file is longer than it said).
+		let into = sizeHint !== undefined && sizeHint > first.length && sizeHint <= GZ_MAX_IN ? Buffer.allocUnsafe(sizeHint) : null
+		if (into) parts[0].copy(into, 0)
 		for (let c = chunks.next(); !c.done; c = chunks.next()) {
 			size += c.value.length
 			if (size > GZ_MAX_IN) return void hits.push({ path, line: 0, kind: "too-large" })
-			parts.push(Buffer.from(c.value))
+			if (into && size <= into.length) c.value.copy(into, size - c.value.length)
+			else {
+				if (into) parts.splice(0, parts.length, Buffer.from(into.subarray(0, size - c.value.length)))
+				into = null
+				parts.push(Buffer.from(c.value))
+			}
 		}
-		const whole = Buffer.concat(parts)
+		if (into) parts.splice(0, parts.length, into.subarray(0, size))
+		into = null
+		// The file whole, then its chunks let go; unpack takes the only reference to it (the box), so once it has inflated
+		// a gzip or brotli nothing keeps the compressed bytes.
+		const box: { b: Buffer | null } = { b: parts.length === 1 ? parts[0] : Buffer.concat(parts) }
+		parts.length = 0
 		const before = hits.length
 		// One MAX_FILE_VALUES count for the whole file, shared by its members (audit S32, low 4): 200 members of 9,990
 		// values each are held as soon as the same text as one file is.
@@ -1862,25 +1979,25 @@ function scanChunks(path: string, lang: Lang, chunks: Iterator<Buffer>, hits: Se
 		// counted once already, and a hit it gives that is already listed (same path, line and kind) is the same hit.
 		const read = new WeakSet<Buffer>()
 		const key = (h: SecretHit) => `${h.path}\0${h.line}\0${h.kind}`
-		for (const p of fileContents(whole, path)) {
+		for (const p of unpack(box, path, { gzipped: false, inArchive: false }, "")) {
 			const at = path + p.sub + ("name" in p && p.name?.includes("\0unnamed.") ? UNNAMED_NOTE : "")
 			if (p.sub) nameHits(at, p.sub.slice(1), hits)
 			if ("held" in p) hits.push({ path: at, line: 0, kind: p.held })
 			else if ("frames" in p) {
 				const f = p.frames.next()
-				scanLeaf(at, langOf(p.name), f.done ? Buffer.alloc(0) : f.value, p.frames, hits, firstPerFile, values)
+				scanLeaf(at, langOf(p.name), f.done ? Buffer.alloc(0) : f.value, p.frames, hits, firstPerFile, values, true)
 				if (p.ended.held) hits.push({ path: at, line: 0, kind: p.ended.held })
 			} else if (p.whole && hits.length > before) continue // already held by what came out of it
-			else if (p.strings) scanStrings(at, bufferChunks(p.data), hits, firstPerFile)
+			else if (p.strings) scanStrings(at, fed(bufferChunks(p.data)), hits, firstPerFile)
 			else {
 				const again = read.has(p.data)
 				read.add(p.data)
 				const it = bufferChunks(p.data)
 				const f = it.next()
-				if (!again) scanLeaf(at, langOf(p.name), f.done ? Buffer.alloc(0) : f.value, it, hits, firstPerFile, values)
+				if (!again) scanLeaf(at, langOf(p.name), f.done ? Buffer.alloc(0) : f.value, it, hits, firstPerFile, values, true)
 				else {
 					const more: SecretHit[] = []
-					scanLeaf(at, langOf(p.name), f.done ? Buffer.alloc(0) : f.value, it, more, firstPerFile, { values: values.values })
+					scanLeaf(at, langOf(p.name), f.done ? Buffer.alloc(0) : f.value, it, more, firstPerFile, { values: values.values }, true)
 					const listed = new Set(hits.slice(before).map(key))
 					for (const h of more) if (!listed.has(key(h))) { listed.add(key(h)); hits.push(h) }
 				}
@@ -1894,21 +2011,37 @@ function scanChunks(path: string, lang: Lang, chunks: Iterator<Buffer>, hits: Se
 
 // One file's bytes as they are: UTF-16 text, a binary's strings, or text.
 // values: what is left of the synced file's MAX_FILE_VALUES (shared by an archive's members); a new count by default.
-function scanLeaf(path: string, lang: Lang, first: Buffer, chunks: Iterator<Buffer>, hits: SecretHit[], firstPerFile: boolean, values = { values: MAX_FILE_VALUES }): void {
+// stable: the chunks' bytes stay as they are while the file is read (a decoded content's pieces, not a reused read buffer),
+// so the text scan may keep a view on them instead of a copy (scanText).
+function scanLeaf(path: string, lang: Lang, first: Buffer, chunks: Iterator<Buffer>, hits: SecretHit[], firstPerFile: boolean, values = { values: MAX_FILE_VALUES }, stable = false): void {
 	const utf16 = utf16Of(first)
-	const rest = function* (): Generator<Buffer> {
-		yield first
-		for (let c = chunks.next(); !c.done; c = chunks.next()) yield c.value
-	}
+	const rest = (): Generator<Buffer> =>
+		fed(
+			(function* (): Generator<Buffer> {
+				yield first
+				for (let c = chunks.next(); !c.done; c = chunks.next()) yield c.value
+			})(),
+		)
 	if (utf16) return scanText(path, lang, rest(), hits, firstPerFile, utf16, values)
 	if (first.subarray(0, 8192).includes(0)) return scanStrings(path, rest(), hits, firstPerFile)
-	scanText(path, lang, rest(), hits, firstPerFile, "utf8", values)
+	scanText(path, lang, rest(), hits, firstPerFile, "utf8", values, stable)
 }
 
-function scanText(path: string, lang: Lang, chunks: Iterable<Buffer>, hits: SecretHit[], firstPerFile: boolean, enc: "utf8" | "le" | "be", file: { values: number }): void {
+function scanText(path: string, lang: Lang, chunks: Iterable<Buffer>, hits: SecretHit[], firstPerFile: boolean, enc: "utf8" | "le" | "be", file: { values: number }, stable = false): void {
 	const decoder = new StringDecoder(enc === "utf8" ? "utf8" : "utf16le")
 	let odd: Buffer | null = null // UTF-16BE: a chunk's last byte, waiting for its pair
-	let carry = ""
+	// The line not ended yet, as the pieces it came in (memory, scan-memory brief): a long line (a 16 MB line of a
+	// decoded stream) used to be joined to each new chunk and split again, a copy of the whole line per chunk (+120 MB
+	// at its peak); now it is joined once, when its end comes. The lines, their numbers and the work counted (WORK.lines,
+	// and overCap at the same points) are exactly what splitting carry + text on /\r?\n/ gave.
+	let pending: string[] = []
+	// Or, over stable bytes of UTF-8 text, the line not ended yet as a view on them when it is ASCII (then its bytes are its
+	// characters), decoded once when it ends: a 16 MB line of a decoded stream costs one string of it, not its chunks'
+	// strings and their join besides. Only while `pending` is empty, and the decoder holds no bytes of a character (clean:
+	// the last byte it was given was ASCII).
+	let view: { ab: ArrayBufferLike; start: number; end: number } | null = null
+	let clean = true
+	const viewText = (v: { ab: ArrayBufferLike; start: number }, end: number) => Buffer.from(v.ab, v.start, end - v.start).toString("latin1")
 	let line = 1
 	let start = true
 	for (let b of chunks) {
@@ -1918,22 +2051,69 @@ function scanText(path: string, lang: Lang, chunks: Iterable<Buffer>, hits: Secr
 			odd = b.length % 2 ? Buffer.from(b.subarray(b.length - 1)) : null
 			b = Buffer.from(b.subarray(0, b.length - (b.length % 2))).swap16()
 		}
+		// asc: the chunk's characters are its bytes, one each. joins: it goes on right where the view ends.
+		const asc = enc === "utf8" && stable && clean && isAscii(b)
+		const joins = asc && view !== null && view.ab === b.buffer && view.end === b.byteOffset
+		const nlByte = asc ? b.indexOf(10) : -1
+		if (asc && nlByte < 0 && (joins || (view === null && !pending.length))) {
+			if (view) view.end += b.length
+			else view = { ab: b.buffer, start: b.byteOffset, end: b.byteOffset + b.length }
+			if (b.length) start = false
+			overCap()
+			continue
+		}
+		// The line so far up to this chunk's first "\n", when the view reaches it; otherwise the view becomes a piece.
+		let head: string | undefined
+		if (view) {
+			if (joins) head = viewText(view, b.byteOffset + nlByte)
+			else pending.push(viewText(view, view.end))
+			view = null
+		}
+		if (enc === "utf8" && b.length) clean = b[b.length - 1] < 0x80
 		let text = decoder.write(b)
 		if (start && text) {
 			if (enc !== "utf8" && text.charCodeAt(0) === 0xfeff) text = text.slice(1)
 			start = false
 		}
-		const parts = (carry + text).split(/\r?\n/)
-		carry = parts.pop()!
-		WORK.lines += parts.length
+		const nl = text.indexOf("\n")
+		if (nl < 0) {
+			if (text) pending.push(text)
+			overCap()
+			continue
+		}
+		let count = 1
+		for (let i = text.indexOf("\n", nl + 1); i >= 0; i = text.indexOf("\n", i + 1)) count++
+		WORK.lines += count
 		overCap()
-		for (let k = 0; k < parts.length; k++) {
-			scanLine(path, line++, parts[k], hits, lang, file)
+		// A line ends at a "\n", a "\r" before it taken off (as /\r?\n/ does, also when the "\r" ended the last chunk).
+		const cut = (s: string) => (s.charCodeAt(s.length - 1) === 13 ? s.slice(0, -1) : s)
+		if (head === undefined) pending.push(text.slice(0, nl))
+		let first: string | undefined = cut(head ?? (pending.length === 1 ? pending[0] : pending.join("")))
+		pending = []
+		let from = nl + 1
+		for (let k = 0; k < count; k++) {
+			let l: string
+			if (first !== undefined) {
+				l = first
+				first = undefined
+			} else {
+				const i = text.indexOf("\n", from)
+				l = cut(text.slice(from, i))
+				from = i + 1
+			}
+			scanLine(path, line++, l, hits, lang, file)
 			if (firstPerFile && hits.length) return
 			if ((k & 1023) === 1023) overCap()
 		}
+		// The rest after the last "\n": a view when the chunk is ASCII (its character offsets are its byte offsets).
+		if (from < text.length) {
+			if (asc) view = { ab: b.buffer, start: b.byteOffset + from, end: b.byteOffset + b.length }
+			else pending.push(text.slice(from))
+		}
 	}
-	scanLine(path, line, carry + decoder.end(), hits, lang, file)
+	if (view) pending.push(viewText(view, view.end))
+	pending.push(decoder.end())
+	scanLine(path, line, pending.join(""), hits, lang, file)
 }
 
 // A binary's strings, as `strings` and `strings -el` list them: runs of printable ASCII (tab, CR, LF, space to ~), and
@@ -1967,10 +2147,113 @@ const printable = (c: number) => c === 9 || c === 10 || c === 13 || (c >= 0x20 &
 const PEM_BREAK = String.raw`(?:\\{1,2}[rn]|\\u000[aAdD]|[\r\n ])`
 const BIN_PRIVATE_KEY = new RegExp(String.raw`-----BEGIN [A-Z ]{0,40}PRIVATE KEY(?: BLOCK)?-----${PEM_BREAK}{1,8}(?:[\w-]{1,40}: [^\s\\]{0,200}${PEM_BREAK}{1,8}){0,4}(?:[A-Za-z0-9+=]|\\?\/){40}`)
 const STRING_MAX = 64 * 1024
-const STRING_OVERLAP = 1024
+// A long run's parts start STRING_STEP apart, as they always have (STRING_MAX less the 1024 they overlapped by), so the
+// parts and the hits' numbers in a run stay where they were; each part reaches STRING_OVERLAP past the next one's start
+// (STRING_PART). A piece of the carry starts STRING_CARRY_OVERLAP before the last one's end (scanStrings).
+const STRING_STEP = STRING_MAX - 1024
+const STRING_CARRY_OVERLAP = 2 * 1024
+
+// ---- How far a strings rule reaches (scan-memory brief) -------------------------------------------------------------
+// A run longer than STRING_MAX is judged in parts that overlap (scanStrings), so a match is seen whole only when the
+// overlap is at least the longest stretch any strings rule needs: its span. Derived from the rules' own patterns, never a
+// guessed number: the most characters a match can take, its lookarounds' context included, except at its end, where a
+// match cut short still matches (`sk-` and 20 characters is a key however long the key goes on), so the last element
+// counts its fewest repetitions and a trailing optional part none. An unbounded repeat anywhere else (`+` between two
+// literals) is Infinity: no overlap covers it. The text rules need none of this: each reads one line, and the scan carries
+// a line that isn't ended yet whole into the next chunk (scanText).
+interface Reach { min: number; max: number; witness: number; look?: true }
+/** The span of a pattern (see above): { max, witness }, `witness` what the overlap must cover. Understands what the
+ * scan's patterns use: literals, escapes, classes, groups, lookarounds, alternation, ?, *, + and {m}, {m,}, {m,n}. */
+export function patternSpan(source: string): { max: number; witness: number } {
+	let i = 0
+	const alt = (): Reach => {
+		const alts: Reach[] = [seq()]
+		while (source[i] === "|") {
+			i++
+			alts.push(seq())
+		}
+		return { min: Math.min(...alts.map((a) => a.min)), max: Math.max(...alts.map((a) => a.max)), witness: Math.max(...alts.map((a) => a.witness)) }
+	}
+	const atom = (): Reach => {
+		const c = source[i++]
+		if (c === "\\") {
+			const e = source[i++]
+			if (e === "b" || e === "B") return { min: 0, max: 0, witness: 0 }
+			if (e === "u") i += 4
+			else if (e === "x") i += 2
+			return { min: 1, max: 1, witness: 1 }
+		}
+		if (c === "[") {
+			while (source[i] !== "]") i += source[i] === "\\" ? 2 : 1
+			i++
+			return { min: 1, max: 1, witness: 1 }
+		}
+		if (c === "^" || c === "$") return { min: 0, max: 0, witness: 0 }
+		if (c !== "(") return { min: 1, max: 1, witness: 1 }
+		let look = false
+		if (source.startsWith("?:", i)) i += 2
+		else if (source.startsWith("?=", i) || source.startsWith("?!", i)) (i += 2), (look = true)
+		else if (source.startsWith("?<=", i) || source.startsWith("?<!", i)) (i += 3), (look = true)
+		else if (source.startsWith("?<", i)) i = source.indexOf(">", i) + 1
+		const inner = alt()
+		if (source[i++] !== ")") throw new Error(`patternSpan: unbalanced group in ${source}`)
+		// A lookaround matches nothing, but the characters it looks at are context the overlap must hold too.
+		return look ? { min: 0, max: inner.max, witness: inner.max, look: true } : inner
+	}
+	const quantifier = (): [number, number] => {
+		const c = source[i]
+		let q: [number, number] = [1, 1]
+		if (c === "?") q = [0, 1]
+		else if (c === "*") q = [0, Infinity]
+		else if (c === "+") q = [1, Infinity]
+		else if (c === "{") {
+			const m = /^\{(\d+)(,(\d*))?\}/.exec(source.slice(i))
+			if (!m) return q
+			i += m[0].length - 1
+			q = [Number(m[1]), m[2] === undefined ? Number(m[1]) : m[3] === "" ? Infinity : Number(m[3])]
+		} else return q
+		i++
+		if (source[i] === "?") i++ // lazy: the same reach
+		return q
+	}
+	const seq = (): Reach => {
+		const els: Reach[] = []
+		while (i < source.length && source[i] !== "|" && source[i] !== ")") {
+			const a = atom()
+			const [lo, hi] = quantifier()
+			const times = (n: number, k: number) => (n === 0 || k === 0 ? 0 : n * k)
+			// As the last element: its first lo - 1 repeats whole, the last one cut short (none when lo is 0).
+			els.push({ min: times(lo, a.min), max: times(hi, a.max), witness: lo === 0 ? 0 : times(lo - 1, a.max) + a.witness, look: a.look })
+		}
+		const max = els.reduce((n, e) => n + e.max, 0)
+		// From the end: lookarounds counted whole, optional parts dropped, then the last element that must match cut short.
+		let witness = 0, k = els.length - 1
+		for (; k >= 0 && (els[k].look || els[k].min === 0); k--) if (els[k].look) witness += els[k].max
+		if (k >= 0) witness += els[k].witness
+		for (let j = 0; j < k; j++) witness += els[j].max
+		return { min: els.reduce((n, e) => n + e.min, 0), max, witness }
+	}
+	const r = alt()
+	if (i !== source.length) throw new Error(`patternSpan: stopped at ${i} of ${source}`)
+	return { max: r.max, witness: r.witness }
+}
+/** The rules the strings scan runs (scanStrings: the provider rules and the private-key rule), each with its span. */
+export const STRINGS_RULES: { kind: SecretKind; source: string }[] = [...KEYS.map(([kind, re]) => ({ kind, source: re.source })), { kind: "private-key", source: BIN_PRIVATE_KEY.source }]
+// The one rule with an unbounded repeat in its middle: a Slack webhook's two ids (`[A-Z0-9]+` each). Real ones are 9 to 11
+// characters; no finite overlap covers the pattern as written, and narrowing it would change what it holds.
+export const STRINGS_UNBOUNDED: SecretKind[] = ["slack-webhook"]
+/** The overlap between the parts a long run is judged in: the longest span of a strings rule, the unbounded one aside. */
+export const STRING_OVERLAP = Math.max(...STRINGS_RULES.filter((r) => !STRINGS_UNBOUNDED.includes(r.kind)).map((r) => patternSpan(r.source).witness))
+// Never shorter than the parts were (STRING_MAX).
+const STRING_PART = Math.max(STRING_MAX, STRING_STEP + STRING_OVERLAP)
+/** The strings scan's overlaps, for the test that holds them to the rules' spans (test/scan-overlap.test.ts). */
+export const STRING_OVERLAPS = { part: STRING_PART - STRING_STEP, carry: STRING_CARRY_OVERLAP }
 // Streamed: the bytes after the chunk's last byte that is neither printable nor NUL may still be a run going on in the
 // next chunk (ASCII or UTF-16LE), so they wait; a piece longer than 2 × STRING_MAX is judged in parts that overlap by
-// STRING_OVERLAP, so no key is cut in two and memory stays bounded.
+// STRING_CARRY_OVERLAP, and a run longer than STRING_MAX in parts that overlap by STRING_OVERLAP (each at least the
+// longest span of a strings rule, the overlap test holds them to it), so no key is cut in two and memory stays bounded.
+// (Until the scan-memory brief a run's parts overlapped by 1024, short of the private-key rule's 1361 and a JWT's 1019
+// plus context: a key with long header lines across a part's end in a run past 64 KB could be missed.)
 function scanStrings(path: string, chunks: Iterable<Buffer>, hits: SecretHit[], firstPerFile: boolean): void {
 	let n = 0
 	const judge = (s: string): boolean => {
@@ -1987,8 +2270,8 @@ function scanStrings(path: string, chunks: Iterable<Buffer>, hits: SecretHit[], 
 	}
 	const judgeRuns = (piece: string): boolean => {
 		for (const r of printableRuns(piece))
-			for (let i = 0; ; i += STRING_MAX - STRING_OVERLAP) {
-				if (judge(r.slice(i, i + STRING_MAX))) return true
+			for (let i = 0; ; i += STRING_STEP) {
+				if (judge(r.slice(i, i + STRING_PART))) return true
 				if (i + STRING_MAX >= r.length) break
 			}
 		return false
@@ -2003,7 +2286,7 @@ function scanStrings(path: string, chunks: Iterable<Buffer>, hits: SecretHit[], 
 		carry = s.slice(end)
 		while (carry.length > 2 * STRING_MAX) {
 			if (judgeRuns(carry.slice(0, 2 * STRING_MAX))) return
-			carry = carry.slice(2 * STRING_MAX - 2 * STRING_OVERLAP)
+			carry = carry.slice(2 * STRING_MAX - STRING_CARRY_OVERLAP)
 		}
 	}
 	judgeRuns(carry)
@@ -2145,7 +2428,24 @@ const addWork = (to: ScanWork, from: ScanWork) => {
  * will not be served); an existing file that cannot be read gives an "unreadable" hit at line 0, so the scan fails closed.
  * `opts.work`, when given, gets the scan's work (workUnits' terms) added to it; `opts.onFile` is told the work so far
  * after each file (the scan worker reports it, so a batch that fails or times out is still charged what it did). */
-export function findSecrets(root: string, files: string[], opts: { firstPerFile?: boolean; work?: ScanWork; onFile?: (work: ScanWork) => void; caps?: number[] } = {}): SecretHit[] {
+type FindOpts = { firstPerFile?: boolean; work?: ScanWork; onFile?: (work: ScanWork) => void; caps?: number[] }
+/** The parity gate's hook (test/scan-parity.test.ts): while `sizes` holds chunk sizes, every findSecrets call is run again
+ * fed at each (withScanChunk) and throws when any hit (path, line, kind, file) differs from the call's own. The call's
+ * work, onFile and result are its own run's. Empty in production. */
+export const SCAN_PARITY: { sizes: number[] } = { sizes: [] }
+export function findSecrets(root: string, files: string[], opts: FindOpts = {}): SecretHit[] {
+	const hits = findSecretsOnce(root, files, opts)
+	if (!SCAN_PARITY.sizes.length) return hits
+	const keep = { ...WORK }
+	const show = (h: SecretHit[]) => JSON.stringify(h.map((x) => [x.path, x.line, x.kind, x.file ?? null]))
+	for (const n of SCAN_PARITY.sizes) {
+		const again = withScanChunk(n, () => findSecretsOnce(root, files, { firstPerFile: opts.firstPerFile, caps: opts.caps }))
+		if (show(again) !== show(hits)) throw new Error(`scan parity: fed in ${n}-byte chunks, the scan found ${show(again)}; at ${CHUNK}: ${show(hits)}`)
+	}
+	Object.assign(WORK, keep)
+	return hits
+}
+function findSecretsOnce(root: string, files: string[], opts: FindOpts): SecretHit[] {
 	WORK.bytes = WORK.lines = WORK.hinted = WORK.candidates = WORK.hits = WORK.judged = WORK.tails = 0
 	const hits: SecretHit[] = []
 	for (const [index, path] of files.entries()) {

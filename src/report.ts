@@ -163,8 +163,13 @@ export function sourcingLine(bomPath: string): string {
 	// the shop's answer or why it wasn't checked.
 	const robot = (bom as { robot?: RobotParts }).robot
 	if (robot) {
-		lines.push(`- Robot parts: ${robot.warn ? "needs attention: " : ""}${robot.summary}`)
-		if (robot.live) for (const l of robot.lines.filter((x) => x.status !== "in stock")) lines.push(`  - ${l.item} (${l.mpn}): ${l.status === "not checked" ? l.note : `${l.status} · ${l.note}`}`)
+		// A stepper machine's lines say who chose each part (src/cnc/parts-list.ts): how many Bringup chose by default, and
+		// the best picks that can't be had now with the alternative to order instead.
+		const machine = robot.lines.some((l) => l.why)
+		const byDefault = robot.lines.filter((l) => l.chosen === "default").length
+		lines.push(`- ${machine ? "Machine" : "Robot"} parts: ${robot.warn ? "needs attention: " : ""}${robot.summary}${machine ? ` · ${byDefault} of ${robot.lines.length} chosen for you (parts.md says why)` : ""}`)
+		for (const l of robot.lines.filter((x) => x.orderNow)) lines.push(`  - ${l.item} ${l.mpn}: ${l.status}; order now instead: ${l.orderNow!.mpn} (gives up: ${l.orderNow!.gives}), or wait`)
+		if (robot.live) for (const l of robot.lines.filter((x) => x.status !== "in stock" && !x.orderNow)) lines.push(`  - ${l.item} (${l.mpn}): ${l.status === "not checked" ? l.note : `${l.status} · ${l.note}`}`)
 		for (const n of robot.notes ?? []) lines.push(`  - Not fastened yet: ${n}`)
 	}
 	return lines.join("\n")
@@ -196,6 +201,10 @@ function followUps(f: { fieldsChanged: string[]; rounds: number }): string {
 	return `then ${rounds} changed ${f.fieldsChanged.join(", ") || "nothing"}`
 }
 
+// The bought parts' total before and after a request (BRI-141 phase 3): src/timeline/cost-words.js, shared with Studio.
+import { costCell } from "./timeline/cost-words.js"
+export { costCell }
+
 // The engineer's mid-run change requests and what each one rippled through (the same rows as ripples.json).
 export function changeRequestsSection(outDir: string): string[] {
 	const ripples = changeRipples(readTrace(outDir))
@@ -203,13 +212,12 @@ export function changeRequestsSection(outDir: string): string[] {
 	return [
 		`## Change requests`,
 		``,
-		`| Request | Fields changed | Woken | Consistent again | After it |`,
-		`|---|---|---|---|---|`,
+		...(ripples.some((r) => r.cost) ? [`| Request | Fields changed | Woken | Consistent again | After it | Bought parts |`, `|---|---|---|---|---|---|`] : [`| Request | Fields changed | Woken | Consistent again | After it |`, `|---|---|---|---|---|`]),
 		...ripples.map((r) => {
 			// A request that changed nothing says why when a proposal was refused (not done, not silently "settled").
 			const why = r.refused?.length ? `: **not done**, refused: ${r.refused.map((x) => `${x.field} (${x.by}): ${x.reason}`).join("; ")}` : ""
 			const again = r.durationMs !== null ? `${(r.durationMs / 1000).toFixed(1)} s` : r.fieldsChanged.length === 0 ? `nothing changed${why}` : "not reached"
-			return `| ${cell(r.text)} | ${r.fieldsChanged.join(", ") || "none"} | ${r.woke.join(", ") || "none"} (${r.woke.length} of ${r.woke.length + r.checked.length + r.stayedIdle.length}${r.checked.length > 0 ? `; ${r.checked.length} more checked, no change: ${r.checked.join(", ")}` : ""}) | ${again} | ${followUps(r.reviewFollowUps)} |`
+			return `| ${cell(r.text)} | ${r.fieldsChanged.join(", ") || "none"} | ${r.woke.join(", ") || "none"} (${r.woke.length} of ${r.woke.length + r.checked.length + r.stayedIdle.length}${r.checked.length > 0 ? `; ${r.checked.length} more checked, no change: ${r.checked.join(", ")}` : ""}) | ${again} | ${followUps(r.reviewFollowUps)} |${ripples.some((x) => x.cost) ? ` ${costCell(r.cost)} |` : ""}`
 		}),
 		``,
 	]

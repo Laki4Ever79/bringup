@@ -59,10 +59,17 @@ export interface CncAxis {
 }
 
 interface SpecBase {
+	// The mechanics agent's own picks, {item: catalog mpn} (BRI-141: a part over budget or out of stock); the parts list
+	// takes one only when it meets the design (src/cnc/parts-list.ts).
+	partPicks?: Record<string, string>
 	// Exactly CNC_AXES, in that order.
 	axes: CncAxis[]
 	// The machine's power input: a mains DC brick.
-	input: { kind: "dc-brick"; volts: number; amps: number }
+	// The supply (BRI-141 phase 2b, the user's "Offer both"): "dc-brick", a desktop brick on a DC plug (the default: no
+	// mains wiring), or "enclosed-psu", an enclosed supply (LRS-350-24 class) on screw terminals, its mains side wired by the
+	// builder from a fused, switched IEC inlet with the frame earthed. Only when the brief says the builder wires mains,
+	// asks for the cheapest build, or its budget needs the saving (checks.ts supplyChoiceChecks).
+	input: { kind: "dc-brick" | "enclosed-psu"; volts: number; amps: number }
 	// The frame on the desk: [width, depth] and height, mm.
 	frame: { footprintMm: [number, number]; heightMm: number }
 	// The controller's board(s) and where they sit on the frame.
@@ -79,9 +86,21 @@ export interface MillSpec extends SpecBase {
 }
 // A printer: the hotend (its heater cartridge, watts and top temperature), the heated bed (24 V only: nothing on mains),
 // the extruder's motor and driver (a fourth stepper, its steps per mm), the two fans, and Marlin.
+// The least heater power a stated hotend target needs. ESTIMATES, not measured: a hotend's block, nozzle and cartridge
+// take ~12 J/K and lose ~8 W at print temperature; melting filament takes ~0.4 W per mm³/s (PLA: 1.24 g/cm³ × ~1.8 J/(g·K)
+// × ~180 K). So 200 °C in 90 s needs ~8 + 12 × 175 / 90 ≈ 31 W.
+export const HOTEND_J_PER_K = 12, HOTEND_LOSS_W = 8, MELT_W_PER_MM3S = 0.4
+export function hotendMinWatts(h: { heatUpS?: number; flowMm3S?: number }, printC: number, roomC = 25): number {
+	const heat = h.heatUpS ? HOTEND_LOSS_W + (HOTEND_J_PER_K * (printC - roomC)) / h.heatUpS : 0
+	const melt = h.flowMm3S ? HOTEND_LOSS_W + MELT_W_PER_MM3S * h.flowMm3S : 0
+	return Math.ceil(Math.max(heat, melt))
+}
 export interface PrintSpec extends SpecBase {
 	process: "print"
-	hotend: { heater: string; watts: number; maxC: number; thermistor: string }
+	// watts: the heater power the supply and the board's switch are sized for (the most the hotend may draw). heatUpS /
+	// flowMm3S: a stated target (seconds from room temperature to the print temperature; melt rate). Without one the
+	// hotend picked is the cheapest meeting maxC and the volts (BRI-141 phase 2b); with one, the cheapest that also meets it.
+	hotend: { heater: string; watts: number; maxC: number; thermistor: string; heatUpS?: number; flowMm3S?: number }
 	bed: { heater: string; watts: number; volts: number; maxC: number; sizeMm: [number, number]; thermistor: string }
 	extruder: { motor: string; stepsPerMm: number; driver: { currentA: number; microsteps: number; uartAddr: number } }
 	fans: { hotend: string; part: string }

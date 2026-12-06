@@ -11,9 +11,12 @@
 //   - the spindle's terminal (2 pins POS NEG): POS on the e-stop's switched rail (or the motor rail without one), NEG on
 //     the MOSFET's drain;
 //   - the e-stop's plug (role estop): LOOP on the e-stop switch's gate loop;
+//   - a printer's heater switches (roles heater-hotend, heater-bed): G on the heater's gate, D on its minus lead, S on GND;
+//     the hotend's plug (role hotend-plug) and the bed's (role bed-power-plug, two contacts a side) between the heaters'
+//     rail and that lead; each fan's plug (role fan, the hotend's fan first) between the rail and its switch's drain;
 //   - the drivers' UART TX resistor (the part at the far end of STEPPER_UART_TX): its other pin on the line.
 import type { ContractSnapshot, Part } from "../contract/types.ts"
-import { cncMotors, isBrickJack, motorSupplyRail, switchedRail } from "./board.ts"
+import { BED_P_NET, cncMotors, FANS, fanSupplyRail, HEATERS, heaterSupplyRail, isBrickJack, motorSupplyRail, switchedRail } from "./board.ts"
 import { motorLabels } from "./signal-ends.ts"
 
 const same = (pins: string[], want: string[]) => pins.length === want.length && want.every((p) => pins.includes(p))
@@ -28,6 +31,11 @@ export function withCncWiring(parts: Part[], s: ContractSnapshot): { parts: Part
 	const plugLabel = (p: Part) => /^@(.+)_A1$/.exec(p.nets?.A1 ?? "")?.[1]
 	const freeLabels = motors.map((m) => m.label).filter((l) => !parts.some((p) => plugLabel(p) === l))
 	const txEnd = (ctx.values.pins ?? []).find((p) => p.signal === "STEPPER_UART_TX")
+	// A printer's heaters and fans (board.ts HEATERS, FANS), on the e-stop's switched rail when there is one.
+	const heatRail = ctx.values.cnc?.process === "print" ? heaterSupplyRail(ctx) : null
+	const bedFused = (ctx.values.parts ?? []).some((p) => p.role === "bed-fuse")
+	const fanRail = ctx.values.cnc?.process === "print" ? fanSupplyRail(ctx) : null
+	const fanPlugs = parts.filter((p) => p.role === "fan")
 	const filled: string[] = []
 	const out = parts.map((p) => {
 		const want: Record<string, string> = {}
@@ -39,6 +47,13 @@ export function withCncWiring(parts: Part[], s: ContractSnapshot): { parts: Part
 			for (const pin of p.pins) want[pin] = /^G/.test(pin) ? "@SPINDLE_GATE" : /^D/.test(pin) ? "@SPINDLE_N" : sensed ? "@SPINDLE_SHUNT" : "GND"
 		else if (p.role === "connector" && same(p.pins, ["POS", "NEG"]) && spindleSwitch && spindleRail) Object.assign(want, { POS: spindleRail, NEG: "@SPINDLE_N" })
 		else if (p.role === "estop" && p.pins.includes("LOOP")) want.LOOP = "@ESTOP_LOOP"
+		else if (heatRail && HEATERS.some((h) => h.role === p.role)) {
+			const h = HEATERS.find((x) => x.role === p.role)!
+			for (const pin of p.pins) want[pin] = /^G/.test(pin) ? `@${h.gate}` : /^D/.test(pin) ? `@${h.drain}` : "GND"
+		} else if (heatRail && p.role === "hotend-plug") Object.assign(want, { POS: `@${heatRail}`, NEG: "@HOTEND_N" })
+		else if (heatRail && p.role === "bed-power-plug") for (const pin of p.pins) want[pin] = /^P/.test(pin) ? (bedFused ? `@${BED_P_NET}` : `@${heatRail}`) : "@BED_N"
+		else if (heatRail && p.role === "bed-fuse") Object.assign(want, { IN: `@${heatRail}`, OUT: `@${BED_P_NET}` })
+		else if (fanRail && p.role === "fan" && FANS[fanPlugs.indexOf(p)]) Object.assign(want, { POS: `@${fanRail}`, NEG: `@${FANS[fanPlugs.indexOf(p)].drain}` })
 		else if (txEnd && p.ref === txEnd.partRef && p.role === "resistor" && p.pins.length === 2) {
 			const other = p.pins.find((x) => x !== txEnd.partPin)
 			if (other) want[other] = "@STEPPER_UART"
@@ -60,10 +75,12 @@ const BRICK_JACK = "DC-091-A250"
 // The brick's jack: the catalog's smallest-rated input connector (a VIN pin) that carries the brick's current at its
 // volts: the DC-091-A250 barrel jack (8 A) for the CNC's 6.67 A brick, the DLL-5566-6A Mini-Fit header (3 × 9 A) for the
 // printer's 11.67 A one. The barrel jack when the catalog lists no input or nothing rated for it.
-export function brickJackFor(s: ContractSnapshot, catalog: (Part & { ratedA?: number; ratedV?: number })[]): string {
+// An enclosed supply's: the catalog's screw terminal (terminal "screw") rated for its current (BRI-141 phase 2b).
+export function brickJackFor(s: ContractSnapshot, catalog: (Part & { ratedA?: number; ratedV?: number; terminal?: string })[]): string {
 	const want = s.values.cnc?.input
 	if (!want) return BRICK_JACK
-	const fits = catalog.filter((c) => isBrickJack(c) && (c.ratedA ?? 0) >= want.amps && (c.ratedV ?? 0) >= want.volts).sort((a, b) => (a.ratedA ?? 0) - (b.ratedA ?? 0))
+	const screw = want.kind === "enclosed-psu"
+	const fits = catalog.filter((c) => isBrickJack(c) && (c.terminal === "screw") === screw && (c.ratedA ?? 0) >= want.amps && (c.ratedV ?? 0) >= want.volts).sort((a, b) => (a.ratedA ?? 0) - (b.ratedA ?? 0))
 	return fits[0]?.mpn ?? BRICK_JACK
 }
 const PLUGS: { mpn: string; prefix: string; has: (p: Part) => boolean; count: (s: ContractSnapshot) => number; why: string }[] = [

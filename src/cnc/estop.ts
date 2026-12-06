@@ -78,8 +78,13 @@ export function estopChecks(values: Partial<ContractValues>, cat: { mech: MechCa
 	if (!plug) bad(`the e-stop switch ${sw.ref} has no plug for the button's NC contact: add the e-stop's plug (catalog role estop, B2B-XH-A-R(LF)(SN), LOOP on @ESTOP_LOOP)`)
 	const entry = ((cat.boardParts ?? []) as SwitchEntry[]).find((x) => x.mpn === sw.mpn && x.gate)
 	if (!entry) return out
-	const f = estopFigures(values, entry)
-	if (!f) return out
+	const f0 = estopFigures(values, entry)
+	if (!f0) return out
+	// A printer's heater supply switch (role heater-supply-switch) hangs its own gate divider on the same NC loop: the
+	// contact carries both dividers' current (its gate and turn-off judged by print-checks.ts with the heaters').
+	const extra = parts.filter((p) => p.role === "heater-supply-switch").map((p) => ((cat.boardParts ?? []) as SwitchEntry[]).find((x) => x.mpn === p.mpn && x.gate)).flatMap((e) => (e ? [estopFigures(values, e)] : [])).filter((x): x is EstopFigures => x !== null)
+	const sumMa = (k: "min" | "max") => Math.round((f0.loopMa[k] + extra.reduce((a, x) => a + x.loopMa[k], 0)) * 100) / 100
+	const f = { ...f0, loopMa: { min: sumMa("min"), max: sumMa("max") } }
 	if (stop.minLoadMa !== undefined && f.loopMa.min < stop.minLoadMa) bad(`the e-stop's gate loop carries ${f.loopMa.min} mA at the brick's low end, under the ${stop.mpn}'s ${stop.minLoadMa} mA minimum load (its contact needs that current to stay reliable): a smaller gate divider`)
 	if (stop.dcResistiveA !== undefined && f.loopMa.max / 1000 > stop.dcResistiveA) bad(`the e-stop's gate loop carries ${f.loopMa.max} mA, over the ${stop.mpn}'s ${stop.dcResistiveA} A rating`)
 	if (f.vgsMaxV > entry.vgsMaxV) bad(`${sw.ref} ${sw.mpn}'s gate sees ${f.vgsMaxV} V at the brick's high end, over its ${entry.vgsMaxV} V maximum`)

@@ -9,7 +9,7 @@ import { execFileSync } from "node:child_process"
 import { existsSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
-import { DC091_FOOTPRINT, DDA_FOOTPRINT, IMU_FOOTPRINT, MIC_FOOTPRINT, MODULES, ownFootprint, padOffset, SHT4X_FOOTPRINT, SHTC3_FOOTPRINT, SO8_AOS_FOOTPRINT, SO8E_FOOTPRINT, SOT23_5_FOOTPRINT, SY8368_FOOTPRINT, XT60_FOOTPRINT } from "../src/codegen/circuit.ts"
+import { DC091_FOOTPRINT, D36V50_OFFBOARD_FOOTPRINT, DDA_FOOTPRINT, MINIFIT4_FOOTPRINT, MINIFIT6_FOOTPRINT, IMU_FOOTPRINT, MIC_FOOTPRINT, MODULES, ownFootprint, padOffset, SHT4X_FOOTPRINT, SHTC3_FOOTPRINT, SO8_AOS_FOOTPRINT, SO8E_FOOTPRINT, SOT23_5_FOOTPRINT, SY8368_FOOTPRINT, XT60_FOOTPRINT } from "../src/codegen/circuit.ts"
 import { detectEnvironment } from "../src/tools/env.ts"
 import { tempDir } from "./helpers.ts"
 
@@ -24,7 +24,7 @@ const MAX_PINS = 80
 test("every own footprint's pads sit where the placer computes them, at every quarter turn", { skip: !(existsSync(bun) && existsSync(core)) && "tscircuit core or bun missing", timeout: 300_000 }, () => {
 	// And the footprinter's dual-row strings the catalog uses: padOffset is their pad centre since 29 Nov 2026 (it was ±w/2).
 	const dualRow = ["tssop16_w4.3mm_p0.65mm_pl1.5mm_pw0.45mm_thermalpad2.46mmx2.31mm", "tssop28_w4.5mm_p0.65mm_pl1.35mm_pw0.4mm", "lqfp48_w7.5mm_h7.5mm_p0.5mm_pl1.2mm_pw0.3mm", "lqfp64_w10.5mm_h10.5mm_p0.5mm_pl1.2mm_pw0.3mm", "lqfp32_w7.6mm_h7.6mm_p0.8mm_pl1.2mm_pw0.45mm", "lqfp32_w7.5mm_h7.5mm_p0.8mm_pl1.2mm_pw0.5mm", "soic16_w6.95mm_p1.27mm_pl1.55mm_pw0.6mm", "soic8_w6.95mm_p1.27mm_pl1.55mm_pw0.6mm"]
-	const footprints = [IMU_FOOTPRINT, MIC_FOOTPRINT, SO8E_FOOTPRINT, DDA_FOOTPRINT, XT60_FOOTPRINT, SY8368_FOOTPRINT, DC091_FOOTPRINT, SHT4X_FOOTPRINT, SHTC3_FOOTPRINT, SO8_AOS_FOOTPRINT, SOT23_5_FOOTPRINT, ...dualRow, ...Object.keys(MODULES)]
+	const footprints = [IMU_FOOTPRINT, MIC_FOOTPRINT, SO8E_FOOTPRINT, DDA_FOOTPRINT, XT60_FOOTPRINT, SY8368_FOOTPRINT, DC091_FOOTPRINT, MINIFIT6_FOOTPRINT, MINIFIT4_FOOTPRINT, D36V50_OFFBOARD_FOOTPRINT, SHT4X_FOOTPRINT, SHTC3_FOOTPRINT, SO8_AOS_FOOTPRINT, SOT23_5_FOOTPRINT, ...dualRow, ...Object.keys(MODULES)]
 	const expected: Record<string, Record<string, { x: number; y: number }>> = {}
 	const cases: string[] = []
 	for (const fp of footprints) {

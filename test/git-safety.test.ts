@@ -6,11 +6,13 @@ import { test } from "node:test"
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs"
-import { join, resolve } from "node:path"
+import { dirname, join, resolve } from "node:path"
 import { commitPaths, ensureRepo, gitArgs, hasGit, lastBringupCommit, showAt } from "../src/runner/git.ts"
 import { commitHistory } from "../src/runner/history-repo.ts"
 import { readLibrary } from "../src/parts-library/library.ts"
 import { LIBRARY_DIR } from "../src/brand/names.js"
+import { installDomain } from "../src/setup/domains.ts"
+import { VENV } from "../src/tools/env.ts"
 import { tempDir } from "./helpers.ts"
 
 const plain = (dir: string, ...a: string[]) => execFileSync("git", ["-C", dir, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", ...a], { stdio: "ignore" })
@@ -76,12 +78,33 @@ test("history, linked and library git calls never run a repo's fsmonitor or hook
 	assert.equal(existsSync(t.hook), true, "plain git commit runs hooks")
 })
 
+const SAFE_FETCH = ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "protocol.file.allow=never"]
+
 test("a fetch or clone refuses file:// transports; every call switches fsmonitor and hooks off", () => {
 	assert.deepEqual(gitArgs(["status"]), ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "status"])
-	assert.deepEqual(gitArgs(["clone", "u", "d"], { fetch: true }).slice(0, 6), ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "protocol.file.allow=never"])
-	const domains = readFileSync(resolve(import.meta.dirname, "../src/setup/domains.ts"), "utf8")
-	assert.match(domains, /gitArgs\(\["clone", [^\]]*\], \{ fetch: true \}\)/)
-	assert.match(domains, /gitArgs\(\["-C", tmp, "submodule", [^\]]*\], \{ fetch: true \}\)/)
+	assert.deepEqual(gitArgs(["clone", "u", "d"], { fetch: true }).slice(0, 6), SAFE_FETCH)
+})
+
+// By what setup runs, not by how its source is written (a regex over domains.ts broke when Marlin's tagged clone moved
+// the arguments into a variable, BRI-139): each clone and submodule fetch of a pinned source goes out with the flags.
+test("setup's pinned clones and submodule fetches (Marlin's tagged clone, grblHAL's submodules) run with the fetch flags", async () => {
+	for (const domain of ["marlin", "grblhal"] as const) {
+		const home = tempDir()
+		mkdirSync(dirname(join(home, VENV.pio)), { recursive: true })
+		writeFileSync(join(home, VENV.pio), "")
+		const net: string[][] = []
+		const exec = async (cmd: string, args: string[]) => {
+			if (cmd !== "git") return 0
+			if (args.includes("clone") || args.includes("submodule")) net.push(args)
+			if (args.includes("clone")) mkdirSync(args.at(-1)!, { recursive: true })
+			return 0
+		}
+		// What comes after the clone (grblHAL's simulator download) is refused here: only the git calls are under test.
+		await installDomain(domain, { home, exec, log: () => {}, fetch: (async () => { throw new Error("offline") }) as never }).catch(() => {})
+		assert.ok(net.some((a) => a.includes("clone")), `${domain} clones`)
+		if (domain === "grblhal") assert.ok(net.some((a) => a.includes("submodule")), "grblHAL fetches its submodules")
+		for (const a of net) assert.deepEqual(a.slice(0, 6), SAFE_FETCH, `${domain}: git ${a.slice(6).join(" ")}`)
+	}
 })
 
 // The class: no git spawned anywhere in src/ but through gitArgs.

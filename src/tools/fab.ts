@@ -26,6 +26,9 @@ const layersOf = (pcb: string) => (existsSync(pcb) && /\(\d+ "In1\.Cu"/.test(rea
 const TIMEOUT_MS = 120_000
 
 const quote = (s: string) => `"${s.replace(/"/g, '""')}"`
+// A cell a spreadsheet would read as a formula (= + - @, or a leading tab or CR) gets a leading ' so it stays text: a
+// public design's bom.csv opened in a spreadsheet runs nothing (lead-6, 3 Dec 2026).
+export const csvCell = (s: string) => (/^[=+\-@\t\r]/.test(s) ? `'${s}` : s)
 const naturalRef = (a: string, b: string) => a.localeCompare(b, "en", { numeric: true })
 
 // JLC BOM: one row per distinct part, its designators comma-joined.
@@ -38,7 +41,7 @@ export function bomCsv(parts: BoardPart[]): string {
 	const rows = [...groups.values()].map((g) => {
 		const first = g[0]
 		const refs = g.map((p) => p.ref).sort(naturalRef).join(",")
-		return [first.value ?? first.mpn, refs, first.footprint, first.lcsc ?? ""].map(quote).join(",")
+		return [first.value ?? first.mpn, refs, first.footprint, first.lcsc ?? ""].map((c) => quote(csvCell(c))).join(",")
 	})
 	return ["Comment,Designator,Footprint,LCSC Part #", ...rows.sort((a, b) => naturalRef(a.split(",")[1], b.split(",")[1]))].join("\n") + "\n"
 }
@@ -70,7 +73,8 @@ export function cplCsv(posCsv: string): string {
 	const rows = lines.filter(Boolean).map(csvRow).filter((f) => (f[col.Ref] ?? "").trim() !== "").map((f) => {
 		const rot = ((Number(f[col.Rot]) % 360) + 360) % 360
 		const side = f[col.Side] === "bottom" ? "Bottom" : "Top"
-		return `${f[col.Ref]},${+Number(f[col.PosX]).toFixed(4)}mm,${+Number(f[col.PosY]).toFixed(4)}mm,${side},${+rot.toFixed(2)}`
+		const ref = f[col.Ref]
+		return `${/^[A-Za-z0-9_]+$/.test(ref) ? ref : quote(csvCell(ref))},${+Number(f[col.PosX]).toFixed(4)}mm,${+Number(f[col.PosY]).toFixed(4)}mm,${side},${+rot.toFixed(2)}`
 	})
 	return ["Designator,Mid X,Mid Y,Layer,Rotation", ...rows].join("\n") + "\n"
 }

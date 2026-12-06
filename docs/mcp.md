@@ -133,7 +133,9 @@ System libraries and Windows (moved here from the README):
 Runs go to `~/.bringup/runs`, or to `out/` in a git clone. Set `BRINGUP_OUT` to choose another folder.
 
 Connect the machine to Oposum Studio, and every run the MCP starts streams there ([docs/studio.md](studio.md)):
-`npx -y bringup-mcp login --url https://studio.oposum.dev`; `npx -y bringup-mcp logout` disconnects it.
+`npx -y bringup-mcp login --url https://studio.oposum.dev`; `npx -y bringup-mcp logout` disconnects it. From 0.4.2 you
+can also ask your agent to do it: `studio_login` opens Studio's approval page in a browser on this machine (designs on
+Free are public, and it says so first); once linked, `design_status` and `run_summary` give each design's `studio` link.
 
 ## Safe by default
 
@@ -141,6 +143,11 @@ Connect the machine to Oposum Studio, and every run the MCP starts streams there
 - **A real-model run needs two things:** `mock: false` **and** `realModels: true`, plus a provider in the server's
   environment (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, or `BRINGUP_PROVIDER=claude-code` for this machine's Claude Code
   login). Without all of them the server refuses, and nothing is started.
+- **Keys come from your environment or `~/.bringup/.env`, never from the folder the server starts in.** Your AI client
+  starts it in whatever project is open, so a project's `.env` is not read. Settings that name places
+  (`BRINGUP_HOME`, `BRINGUP_OUT`, `BRINGUP_STUDIO_TOKEN_FILE`…) are taken only from the real environment, as absolute paths.
+- **A run's events go to Mozaik Cloud when this machine has Mozaik credentials** (the agents run on Mozaik); without
+  them nothing is sent there.
 - Nothing is ordered or published. `export_package` writes files to the run's folder and nowhere else.
 - Reads stay inside the runs folder. A run id is letters, digits, `_` and `-` only.
 
@@ -164,6 +171,7 @@ Connect the machine to Oposum Studio, and every run the MCP starts streams there
 | `stop_design` | End a run that stays up |
 | `get_pictures` | Pictures to show the user: the newest board's 3D picture (as an image) with its PCB and schematic SVGs, the case's STL, and with `stills: true` a robot's or arm's 3D assembly stills (rendered into `<run>/pictures`, about 20 s with the case tools). A robot's simulation comes back as its verdict: a rover's drive (pass or fail per segment, top speed), an arm's pick-and-place (cubes landed, worst miss), a CNC's machine checks (grblHAL in Renode). With `drive: true` also as pictures of it moving, the key ones as images: the rover on the course (from above with its path, at its farthest) and `drive.gif`; the arm's pick, carry and drop, every landing from above and `arm.gif`; the CNC's toolpath from above on a millimetre grid with the bed, from the front left and `cnc.gif` (2-90 s; needs the case tools, and the simulations themselves `setup firmware sim`, from 0.2.4; a CNC's needs grblHAL on an STM32F4 and Renode). Each kind's folder holds `pictures.json` naming the revision it shows. `overview: true` returns the whole design as one image: the board, the assembly and the motion side by side, the motion labelled with its verdict (`pictures/overview.png`). `compare: true` shows a change: the design before and after the run's last change request (or `compare: { before, after }`, two revisions), before above after, the panels that changed framed, and one line of what changed ("board 45×29 → 49×29 mm; U6 moved; drive pass → fail; chassis boards 1 at x -20 → -15 mm"); each side drawn from that revision's own builds; every file is listed by path |
 | `continue_design` | Continue a design whose run has ended: a new run starts from its contract (the latest, or `revision` to branch from an earlier one), settles as it was, then takes `request_change`. Mock by default; a real-model continue needs `realModels` and an approved plan, like `start_design` |
+| `studio_login` | From 0.4.2. Only when your user asks to use Studio: links this machine to it. A browser window opens on this machine and the user approves there, signed in; nothing passes through the agent to copy. Says first that designs on Free are public; call again to check (waiting, linked, or why not). On a remote shell it asks the user to run `npx -y bringup-mcp connect` themselves |
 | `export_package` | Write the manufacturing package (fabrication files, BOM, firmware, printed parts: a case and lid, or a robot's or arm's parts, with assembly pictures). Refused for an unfinished design unless `force` is set. One board of a system at a time (`board`). Needs the toolchain |
 
 For a system run, `read_contract`, `get_report`, `list_events`, `list_part_refs`, `request_change` and `export_package`

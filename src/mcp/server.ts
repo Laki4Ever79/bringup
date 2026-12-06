@@ -1,7 +1,10 @@
 import { providerProblem } from "../inference/providers.ts"
 import { openViolations, warningsOf } from "../contract/violations.js"
 import { briefQuotesOut, eventBriefQuotesOut } from "../contract/brief-quote.ts"
-import { PRODUCT } from "../brand/names.js"
+import { PRODUCT, SITE_STUDIO, STUDIO } from "../brand/names.js"
+import { PUBLIC_NOTICE, readToken, tokenPath } from "../connector/login.ts"
+import { lapseNotice } from "../connector/client.ts"
+import { loginText, studioLogin, type LoginDeps } from "../connector/studio-login.ts"
 import { continueSeed } from "../runner/continue.ts"
 import { specShapeErrors } from "../system/spec.ts"
 import { armPictures, armSimPictures, assemblyPictures, casePictures, cncSimPictures, drivePictures, overviewPicture } from "../package/assembly-pictures.ts"
@@ -44,6 +47,13 @@ export interface BringupMcpDeps {
 	docker?: () => Promise<boolean>
 	// Installs one setup domain into the tools home (src/setup/domains.ts installDomain by default), for installTools.
 	install?: (domain: Domain) => Promise<{ installed: boolean; note: string }>
+	// studio_login linked this machine: the launcher starts listening for Studio (src/mcp/studio-listen.ts).
+	studioLinked?: () => void
+	// The Studio token file (connector/login.ts tokenPath() by default), the loopback link and whether a browser can
+	// open here (connector/loopback.ts): tests' fakes.
+	tokenFile?: string
+	link?: LoginDeps["link"]
+	display?: LoginDeps["display"]
 }
 
 // hardware "auto": the real builds where the toolchain is (tscircuit, Python with build123d, PlatformIO, KiCad); where it
@@ -197,12 +207,25 @@ export function summarise(trace: TraceLine[]) {
 
 // The connector's one-time notice that Free designs are public (src/connector/client.ts), once per machine: the first
 // design_status after it was written carries it as `studioNotice`, and the file is removed: once.
-function studioNotice(runDir: string): { studioNotice?: string } {
+// Where a run is on Studio, for its owner, when this machine is linked and the run streamed there (it has the sync's
+// .studio folder; src/connector/client.ts); not linked, how to link (the user, 3 Dec 2026: the hint after the login).
+function studioLink(runDir: string, runId: string, tokenFile?: string): { studio?: string } {
+	const t = readToken(tokenFile ?? tokenPath())
+	if (!t) return { studio: `Not linked to ${STUDIO}. If your user asks to watch or edit designs there, studio_login links this machine. Designs on Free are public.` }
+	return existsSync(join(runDir, ".studio")) ? { studio: `${t.url.replace(/\/+$/, "")}/?run=${encodeURIComponent(runId)}` } : {}
+}
+
+// The connector's notice for the user (src/connector/client.ts), shown once. Only a notice the connector writes is
+// shown (lead-6's N1 review): the run folder is the design's, so anything else there is ignored, never relayed.
+function studioNotice(runDir: string, tokenFile?: string): { studioNotice?: string } {
 	const f = join(runDir, ".studio", "notice.txt")
 	try {
+		if (statSync(f).size > 4096) return (unlinkSync(f), {})
 		const text = readFileSync(f, "utf8")
 		try { unlinkSync(f) } catch {}
-		return { studioNotice: text }
+		const t = readToken(tokenFile ?? tokenPath())
+		const known = [PUBLIC_NOTICE, ...(t ? [lapseNotice(t.url.replace(/\/+$/, ""))] : [])]
+		return known.includes(text) ? { studioNotice: text } : {}
 	} catch { return {} }
 }
 
@@ -223,7 +246,9 @@ Usual flow: start_design with the user's brief (it returns a runId at once), pol
 
 Cost: runs are scripted mocks by default, free and offline. Real models cost money: they need mock: false, realModels: true and a plan from plan_design that the user approved through approve_plan. Never start one without the user asking for it.
 
-Tools: without the hardware tools installed, the design is complete but the board, case and firmware are stubbed; start_design and run_summary say which command installs each. Installing downloads up to ~1 GB per domain, so never stop at a stubbed design: ask the user whether to download the missing tools (start_design says how big and how long), and on a yes run \`npx -y bringup-mcp setup <board|case|firmware|sim>\` or start again with installTools: true, then continue.`
+Tools: without the hardware tools installed, the design is complete but the board, case and firmware are stubbed; start_design and run_summary say which command installs each. Installing downloads up to ~1 GB per domain, so never stop at a stubbed design: ask the user whether to download the missing tools (start_design says how big and how long), and on a yes run \`npx -y bringup-mcp setup <board|case|firmware|sim>\` or start again with installTools: true, then continue.
+
+${STUDIO}: your user can watch each design happen, look inside it in 3D and edit it at ${SITE_STUDIO}. Designs on Free are public; Private keeps them private. only when your user asks to use it, studio_login links this machine (a browser window on this machine, nothing to copy); once linked, design_status and run_summary give each design's \`studio\` link.`
 
 // A missing-tools note is never a dead end: the agent asks its user whether to download them (how big, how long), and on
 // a yes installs them and carries on with the design.
@@ -277,7 +302,7 @@ export function createBringupMcpServer(deps: BringupMcpDeps): McpServer {
 	server.registerTool(
 		"plan_design",
 		{
-			description: "Before a paid (real-model) run: the plan your user approves. Give the brief (or a system: a bundled name or a spec). Returns what will be designed, what the brief leaves open and the agents would assume, and the estimated time and cost, plus a planId. Free: plain code, no model call. Show the plan text to your user and ask; call approve_plan only once they say yes. Clearer briefs mean fewer paid runs.",
+			description: "Before a paid (real-model) run: the plan your user approves. Give the brief (or a system: a bundled name or a spec). Returns what will be designed, what the brief leaves open and the agents would assume, and the estimated time and cost, plus a planId. It also gives a draft, before the run: the closest reference design's parts, the smallest board they could take and a robot's figures (draft estimates; the run's agents decide, so parts can change and the board can grow). Free: plain code, no model call. Show the plan text to your user and ask; call approve_plan only once they say yes. Clearer briefs mean fewer paid runs.",
 			inputSchema: {
 				brief: z.string().min(1).optional().describe("The brief start_design would get"),
 				system: z.union([z.string(), z.record(z.string(), z.unknown())]).optional().describe("Or the system start_system would get"),
@@ -286,15 +311,15 @@ export function createBringupMcpServer(deps: BringupMcpDeps): McpServer {
 		async ({ brief, system }) => {
 			if (!brief === !system) return fail("give either brief or system")
 			const plan = brief
-				? makeRunPlan({ brief }, deps.outRoot, deps.env ?? process.env)
+				? makeRunPlan({ brief }, deps.outRoot, deps.env ?? process.env, new Date(), undefined, { draft: true })
 				: (() => {
 						const subject = systemSubject(root, system!)
 						const spec = JSON.parse(subject) as { name?: string; boards: { name: string; brief?: string }[] }
 						// A bundled system names its boards' brief files; the questions read their text.
 						const briefs = spec.boards.map((b) => (b.brief && /\.md$/.test(b.brief) && existsSync(join(root, b.brief)) ? readFileSync(join(root, b.brief), "utf8") : (b.brief ?? "")))
-						return makeRunPlan({ system: spec, briefs }, deps.outRoot, deps.env ?? process.env, new Date(), subject)
+						return makeRunPlan({ system: spec, briefs }, deps.outRoot, deps.env ?? process.env, new Date(), subject, { draft: true })
 					})()
-			return ok({ planId: plan.id, plan: planText(plan), questions: plan.questions, estimate: plan.estimate, approved: false })
+			return ok({ planId: plan.id, plan: planText(plan), questions: plan.questions, estimate: plan.estimate, ...(plan.draft ? { draft: plan.draft } : {}), approved: false })
 		},
 	)
 
@@ -434,10 +459,10 @@ export function createBringupMcpServer(deps: BringupMcpDeps): McpServer {
 				const traced = boards.length && boards.every((x) => x.status === "settled") ? "settled" : boards.some((x) => x.status === "unsettled") ? "unsettled" : "unknown"
 				const allSettled = boards.length > 0 && boards.every((x) => x.settledAt !== undefined && x.settledAt >= x.revision)
 				const sys = stays.has(runId) && state?.status === "running" && allSettled ? { status: traced, staying: true } : { status: state?.status ?? traced }
-				return ok({ runId, ...sys, boards: boards.map(({ settledAt: _s, ...x }) => x), ...failed, ...studioNotice(r.dir) })
+				return ok({ runId, ...sys, boards: boards.map(({ settledAt: _s, ...x }) => x), ...failed, ...studioNotice(r.dir, deps.tokenFile), ...studioLink(r.dir, runId, deps.tokenFile) })
 			}
 			const { settledAt: _s, ...s } = await one(b.dir)
-			return ok({ runId, ...(board ? { board } : {}), ...s, ...live({ ...s, settledAt: _s }), ...failed, ...studioNotice(r.dir) })
+			return ok({ runId, ...(board ? { board } : {}), ...s, ...live({ ...s, settledAt: _s }), ...failed, ...studioNotice(r.dir, deps.tokenFile), ...studioLink(r.dir, runId, deps.tokenFile) })
 		},
 	)
 
@@ -616,6 +641,20 @@ export function createBringupMcpServer(deps: BringupMcpDeps): McpServer {
 	)
 
 	server.registerTool(
+		"studio_login",
+		{
+			description: `Only when your user asks to use ${STUDIO} (to watch, look inside or edit their designs there): links this machine to it. A browser window opens on this machine, and your user approves there, signed in as themselves; nothing to copy, and nothing secret passes through you. The answer starts with a notice for your user (designs on Free are public): show it. Call again to check: waiting, linked, or why not. Without a desktop (a remote shell) it says to run \`npx -y bringup-mcp connect\` in their own terminal. Free.`,
+			inputSchema: {},
+		},
+		async () => {
+			const s = await studioLogin({ ...(deps.tokenFile ? { tokenFile: deps.tokenFile } : {}), ...(deps.link ? { link: deps.link } : {}), ...(deps.display ? { display: deps.display } : {}), onLinked: () => deps.studioLinked?.() })
+			// Already linked (connect or an earlier studio_login): make sure this server listens too.
+			if (s.status === "linked") deps.studioLinked?.()
+			return ok({ ...s, text: loginText(s) })
+		},
+	)
+
+	server.registerTool(
 		"run_summary",
 		{
 			description: "One screen about a run: its status, the open violations, and each built artifact's own verdict (board DRC, the case's print check, the chassis' interference, the simulated drive, the ROS test), with the files worth opening. A system run gives one block per board.",
@@ -626,7 +665,7 @@ export function createBringupMcpServer(deps: BringupMcpDeps): McpServer {
 			if ("error" in r) return fail(r.error)
 			const s = runSummary(r.dir, runId)
 			const state = runs.get(runId)
-			return ok({ ...s, ...(state ? { process: state.status } : {}) })
+			return ok({ ...s, ...(state ? { process: state.status } : {}), ...studioLink(r.dir, runId, deps.tokenFile) })
 		},
 	)
 

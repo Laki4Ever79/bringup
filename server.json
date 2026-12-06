@@ -1,17 +1,17 @@
 {
 	"$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
 	"name": "io.github.Laki4Ever79/bringup",
-	"description": "Design a whole robot or device: board, printed parts, firmware and ROS, checked across domains.",
+	"description": "Design a whole robot or device: board, printed parts, firmware, ROS. View and edit in Oposum Studio.",
 	"repository": {
 		"url": "https://github.com/Laki4Ever79/bringup",
 		"source": "github"
 	},
-	"version": "0.4.1",
+	"version": "0.4.2",
 	"packages": [
 		{
 			"registryType": "npm",
 			"identifier": "bringup-mcp",
-			"version": "0.4.1",
+			"version": "0.4.2",
 			"transport": {
 				"type": "stdio"
 			}

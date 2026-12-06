@@ -1,6 +1,6 @@
 import { armInputNet, armRails, withArmRails } from "../contract/arm-rails.ts"
 import { armInputTvs } from "../arm/tvs.ts"
-import { planeRegions, type PlaneRegion } from "./plane-regions.ts"
+import { inside, planeRegions, type PlaneRegion } from "./plane-regions.ts"
 import { ROUTE } from "../tools/freerouting.ts"
 import { chipEntry, chipSupport as catalogChipSupport, type ChipCtx, type ChipJob, type Spec as ChipSpec } from "./chip-support.ts"
 import { readFileSync } from "node:fs"
@@ -13,7 +13,7 @@ import type { Connector, ContractSnapshot, Part } from "../contract/types.ts"
 import { chipCrystal, chipPadLabels, chipPinLabels, chipPowerPins, chipSupport, type ChipCrystal } from "../mcu/board.ts"
 import { mcuPinName } from "../mcu/pins.ts"
 import { loadProfiles, profileForPart, type McuProfile } from "../mcu/profile.ts"
-import { stepperDriverCtx, spindleDriverCtx, estopSwitchCtx, fixedCtx, motorSupplyRail, VMOT_SW_NET, hasEstopSwitch, isBrickJack } from "../cnc/board.ts"
+import { stepperDriverCtx, spindleDriverCtx, heaterDriverCtx, fanSwitchCtx, estopSwitchCtx, heaterSupplySwitchCtx, heaterEnableCtx, heaterInterlockCtx, hasBedFuse, BED_P_NET, fixedCtx, motorSupplyRail, VMOT_SW_NET, hasEstopSwitch, HEATERS, heaterSupplyRail, hasHeaterSupplySwitch, isBrickJack } from "../cnc/board.ts"
 import { clearSilk } from "./silk-clear.ts"
 
 interface CatalogEntry {
@@ -77,10 +77,10 @@ export const jsxAttr = (s: string) => {
 // - SMA: MDD SS52-SS5200 (Rev 2024A4) suggested pads 1.52 x 1.68 mm, 3.93 mm apart (tscircuit's 2.5 mm pads reached
 //   0.45 mm under the body each side);
 // - SMB: TWGMC SS52-SS520 and MDD SMBJ (Rev 2025A7) agree: 2.4 x 2.8 mm, 4.6 mm apart (tscircuit's were 0.5 mm narrower);
-// - SOD-123 is NOT mapped yet, a known gap: JSCJ BZT52 (Rev 2.1) gives 0.8 x 1.0 mm, 3.24 mm apart
-//   ("sod123_p3.24mm_pl0.8mm_pw1mm"; Diodes' DS30086 within 0.09 mm), but with it the real CNC board (cnc3-real)
-//   leaves 8-9 GND pads at the MCU and TMC2209s unconnected on 4 layers. Same placement, faults 7-20 mm from any
-//   SOD-123, so it is Freerouting's sensitivity, not the land. docs/backlog.md has the item to make it route;
+// - SOD-123: JSCJ BZT52 (Rev 2.1) gives 0.8 x 1.0 mm, 3.24 mm apart (Diodes' DS30086 within 0.09 mm). With it the real
+//   CNC board (cnc3-real) once left 8-9 GND pads of the MCU and TMC2209s unjoined on 4 layers, 7-20 mm from any SOD-123:
+//   Freerouting's sensitivity, not the land. Fixed on the routing side (2 Dec 2026): every ground pad gets its via to
+//   In1 before routing (freeroute.py dsn), and cnc3-real routes 4L at DRC 0/0 with this land;
 // - the DRV8833's PowerPAD: TI PWP0016C's exposed metal is 2.46 mm across the rows by 2.31 along (it was turned);
 // - the PCA9685's TSSOP-28: NXP SOT361-1's reflow footprint, 1.35 x 0.40 mm pads, centres 5.85 mm apart;
 // - ST's LQFP48 and LQFP64: 1.2 x 0.3 mm pads, centres 8.5 / 11.5 mm apart (DS5319 Fig 56, DS10693 Fig 68; KiCad's
@@ -88,6 +88,7 @@ export const jsxAttr = (s: string) => {
 export const MAKER_LAND: Record<string, string> = {
 	sma: "sma_p3.93mm_pl1.52mm_pw1.68mm",
 	smb: "smb_p4.6mm_pl2.4mm_pw2.8mm",
+	sod123: "sod123_p3.24mm_pl0.8mm_pw1mm",
 	"tssop16_w4.3mm_p0.65mm_pl1.5mm_pw0.45mm_thermalpad2.31mmx2.46mm": "tssop16_w4.3mm_p0.65mm_pl1.5mm_pw0.45mm_thermalpad2.46mmx2.31mm",
 	"tssop28_w4.3mm_p0.65mm_pl1.5mm_pw0.45mm": "tssop28_w4.5mm_p0.65mm_pl1.35mm_pw0.4mm",
 	"lqfp48_w7.05mm_h7.05mm_p0.5mm_pl1.475mm_pw0.3mm": "lqfp48_w7.5mm_h7.5mm_p0.5mm_pl1.2mm_pw0.3mm",
@@ -503,8 +504,15 @@ registerChipContext((s, part) => (part.role === "buck" && powerTree(s)?.buck?.re
 registerChipContext(stepperDriverCtx)
 // A CNC's spindle gate driver: VCC on the logic 5 V (the power tree's step-down), OE on GND until the e-stop cuts it.
 registerChipContext((s, part) => spindleDriverCtx(s, part, BUCK_NET))
+// A printer's heater gate drivers (the same buffer, its gate net per heater), its fan switches and thermistor plugs.
+registerChipContext((s, part) => heaterDriverCtx(s, part, BUCK_NET))
+registerChipContext(fanSwitchCtx)
+registerChipContext(fixedCtx("thermistor"))
 // A CNC's emergency-stop switch, its enable gate and its limit switches' plugs (gap 7).
 registerChipContext(estopSwitchCtx)
+registerChipContext(heaterSupplySwitchCtx)
+registerChipContext(heaterEnableCtx)
+registerChipContext(heaterInterlockCtx)
 registerChipContext(fixedCtx("enable-gate"))
 registerChipContext(fixedCtx("limit-switch"))
 registerChipContext(fixedCtx("current-sense"))
@@ -689,6 +697,8 @@ export function supportParts(s: ContractSnapshot): Support[] {
 
 	const claimed = new Set<string>()
 	const taken = new Set([...parts.map((p) => p.ref), ...connectors.map((c) => c.ref)])
+	const tree = powerTree(s)
+	const treeRefs = new Set(tree ? [tree.battery.ref, tree.usb.ref, ...(tree.buck ? [tree.buck.ref] : [])] : [])
 	return jobs.map((j) => {
 		// A passive the contract already lists stands in for the generated one it duplicates: same kind and the same part,
 		// by its LCSC number or its maker's part number (an agent's CL05A105KA5NQNC under another LCSC number, or none,
@@ -696,7 +706,9 @@ export function supportParts(s: ContractSnapshot): Support[] {
 		// or one a contract pin ends on, is the agents' wiring, not a duplicate, whichever number matches: the CNC's UART TX
 		// resistor (1 kΩ, the LED resistor's C11702; its pin2 on @STEPPER_UART, STEPPER_UART_TX on its pin1) stood in for
 		// a missing LED resistor and put its pin2 on GND, a short (gap 2 parts probe, 27 Nov 2026).
-		const wired = (p: Part) => Boolean(p.nets && Object.keys(p.nets).length) || (s.values.pins ?? []).some((x) => x.partRef === p.ref)
+		// The power tree's diodes are wired by code (powerTree), not by nets: the printer's fan flybacks (the same B5819W)
+		// stood in for its VIN_OR diodes and put each fan's drain on VIN_OR (lead-4, printer gap 7, 2 Dec 2026).
+		const wired = (p: Part) => Boolean(p.nets && Object.keys(p.nets).length) || (s.values.pins ?? []).some((x) => x.partRef === p.ref) || treeRefs.has(p.ref)
 		const own = parts.find((p) => p.role === j.spec.kind && !wired(p) && (p.lcsc === j.spec.lcsc || p.mpn === j.spec.mpn) && !claimed.has(p.ref))
 		if (own) {
 			claimed.add(own.ref)
@@ -949,6 +961,13 @@ export const DC091_FOOTPRINT = "dc091a250"
 // Its placement box (FOOTPRINT_SIZE) covers the real body, 13.8 x 11 mm sitting 0.5 mm off the pin centre (y -5..6): 14.4 x
 // 12.4. tscircuit sees only the six pads here (no courtyard in the JSX), 10.6 x 7.7 mm, inside it.
 export const MINIFIT6_FOOTPRINT = "dll5566-6a"
+// The servos' Pololu D36V50F5 module, mounted off the board (footprint audit, 1 Dec 2026: the 25.4 mm module on 2x6
+// holes had been drawn as a 4-pin header): the board carries two KF301 screw terminals, the module's input and its 5 V
+// back, and a 1x2 header for EN (catalog/footprints/d36v50_offboard.json).
+export const D36V50_OFFBOARD_FOOTPRINT = "d36v50_offboard"
+// The printer's heated-bed plug (2 Dec 2026): its 2x2 sibling (catalog/footprints/dll5566-4a.json), two contacts a side for the
+// bed's 6.25 A (9 A each). Placement box as the 2x3's: the body 9.6 x 11 mm 0.5 mm off the pin centre, 10.2 x 12.4.
+export const MINIFIT4_FOOTPRINT = "dll5566-4a"
 export function dc091Footprint(name: string = DC091_FOOTPRINT): string {
 	type Pad = { pin: number; shape: string; x: number; y: number; outer?: number; hole?: number; outerW?: number; outerH?: number; holeW?: number; holeH?: number }
 	const f = JSON.parse(readFileSync(new URL(`../../catalog/footprints/${name}.json`, import.meta.url), "utf8")) as { pads: Pad[]; holes: { x: number; y: number; d: number }[]; body: { w: number; h: number } }
@@ -977,7 +996,7 @@ function so8eFootprint(name = SO8E_FOOTPRINT): string {
 // The footprints the generator draws itself (a module's land pattern, or a part tscircuit's string doesn't draw right):
 // the land pattern as JSX, or null for a tscircuit footprint string. test/footprint-clearance.test.ts skips these.
 export function ownFootprint(footprint: string): string | null {
-	return MODULES[footprint] ? moduleFootprint(MODULES[footprint]) : footprint === MIC_FOOTPRINT ? micFootprint() : footprint === IMU_FOOTPRINT ? imuFootprint() : footprint === SHT4X_FOOTPRINT ? sht4xFootprint() : footprint === SHTC3_FOOTPRINT ? shtc3Footprint() : footprint === SO8_AOS_FOOTPRINT ? so8AosFootprint() : footprint === SOT23_5_FOOTPRINT ? sot23_5Footprint() : footprint === SO8E_FOOTPRINT || footprint === DDA_FOOTPRINT ? so8eFootprint(footprint) : footprint === XT60_FOOTPRINT ? xt60Footprint() : footprint === SY8368_FOOTPRINT ? sy8368Footprint() : footprint === DC091_FOOTPRINT || footprint === MINIFIT6_FOOTPRINT ? dc091Footprint(footprint) : footprint === "jst4_sh" ? jstShSideFootprint(4) : footprint === "jst6_sh" ? jstShSideFootprint(6) : footprint === BUTTON_FOOTPRINT ? ts1187aFootprint() : footprint === SIDE_BUTTON_FOOTPRINT ? ts1086sFootprint() : null
+	return MODULES[footprint] ? moduleFootprint(MODULES[footprint]) : footprint === MIC_FOOTPRINT ? micFootprint() : footprint === IMU_FOOTPRINT ? imuFootprint() : footprint === SHT4X_FOOTPRINT ? sht4xFootprint() : footprint === SHTC3_FOOTPRINT ? shtc3Footprint() : footprint === SO8_AOS_FOOTPRINT ? so8AosFootprint() : footprint === SOT23_5_FOOTPRINT ? sot23_5Footprint() : footprint === SO8E_FOOTPRINT || footprint === DDA_FOOTPRINT ? so8eFootprint(footprint) : footprint === XT60_FOOTPRINT ? xt60Footprint() : footprint === SY8368_FOOTPRINT ? sy8368Footprint() : footprint === DC091_FOOTPRINT || footprint === MINIFIT6_FOOTPRINT || footprint === D36V50_OFFBOARD_FOOTPRINT || footprint === MINIFIT4_FOOTPRINT ? dc091Footprint(footprint) : footprint === "jst4_sh" ? jstShSideFootprint(4) : footprint === "jst6_sh" ? jstShSideFootprint(6) : footprint === BUTTON_FOOTPRINT ? ts1187aFootprint() : footprint === SIDE_BUTTON_FOOTPRINT ? ts1086sFootprint() : null
 }
 export const IMU_FOOTPRINT = "lga14_2.5x3"
 export const IMU_BODY = { w: 3.0, h: 2.5 }
@@ -1168,12 +1187,17 @@ const CHIP_GAP_MM = 0.5
 const EDGE_MARGIN_MM = 0.5
 const GRID_MM = 0.5
 // Footprints with plated holes (pads on both faces): nothing goes on the bottom over them.
-export const THROUGH_HOLE_FOOTPRINT = /^(pinrow|pinheader|dip|to92|to220|axial|jst\d+_ph)/
+export const THROUGH_HOLE_FOOTPRINT = /^(pinrow|pinheader|dip|to92|to220|axial|jst\d+_ph|d36v50_offboard)/
 
 // What tscircuit counts as each part's extent at rotation 0: its courtyard where it has one, else its pads, measured
 // from circuit.json of tscircuit 0.0.3042 builds (6 Nov 2026). Pad boxes alone left parts reaching past the board edge
 // (J2 by 0.3 mm on 25 mm boards: tscircuit then skips autorouting altogether).
+// The bed's one-time fuse (catalog 0451010.MRL, Littelfuse NANO2): the maker's recommended land, 2 pads 1.96 x 3.15 mm
+// at 4.91 mm, as the footprinter's passive draws it; its box the pads' 6.86 x 3.15 mm with a little room.
+export const NANO2_FOOTPRINT = "res_p4.91mm_pw1.96mm_ph3.15mm"
+const nano2PadOffset = (pad: number) => (pad === 1 ? { x: -2.455, y: 0 } : pad === 2 ? { x: 2.455, y: 0 } : null)
 const FOOTPRINT_SIZE: Record<string, [number, number]> = {
+	[NANO2_FOOTPRINT]: [7.4, 3.7],
 	// The CNC spindle switch (26 Nov 2026): soic8 from tscircuit's pads (x ±2.15 ± 0.5, the 4.9 mm body) + 0.25 mm a side;
 	// sma its courtyard (7 × 3.5); the KF128R terminal 11.16 mm along its pin row (tscircuit's courtyard) by 8 mm, the
 	// block's depth an ESTIMATE (its LCSC drawing didn't download).
@@ -1210,7 +1234,7 @@ const FOOTPRINT_SIZE: Record<string, [number, number]> = {
 	// tscircuit refused the arm's board ("Courtyard of D4 overlaps with courtyard of D6", 30 Nov 2026).
 	"smb_p4.6mm_pl2.4mm_pw2.8mm": [7.3, 4.5],
 	// SOD-123 (a Schottky): pads and body about 4.4 × 1.6 mm (an estimate of the footprinter's sod123).
-	"sod123": [4.4, 1.6],
+	"sod123_p3.24mm_pl0.8mm_pw1mm": [4.4, 1.6],
 	// TSSOP-28 (the PCA9685): NXP's SOT361-1 reflow soldering footprint (package information, Fig 2: 1.35 x 0.40 mm pads,
 	// centres 5.85 mm apart; 1 Dec 2026, it was the IPC-7351 nominal 1.5 x 0.45 at 5.8). Pads + 0.25 mm a side across
 	// (7.7), the 9.7 mm body + 0.25 an end along.
@@ -1218,7 +1242,7 @@ const FOOTPRINT_SIZE: Record<string, [number, number]> = {
 	// A 3-pin 2.54 mm header (a servo's plug).
 	pinrow3: [8.6, 3.6],
 	// SC-70-6 (the LM66100 ideal diode): about 2.8 × 2.6 mm with pads (an estimate of the footprinter's sot363).
-	sot363: [2.8, 2.6], [MODULE_FOOTPRINT]: [MODULE_BODY.w, MODULE_BODY.h], esp32_s3_mini_1: [S3_BODY.w, S3_BODY.h], esp32_wroom_32e: [WROOM_BODY.w + 1, WROOM_BODY.h + 0.5], [IMU_FOOTPRINT]: [3.6, 3.1], [SHT4X_FOOTPRINT]: [2.8, 2.2], [SHTC3_FOOTPRINT]: [3.2, 2.9], [SO8_AOS_FOOTPRINT]: [8.5, 5.4], [SOT23_5_FOOTPRINT]: [4.2, 3.4], nrs4018: [5.6, 4.4], spm7054: [8.8, 7.6], [SO8E_FOOTPRINT]: [7.2, 5.4], [DDA_FOOTPRINT]: [7.2, 5.4], [SY8368_FOOTPRINT]: [3.9, 3.6], [XT60_FOOTPRINT]: [9.4, 17], [DC091_FOOTPRINT]: [13.6, 10.6], [MINIFIT6_FOOTPRINT]: [14.4, 12.4],
+	sot363: [2.8, 2.6], [MODULE_FOOTPRINT]: [MODULE_BODY.w, MODULE_BODY.h], esp32_s3_mini_1: [S3_BODY.w, S3_BODY.h], esp32_wroom_32e: [WROOM_BODY.w + 1, WROOM_BODY.h + 0.5], [IMU_FOOTPRINT]: [3.6, 3.1], [SHT4X_FOOTPRINT]: [2.8, 2.2], [SHTC3_FOOTPRINT]: [3.2, 2.9], [SO8_AOS_FOOTPRINT]: [8.5, 5.4], [SOT23_5_FOOTPRINT]: [4.2, 3.4], nrs4018: [5.6, 4.4], spm7054: [8.8, 7.6], [SO8E_FOOTPRINT]: [7.2, 5.4], [DDA_FOOTPRINT]: [7.2, 5.4], [SY8368_FOOTPRINT]: [3.9, 3.6], [XT60_FOOTPRINT]: [9.4, 17], [DC091_FOOTPRINT]: [13.6, 10.6], [MINIFIT6_FOOTPRINT]: [14.4, 12.4], [D36V50_OFFBOARD_FOOTPRINT]: [21, 12.1], [MINIFIT4_FOOTPRINT]: [10.2, 12.4],
 	// The S2B-PH-K housing's courtyard: 6.9 × 5.5 mm, not centred on the part (FOOTPRINT_OFFSET).
 	jst2_ph: [6.9, 5.5],
 	// JST XH 4-pin vertical (a CNC's stepper plug, B4B-XH-A): tscircuit's own courtyard, 13.4 × 6.75 mm, 0.525 mm behind
@@ -1324,7 +1348,21 @@ export function sotPinOffset(footprint: string, pin: number): { x: number; y: nu
 // The land patterns the generator draws itself (imuFootprint, so8eFootprint): their pad centres from the same numbers.
 // Without them the reach check skipped their capacitors: a rover's IMU (U6, LGA-14) VDD capacitor 5.09 mm out passed the
 // check and tscircuit refused the layout (rover mock, 26 Nov 2026).
+// The connectors drawn from the makers' drawings (dc091Footprint): each pad where its JSON puts it, as the JSX draws it.
+// Unknown, every pin sat at the part's centre for the power layer: the printer's brick header J2 had all six pads on one
+// spot (printer mock, 3 Dec 2026), its bed plug J5 its P and N pads on another. The off-board D36V50's terminals and EN header likewise (lead-4, 3 Dec 2026).
+const catalogPads = new Map<string, Map<number, { x: number; y: number }>>()
+function catalogPadOffset(footprint: string, pin: number): { x: number; y: number } | null {
+	if (![DC091_FOOTPRINT, MINIFIT6_FOOTPRINT, D36V50_OFFBOARD_FOOTPRINT, MINIFIT4_FOOTPRINT].includes(footprint)) return null
+	if (!catalogPads.has(footprint)) {
+		const f = JSON.parse(readFileSync(new URL(`../../catalog/footprints/${footprint}.json`, import.meta.url), "utf8")) as { pads: { pin: number; x: number; y: number }[] }
+		catalogPads.set(footprint, new Map(f.pads.map((q) => [q.pin, { x: q.x, y: q.y }])))
+	}
+	return catalogPads.get(footprint)!.get(pin) ?? null
+}
 function ownPadOffset(footprint: string, pin: number): { x: number; y: number } | null {
+	const cat = catalogPadOffset(footprint, pin)
+	if (cat) return cat
 	if (footprint === IMU_FOOTPRINT) {
 		const l = imuLands().find((x) => x.pin === pin)
 		return l ? { x: l.x, y: l.y } : null
@@ -1346,7 +1384,7 @@ function ownPadOffset(footprint: string, pin: number): { x: number; y: number } 
 }
 // Exported for test/own-footprint-rotation.int.test.ts: it is checked against tscircuit's own placement of the pads.
 export function padOffset(footprint: string, pad: number, rotation: number, known = true): { x: number; y: number } | null {
-	const at = icPinOffset(footprint, pad) ?? (known ? ownPadOffset(footprint, pad) ?? sotPinOffset(footprint, pad) ?? pinrowPinOffset(footprint, pad) : null) ?? quadPinOffset(footprint, pad, quadRingMm(footprint)) ?? (footprint === SY8368_FOOTPRINT ? sy8368PadCentre(pad) : null)
+	const at = icPinOffset(footprint, pad) ?? (known ? ownPadOffset(footprint, pad) ?? sotPinOffset(footprint, pad) ?? pinrowPinOffset(footprint, pad) : null) ?? quadPinOffset(footprint, pad, quadRingMm(footprint)) ?? (footprint === SY8368_FOOTPRINT ? sy8368PadCentre(pad) : null) ?? (footprint === NANO2_FOOTPRINT ? nano2PadOffset(pad) : null)
 	if (!at) return null
 	const t = (rotation * Math.PI) / 180
 	return { x: +(at.x * Math.cos(t) - at.y * Math.sin(t)).toFixed(3), y: +(at.x * Math.sin(t) + at.y * Math.cos(t)).toFixed(3) }
@@ -1501,7 +1539,7 @@ export function quadSize(footprint: string): [number, number] | null {
 // The SPM7054 inductor (the SY8368A's): pads 8.8 mm overall + 0.25 mm a side = 9.3, its box 8.8 (same audit).
 // Over every component of the saved boards, generated support parts too (20 Nov 2026): 0805 capacitors (pads 3.35 mm
 // along, the default box 3) and SOT-23 (as SOT-23-5).
-const PAD_EXTENT: Record<string, [number, number]> = { "0805": [3.35, 1.9], sot23: [4.1, 3.0], spm7054: [9.3, 7.6], xt60pw_m: [9.6, 17.0], sot23_5: [4.1, 3.0], sot23_6: [4.1, 3.0], sot363: [3.2, 2.6], sod123: [4.7, 1.7], "0402": [2.1, 1.1] }
+const PAD_EXTENT: Record<string, [number, number]> = { "0805": [3.35, 1.9], sot23: [4.1, 3.0], spm7054: [9.3, 7.6], xt60pw_m: [9.6, 17.0], sot23_5: [4.1, 3.0], sot23_6: [4.1, 3.0], sot363: [3.2, 2.6], "sod123_p3.24mm_pl0.8mm_pw1mm": [4.54, 1.5], "0402": [2.1, 1.1] }
 // A part's copper and courtyard extent at rotation 0, where it is more than its placement box: a dual-row IC's from its own
 // pin geometry, a small part's from the audit table. Null: the box already covers it.
 export const copperExtent = (footprint: string): [number, number] | null => dualRowExtent(makerLand(footprint)) ?? PAD_EXTENT[makerLand(footprint)] ?? null
@@ -1551,6 +1589,8 @@ export interface PlacementOptions {
 	// How far a series power switch sits from its feed toward the centre, mm. Unset: on the feed, then SWITCH_STEP_MM
 	// when that leaves its output rail in pieces on the power layer (layoutUncached).
 	switchStepMm?: number
+	// The keep box before a many-load switch's output pads, mm (SWITCH_EXIT_MM when unset; 0: none). layoutUncached tries both.
+	switchExitMm?: number
 	// Distance from the USB-C connector centre to the LDO target.
 	ldoFromUsbMm?: number
 	// Routing keepouts at the USB-C locating holes. Off by default: on some layouts J1's own pad traces run too close
@@ -1714,9 +1754,15 @@ function antennaLayout(s: ContractSnapshot, opts: PlacementOptions): Layout {
 	// differed from tscircuit's for the same board (the arm fixture's In2 pours 13 against its 9 regions, 27 Nov 2026).
 	const far = (z: number) => unreachableCaps(s, { ...opts, routingDisabled: undefined, antennaClearMm: z }).length
 	const floorFar = far(floorMm)
+	// Nor a series switch's output rail in pieces on the power layer where the floor kept it whole: on the CNC at 81x66 the
+	// 8 mm band placed every part only with the e-stop Q2 on the jack, VMOT_SW in 2 pieces of In2, its stepped layout one
+	// part short, where the floor's stepped layout placed all and kept VMOT_SW whole (the spindle driver's input pull-down,
+	// one more part, 4 Dec 2026).
+	const splits = (l: Layout) => !checkingSwitch && switchOutputSplit(s, l)
+	const floorSplit = splits(floor)
 	for (const z of ANTENNA_CLEAR_MM.slice(0, -1)) {
 		const l = layoutUncached(s, { ...opts, antennaClearMm: z })
-		if (l.parts.length >= count && far(z) <= floorFar) return { ...l, antennaClearMm: z }
+		if (l.parts.length >= count && far(z) <= floorFar && (floorSplit || !splits(l))) return { ...l, antennaClearMm: z }
 	}
 	return { ...floor, antennaClearMm: ANTENNA_CLEAR_MM.at(-1) }
 }
@@ -1742,7 +1788,31 @@ let decidingReach = false
 // first with only its far capacitors moved (a layout).
 type Decision = "first" | "pads" | Layout
 const decided = new Map<string, Decision>()
+// Placement only (space.ts placesAll, while the size search asks whether every part fits): the first layout, without
+// the far capacitors' moves, the series switch's step or the power plane's judge. Each of those only picks a layout that
+// places at least as many parts, so the answer is the same, at a quarter of the placer runs (the printer: 4 a layout).
+let placementOnly = false
+const placementCache = new Map<string, Layout>()
+export function placingOnly<T>(f: () => T): T {
+	const was = placementOnly
+	placementOnly = true
+	try {
+		return f()
+	} finally {
+		placementOnly = was
+	}
+}
 export function layoutBoard(s: ContractSnapshot, opts: PlacementOptions = {}): Layout {
+	if (placementOnly) {
+		const key = layoutKey(s, opts)
+		let hit = placementCache.get(key)
+		if (!hit) {
+			hit = opts.antennaClearMm === undefined && moduleOf((s.values.parts ?? []).find((p) => p.role === "mcu")) ? antennaLayout(s, opts) : layoutUncached(s, opts)
+			if (placementCache.size >= LAYOUT_CACHE_SIZE) placementCache.delete(placementCache.keys().next().value!)
+			placementCache.set(key, hit)
+		}
+		return structuredClone(hit)
+	}
 	if (opts.pinPads || opts.pinPadRefs || checkingSwitch || decidingReach) return layoutBoardOnce(s, opts)
 	const key = layoutKey(s, opts)
 	const of = (d: Decision): Layout => (d === "first" ? layoutBoardOnce(s, opts) : d === "pads" ? layoutBoardOnce(s, { ...opts, pinPadRefs: padPlacedRefs(s) }) : structuredClone(d))
@@ -1763,6 +1833,18 @@ export function layoutBoard(s: ContractSnapshot, opts: PlacementOptions = {}): L
 				if (refs.length) {
 					const alt = layoutBoardOnce(s, { ...opts, pinPadRefs: refs })
 					if (alt.parts.length >= first.parts.length && reachesOn(s, alt.parts).filter(capFar).length < far) pick = "pads"
+				}
+				// Capacitors the local move left far (a chip's pin side taken by other parts: cnc3-real's Q2 gate-drain C31 under
+				// J2, U10's bootstrap C40 under R16 and C38): their own chips placed by their pads, before the parts that took
+				// the room, then the local move. Only those chips: all seven pad-placed parts moved 45 of the CNC's 96 parts, these
+				// two 19, and every capacitor reached (3 Dec 2026). A far switching capacitor is an electrical fault (ringing, a
+				// regulator that may not start), not a trace length (lead-2, 2 Dec 2026).
+				const left = local ? reachesOn(s, local.parts).filter(capFar) : []
+				if (left.length) {
+					const owners = [...new Set(left.map((c) => /^\.(\S+) >/.exec(c.to)?.[1]).filter((r): r is string => !!r))]
+					const alt = layoutBoardOnce(s, { ...opts, pinPadRefs: owners })
+					const near = movedFarCaps(s, alt, opts.gapMm) ?? alt
+					if (near.parts.length >= first.parts.length && reachesOn(s, near.parts).filter(capFar).length < left.length) pick = near
 				}
 			}
 		} finally {
@@ -1830,18 +1912,57 @@ function switchOutputSplit(s: ContractSnapshot, l: Layout): boolean {
 	if (!outs.size) return false
 	checkingSwitch = true
 	try {
+		// The layer count from this layout's own lanes: estimated through placeParts, it laid the whole board out again
+		// inside the check (54 % of a CNC layout's time, 3 Dec 2026). On 2 layers there is no plane to fall in pieces.
+		const layers = boardLayers(s, l.parts)
+		if (layers.layers === 2) return false
+		switchLayers = { s, layers }
 		const regions = powerPlaneRegions(s, new Map(l.parts.map((b) => [b.ref, b])), l.antennaZone ?? null)
 		return [...outs].some((n) => regions.filter((r) => r.net === n).length > 1)
 	} finally {
 		checkingSwitch = false
+		switchLayers = null
 	}
 }
+// The layer count the switch check judged its layout on (boardLayers answers it for that snapshot while the check runs).
+let switchLayers: { s: ContractSnapshot; layers: ReturnType<typeof boardLayers> } | null = null
 
 function layoutUncached(s: ContractSnapshot, opts: PlacementOptions): Layout {
-	const l = layoutFilled(s, opts)
-	if (checkingSwitch || opts.switchStepMm !== undefined || opts.early || !switchOutputSplit(s, l)) return l
+	const l = exitJudged(s, opts)
+	if (placementOnly || checkingSwitch || opts.switchStepMm !== undefined || opts.early || !switchOutputSplit(s, l)) return l
 	const stepped = layoutFilled(s, { ...opts, switchStepMm: SWITCH_STEP_MM })
 	return stepped.parts.length >= l.parts.length && !switchOutputSplit(s, stepped) ? stepped : l
+}
+// The exit keep box helps where the heater switch's parts would wall the e-stop's drain in (printer mocks 3 and 4 at
+// 100x80: 2 extra pieces of In2 without it, none with it) and hurts where they wouldn't (mock 2's 83x67: none without, 2
+// with). Both laid out, judged by the power plane's pieces; ties keep the box. Only on a board with such a feed (else one
+// layout, as before).
+function exitJudged(s: ContractSnapshot, opts: PlacementOptions): Layout {
+	const l = layoutFilled(s, opts)
+	if (placementOnly || checkingSwitch || opts.early || opts.switchExitMm !== undefined || !hasExitKeep(s)) return l
+	const a = splitPieces(s, l)
+	if (!a) return l
+	const plain = layoutFilled(s, { ...opts, switchExitMm: 0 })
+	return plain.parts.length >= l.parts.length && splitPieces(s, plain) < a ? plain : l
+}
+// A many-load switch sharing its feed with a few-load one (where the exit keep box is laid).
+function hasExitKeep(s: ContractSnapshot): boolean {
+	const { railsOf, switches } = seriesSwitches(s)
+	const few = (x: { ref: string; output: string }) => { const n = [...railsOf].filter(([r, ns]) => r !== x.ref && ns.has(x.output)).length; return n > 0 && n <= FEW_LOADS }
+	return switches.some((x) => !few(x) && switches.some((y) => y.ref !== x.ref && y.input === x.input && few(y)))
+}
+// Power-plane pieces beyond one per net, judged inside the switch check's guard (its layer count from this layout).
+function splitPieces(s: ContractSnapshot, l: Layout): number {
+	checkingSwitch = true
+	try {
+		const layers = boardLayers(s, l.parts)
+		if (layers.layers === 2) return 0
+		switchLayers = { s, layers }
+		return planePieces(s, l)
+	} finally {
+		checkingSwitch = false
+		switchLayers = null
+	}
 }
 function layoutFilled(s: ContractSnapshot, opts: PlacementOptions): Layout {
 	const first = layoutOnce(s, opts)
@@ -1852,7 +1973,11 @@ function layoutFilled(s: ContractSnapshot, opts: PlacementOptions): Layout {
 	const again = layoutOnce(s, { ...opts, early: missing })
 	return again.parts.length > first.parts.length ? again : first
 }
+// How many times the placer ran (layoutOnce): test/layout-cost.test.ts holds a layout and the size search to their count.
+export const layoutRuns = { n: 0 }
 function layoutOnce(s: ContractSnapshot, opts: PlacementOptions): Layout {
+	layoutRuns.n++
+	const exitKeeps: Placed[] = []
 	// The gap between two parts: GAP_MM, or a build's own (PlacementOptions.gapMm: the tight-first experiment).
 	const gapMm = opts.gapMm ?? GAP_MM
 	const { outline, parts = [], connectors = [] } = s.values
@@ -2357,7 +2482,16 @@ function layoutOnce(s: ContractSnapshot, opts: PlacementOptions): Layout {
 		const { railsOf, switches } = seriesSwitches(s)
 		// The board's connectors sit at fixed spots on their edges (connectorPosition), not among the placed parts.
 		const feeds = (s.values.connectors ?? []).map((c) => ({ ref: c.ref, ...connectorPosition(c, W, H) }))
-		for (const { ref, input, output } of switches) {
+		// The loads on each switch's output rail: few (FEW_LOADS) go beside the switch, and such a switch comes after the
+		// others on its feed and on the feed's far side from the centre, leaving the way to the centre to the switch whose
+		// many loads are there (the printer's e-stop Q2: its drain was an island of VMOT_SW behind the heater switch Q7).
+		const loadsOf = (ref: string, output: string) => free.filter((q) => q.ref !== ref && railsOf.get(q.ref)?.has(output))
+		// Counted over every part on the rail, placed or not: counted among the unplaced ones, the real CNC's e-stop Q2 (8 loads,
+		// most placed before it by role) passed as a few-load switch and its whole board moved (board-pass, 3 Dec 2026).
+		const loadCount = (ref: string, output: string) => [...railsOf].filter(([r, n]) => r !== ref && n.has(output)).length
+		const few = (x: { ref: string; output: string }) => { const n = loadCount(x.ref, x.output); return n > 0 && n <= FEW_LOADS }
+		const feedSwitches: { feed: { x: number; y: number }; x: number; y: number }[] = []
+		for (const { ref, input, output } of [...switches.filter((x) => !few(x)), ...switches.filter(few)]) {
 			const p = free.find((q) => q.ref === ref)
 			if (!p || done.has(p.ref)) continue
 			const feeds_ = (r: string) => railsOf.get(r)?.has(input) && !railsOf.get(r)?.has(output)
@@ -2376,8 +2510,132 @@ function layoutOnce(s: ContractSnapshot, opts: PlacementOptions): Layout {
 			// D2, its bulk C2) land between it and the drivers, and Q2's drain was a VMOT_SW island inside VMOT at every
 			// board size (lead-3, 30 Nov 2026). Not always: the CNC at 81×66 then had its Miller capacitor crowded out.
 			const step = opts.switchStepMm ?? 0, dx = centre.x - at.x, dy = centre.y - at.y, dl = Math.hypot(dx, dy) || 1
-			put(p, { x: at.x + (dx / dl) * step, y: at.y + (dy / dl) * step })
-			for (const q of free) if (!done.has(q.ref) && railsOf.get(q.ref)?.size === 1 && railsOf.get(q.ref)!.has(input)) put(q, at)
+			const loads = loadsOf(ref, output)
+			const fewLoads = few({ ref, output })
+			// A few-load switch on the feed's far side from the switch already there (the printer's heater switch Q7 above the
+			// brick's J2 when the e-stop Q2 is below it: beside Q2, the heater parts walled Q2's drain off from the drivers);
+			// with none there, away from the centre.
+			const other = feedSwitches.find((f) => f.feed === feed)
+			const ox = other ? at.x - other.x : -dx, oy = other ? at.y - other.y : -dy, ol = Math.hypot(ox, oy) || 1
+			const sw = put(p, fewLoads ? { x: at.x + (ox / ol) * SWITCH_STEP_MM, y: at.y + (oy / ol) * SWITCH_STEP_MM } : { x: at.x + (dx / dl) * step, y: at.y + (dy / dl) * step }) ?? at
+			feedSwitches.push({ feed, x: sw.x, y: sw.y })
+			// A many-load switch's way out kept clear while the few-load switches and their loads are placed: a keep box in front
+			// of its output pads, away from its own centre. Printer mock 3 at 100×80 (4 Dec 2026): the brick's J2 in a corner,
+			// the heater switch Q7 with its fuse F1 and plugs J4, J5 landed beside the e-stop Q2's drain, and the buck U8 behind
+			// them, so VMOT ran round Q2's drain and VMOT_SW was an island of In2 in every layout.
+			// Only where a few-load switch shares its feed (the printer's Q7 on the brick's VMOT): the CNC's e-stop alone keeps its layout.
+			if ((opts.switchExitMm ?? SWITCH_EXIT_MM) > 0 && !fewLoads && switches.some((x) => x.ref !== ref && x.input === input && few(x))) {
+				const swBox = placed.find((x) => x.ref === ref)
+				const ends = generatedNets(s).get(output) ?? []
+				const outs = swBox ? p.pins.flatMap((pin, i) => (ends.includes(`${ref}.${pin}`) ? [padOffset(footprintFor(p), i + 1, swBox.rotation)] : [])).filter((o): o is { x: number; y: number } => !!o) : []
+				if (swBox && outs.length) {
+					const ox = outs.reduce((a, o) => a + o.x, 0) / outs.length, oy = outs.reduce((a, o) => a + o.y, 0) / outs.length, ol = Math.hypot(ox, oy) || 1
+					const k = opts.switchExitMm ?? SWITCH_EXIT_MM
+					exitKeeps.push({ ref: `~exit:${ref}`, x: (swBox.ox ?? swBox.x) + ox + (ox / ol) * (k / 2), y: (swBox.oy ?? swBox.y) + oy + (oy / ol) * (k / 2), w: k, h: k, rotation: 0 })
+					placed.push(exitKeeps.at(-1)!)
+				}
+			}
+			// The parts on the input alone (the jack's TVS and bulk capacitor, a buck's VIN) on the feed. When the input feeds
+			// two switches, on the feed's far side from the centre: between the switches and the centre they walled VMOT in (the
+			// printer's e-stop Q2 and heater switch Q7 on the brick's VMOT: VMOT in 2 pieces of In2, 3 Dec 2026). With one, at
+			// the feed as before: moving them re-placed the whole CNC at 81x66, whose board then had a hole-clearance error.
+			const shared = switches.filter((x) => x.input === input).length > 1
+			const inputAt = shared ? { x: at.x - (dx / dl) * SWITCH_STEP_MM, y: at.y - (dy / dl) * SWITCH_STEP_MM } : at
+			for (const q of free) if (!done.has(q.ref) && railsOf.get(q.ref)?.size === 1 && railsOf.get(q.ref)!.has(input)) put(q, inputAt)
+			// An output rail with few loads (the printer's heater supply VHEAT_SW: the hotend's and the bed's plugs) has them
+			// beside the switch, and each load's own return rail with them (HOTEND_N, BED_N: its low-side switch). Left to the
+			// role order, the plugs and their MOSFETs sat at the far edge by the MCU's gate drivers and VHEAT_SW crossed
+			// VMOT_SW's drivers on In2: VHEAT_SW and HOTEND_N each in 2 pieces in the printer mock (3 Dec 2026). A rail with
+			// many loads (the e-stop's VMOT_SW: the drivers and fans) is laid out as before.
+			if (fewLoads) {
+				const returns = new Set(loads.flatMap((q) => [...railsOf.get(q.ref)!].filter((n) => n !== output && n !== input)))
+				const netEnds = generatedNets(s)
+				const padsOn = (q: Part, b: Placed, net: string) => q.pins.flatMap((pin, i) => (netEnds.get(net)?.includes(`${q.ref}.${pin}`) ? [padOffset(footprintFor(q), i + 1, b.rotation)] : [])).flatMap((o) => (o ? [{ x: (b.ox ?? b.x) + o.x, y: (b.oy ?? b.y) + o.y }] : []))
+				const far = (ps: { x: number; y: number }[]) => (ps.length ? ps.reduce((t, o) => t + Math.hypot(o.x - sw.x, o.y - sw.y), 0) / ps.length : 0)
+				// The switch's own pads on the output: each load turned so its supply pads face them. A plug with its return pad
+				// toward the switch (the hotend's J4) left each pad an island of its rail; below the switch, half a turn didn't
+				// help, a quarter did. Each turn is placed on trial (a plug reserves no capacitor spots) and the best kept.
+				const swEntry = placed.find((x) => x.ref === ref)
+				const outAt = swEntry ? padsOn(p, swEntry, output) : []
+				const target = outAt.length ? { x: outAt.reduce((a, o) => a + o.x, 0) / outAt.length, y: outAt.reduce((a, o) => a + o.y, 0) / outAt.length } : sw
+				const d = (ps: { x: number; y: number }[]) => (ps.length ? ps.reduce((a, o) => a + Math.hypot(o.x - target.x, o.y - target.y), 0) / ps.length : 0)
+				for (const q of loads) {
+					if (done.has(q.ref)) continue
+					const back = [...(railsOf.get(q.ref) ?? [])].find((n) => returns.has(n))
+					const fp = footprintFor(q)
+					let pick: { rotation: number; score: number } | null = null
+					for (const rotation of back ? [0, 90, 180, 270] : []) {
+						const b = place(q.ref, fp, rotation, target)
+						if (!b) continue
+						const trial = capBoxes(b, fp).length === 0
+						const score = d(padsOn(q, b, output)) - d(padsOn(q, b, back!)) / 2 + Math.hypot(b.x - target.x, b.y - target.y) / 4
+						placed.splice(placed.indexOf(b), 1)
+						if (!trial) { pick = null; break }
+						if (!pick || score < pick.score) pick = { rotation, score }
+					}
+					put(q, target, pick?.rotation ?? 0)
+				}
+				// A load in series feeds the next one on its far rail (the bed's fuse F1, VHEAT_SW to BED_P, feeds the bed's plug J5 on
+				// BED_P and BED_N): that one beside its pads on the rail they share, turned the same way, and its own far rail a
+				// return (the bed's MOSFET Q4 then goes beside it). Left to the role order, J5 and Q4 sat at the far edge and BED_P
+				// fell into 2 pieces of In2 in printer mock 2 (4 Dec 2026).
+				for (const q of [...loads]) {
+					const qb = placed.find((x) => x.ref === q.ref)
+					if (!qb) continue
+					for (const n of [...(railsOf.get(q.ref) ?? [])].filter((r) => r !== output && r !== input)) {
+						const at = padsOn(q, qb, n)
+						if (!at.length) continue
+						const t = { x: at.reduce((a, o) => a + o.x, 0) / at.length, y: at.reduce((a, o) => a + o.y, 0) / at.length }
+						const dt = (ps: { x: number; y: number }[]) => (ps.length ? ps.reduce((a, o) => a + Math.hypot(o.x - t.x, o.y - t.y), 0) / ps.length : 0)
+						for (const x of free.filter((y) => y.ref !== ref && !loads.includes(y) && !done.has(y.ref) && railsOf.get(y.ref)?.size === 2 && railsOf.get(y.ref)!.has(n))) {
+							const far2 = [...railsOf.get(x.ref)!].find((r) => r !== n)!
+							const fp = footprintFor(x)
+							let pick: { rotation: number; score: number } | null = null
+							for (const rotation of [0, 90, 180, 270]) {
+								const b = place(x.ref, fp, rotation, t)
+								if (!b) continue
+								const trial = capBoxes(b, fp).length === 0
+								const score = dt(padsOn(x, b, n)) - dt(padsOn(x, b, far2)) / 2 + Math.hypot(b.x - t.x, b.y - t.y) / 4
+								placed.splice(placed.indexOf(b), 1)
+								if (!trial) { pick = null; break }
+								if (!pick || score < pick.score) pick = { rotation, score }
+							}
+							put(x, t, pick?.rotation ?? 0)
+							loads.push(x)
+							returns.delete(n)
+							returns.add(far2)
+						}
+					}
+				}
+				// Each return's switch beside the load whose return it is (the hotend's MOSFET Q3 beside its plug J4).
+				for (const q of free.filter((x) => x.ref !== ref && !loads.includes(x) && railsOf.get(x.ref)?.size === 1 && returns.has([...railsOf.get(x.ref)!][0]))) {
+					const back = [...railsOf.get(q.ref)!][0]
+					const load = placed.find((x) => loads.some((l) => l.ref === x.ref && railsOf.get(l.ref)?.has(back)))
+					const lp = load && loads.find((l) => l.ref === load.ref)
+					const ends = load && lp ? padsOn(lp, load, back) : []
+					// Past the load's return pads, away from its centre: on the plug's return side.
+					const c = ends.length ? { x: ends.reduce((a, o) => a + o.x, 0) / ends.length, y: ends.reduce((a, o) => a + o.y, 0) / ends.length } : null
+					const [lx, ly] = load ? [load.ox ?? load.x, load.oy ?? load.y] : [sw.x, sw.y]
+					const dl2 = c ? Math.hypot(c.x - lx, c.y - ly) || 1 : 1
+					if (done.has(q.ref)) continue
+					const b = put(q, c ? { x: c.x + ((c.x - lx) / dl2) * 4, y: c.y + ((c.y - ly) / dl2) * 4 } : { x: lx, y: ly })
+					// Its pads on the return toward the load's (an SO-8's drains on one side): turned half round when they face away.
+					const entry = b && placed.find((x) => x.ref === q.ref)
+					if (entry && c && !FOOTPRINT_OFFSET[footprintFor(q)]) {
+						const mine = padsOn(q, entry, back)
+						const all = q.pins.flatMap((_, i) => { const o = padOffset(footprintFor(q), i + 1, entry.rotation); return o ? [{ x: (entry.ox ?? entry.x) + o.x, y: (entry.oy ?? entry.y) + o.y }] : [] })
+						const d = (ps: { x: number; y: number }[]) => (ps.length ? ps.reduce((a, o) => a + Math.hypot(o.x - c.x, o.y - c.y), 0) / ps.length : 0)
+						if (mine.length && d(mine) > d(all)) entry.rotation = (entry.rotation + 180) % 360
+					}
+				}
+			}
+		}
+		// Out of the middle of placed: every later part's index moves, so the fit index is rebuilt (left as it was, a part pushed
+		// right after brought the length back and the index kept the old positions: printer mock 4's D8 on Q3, Q4 on JX2).
+		if (exitKeeps.length) {
+			for (const k of exitKeeps) placed.splice(placed.indexOf(k), 1)
+			buckets = []
+			indexed = 0
 		}
 	}
 	for (const p of free) if (opts.early?.includes(p.ref)) put(p, centre)
@@ -2905,6 +3163,179 @@ export function motorStallA(s: ContractSnapshot): number | null {
 	const motor = mechByMpn(MECH.motors, m.drive.motor), pack = mechByMpn(MECH.batteries, m.battery.pack)
 	return motor && pack ? (motor.stallA * pack.fullV) / motor.ratedV : null
 }
+// A 3D printer's heater current per net (docs/printer.md gap 10), amps: each heater's minus lead (its MOSFET's drain net)
+// its own, their supply net (VHEAT_SW behind their own e-stop switch, else the switched motor rail) both, the brick's
+// rail both on top of the motors' load (the contract's rail load is the motors'), and ground the same. Empty for any
+// other machine.
+export function heaterNetAmps(s: ContractSnapshot): Map<string, number> {
+	const out = new Map<string, number>()
+	const m = s.values.cnc
+	if (!(m?.process === "print" && "hotend" in m && "bed" in m)) return out
+	const amps = { "heater-hotend": m.hotend.watts / m.input.volts, "heater-bed": m.bed.watts / m.bed.volts } as Record<string, number>
+	const heatA = Object.values(amps).reduce((a, x) => a + x, 0)
+	const add = (net: string, a: number) => out.set(net, Math.max(out.get(net) ?? 0, a))
+	for (const h of HEATERS) add(h.drain, amps[h.role])
+	// The bed's plus side after its fuse carries the bed's current alone.
+	if (hasBedFuse(s)) add(BED_P_NET, amps["heater-bed"])
+	const supply = heaterSupplyRail(s)
+	const rail = motorSupplyRail(s)
+	const railA = ((s.values.rails ?? []).find((r) => netName(r.name) === rail)?.loadMa ?? 0) / 1000
+	if (supply) add(supply, heatA + (supply === rail || (supply === VMOT_SW_NET && !hasHeaterSupplySwitch(s)) ? railA : 0))
+	if (rail) add(rail, heatA + railA)
+	add("GND", heatA + railA)
+	return out
+}
+// The copper stack a printer's heater current rides (lead-2, 3 Dec 2026, "the way commercial printer boards do"): on 4
+// layers each heater net is a pour on B.Cu under the parts with its own region of In2 directly beneath, the two joined
+// by rows of vias, so the current shares across both (MAX_TRACK_MM is a track's limit, not a pour's). Sized at a 20 °C
+// rise, the usual design point for power planes (10 °C, the tracks' choice, is very conservative there), over JLC's
+// default 4-layer copper: 1 oz outer, 0.5 oz inner. IPC-2221: outer I = 0.048·ΔT^0.44·A^0.725, inner k = 0.024 (A in
+// mil², 1 oz = 1.378 mil).
+export const HEATER_STACK = { riseC: 20, outerOz: 1, innerOz: 0.5, viaA: 0.9, viaPitchMm: 1.3 }
+// The width the pour and the region beneath it need together, rounded up to 0.05 mm: an ESTIMATE of the chart.
+export function stackWidthMm(amps: number, st: { riseC: number; outerOz: number; innerOz: number } = HEATER_STACK): number {
+	const oz = 1.378
+	const k = st.riseC ** 0.44 * (0.048 * (st.outerOz * oz) ** 0.725 + 0.024 * (st.innerOz * oz) ** 0.725)
+	const mil = (amps / k) ** (1 / 0.725)
+	return Math.round(Math.ceil((mil * 0.0254) / 0.05 - 1e-9) * 5) / 100
+}
+// The heater nets a 4-layer printer board carries on the stack, with each one's current, width and stitch vias (one
+// 0.45/0.25 mm via per HEATER_STACK.viaA of current). Ground is not one: it has In1 and the bottom pour already.
+// refs: the parts that carry the net's current, the ones its corridor joins (stackCarriers).
+// The stepper motors' peak supply current, A: each driver's supply current is at most its coil's peak, the RMS setting
+// times √2 (a chopper driver such as the TMC2209 draws from VM no more than the coil current it regulates; at standstill
+// and slow speeds far less), summed over every motor (an axis's motors and the extruder's), capped by the brick's rating.
+// The fans are not counted (tens of mA at 24 V). Null for a machine without steppers.
+export function motorsPeakA(s: ContractSnapshot): number | null {
+	const m = s.values.cnc
+	if (!m?.axes?.length) return null
+	const coils = m.axes.reduce((a, x) => a + x.driver.currentA * (x.motors ?? 1), 0) + ("extruder" in m && m.extruder ? m.extruder.driver.currentA : 0)
+	return Math.min(coils * Math.SQRT2, m.input.amps)
+}
+// rowVias: a series switch's pad row on its input net carries only its own output's current (printer mock 6, 4 Dec 2026:
+// VMOT's 11 vias, the heaters' and the motors' current together, asked of the heater switch Q7's source row, which passes
+// the heaters' 7.92 A, 9 vias, and of the e-stop Q2's, which passes the motors'; 6 and 9 fitted, and the build failed).
+export function heaterStack(s: ContractSnapshot): { net: string; amps: number; widthMm: number; vias: number; refs: string[]; rowVias: Record<string, number> }[] {
+	if (boardLayers(s).layers !== 4) return []
+	const heat = heaterNetAmps(s)
+	const { switches } = seriesSwitches(s)
+	const loadA = (net: string) => heat.get(net) ?? (((s.values.rails ?? []).find((r) => netName(r.name) === net)?.loadMa ?? NaN) / 1000)
+	const vias = (a: number) => Math.ceil(a / HEATER_STACK.viaA - 1e-9)
+	return [...heat].filter(([n, a]) => n !== "GND" && ipc2221WidthMm(a) > MAX_TRACK_MM).map(([net, amps]) => {
+		const refs = stackCarriers(s, net)
+		const rowVias: Record<string, number> = {}
+		// A switch whose output has no load of its own on record (the e-stop's VMOT_SW: the motors and fans) is sized for the
+		// motors' peak (motorsPeakA), not the rail's recorded load (the printer's 1100 mA, an average); else the rest of the
+		// net's current once the others' are taken.
+		const on = switches.filter((x) => x.input === net && refs.includes(x.ref))
+		const known = on.map((x) => loadA(x.output))
+		const rest = amps - known.filter(Number.isFinite).reduce((a, x) => a + x, 0)
+		const unknown = known.filter((a) => !Number.isFinite(a)).length
+		on.forEach((x, i) => {
+			const a = Number.isFinite(known[i]) ? known[i] : unknown === 1 ? (motorsPeakA(s) ?? (rest > 0 ? rest : NaN)) : NaN
+			if (Number.isFinite(a) && a < amps) rowVias[x.ref] = Math.max(1, vias(a))
+		})
+		return { net, amps: Math.round(amps * 100) / 100, widthMm: stackWidthMm(amps), vias: vias(amps), refs, rowVias }
+	})
+}
+// The size to try after a heater-stack board didn't route: its connected pins (ground's aside: the plane takes them) per
+// cm² brought down to STACK_ROUTED_PINS_PER_CM2, the outline scaled evenly; already there, 10 % more area. Measured
+// 4 Dec 2026, 4 layers through Freerouting: the arm (arm-mock-rev14, 2.14 per cm²) routed in about 100 s, the CNC at
+// 82x67 (2.82) in about 480 s per run, near the 900 s cap, and the printer at 83x67 (2.97, with the stack's corridors)
+// timed out twice. Growing 2 mm per failed size would have taken about 20 min per try for 10 or more tries.
+export const STACK_ROUTED_PINS_PER_CM2 = 2.1
+// The smallest board a heater stack's 4 layers route in time: its connected pins (ground's aside) at
+// STACK_ROUTED_PINS_PER_CM2; 0 without a stack. The space check's floor with the placement's (printer mock 5, 4 Dec 2026:
+// the parts placed on 73×77, 2.94 per cm², and compacting took the board there from 100×80).
+export function stackRoutedAreaMm2(s: ContractSnapshot): { areaMm2: number; pins: number } {
+	if (!heaterStack(s).length) return { areaMm2: 0, pins: 0 }
+	let pins = 0
+	for (const [net, ends] of generatedNets(s)) if (net !== "GND") pins += ends.length
+	return { areaMm2: Math.ceil((pins / STACK_ROUTED_PINS_PER_CM2) * 100), pins }
+}
+// Below the density, size isn't what holds it: null (printer mock 3, 4 Dec 2026: at 112×84, 1.75 per cm², 15 to 25
+// connections stayed unrouted pass after pass, and growing 5 % a time only spent 20 min a build).
+export function stackRetrySize(s: ContractSnapshot): { widthMm: number; heightMm: number; why: string } | null {
+	const o = s.values.outline!
+	let pins = 0
+	for (const [net, ends] of generatedNets(s)) if (net !== "GND") pins += ends.length
+	const density = (pins / (o.widthMm * o.heightMm)) * 100
+	if (density <= STACK_ROUTED_PINS_PER_CM2) return null
+	const k = Math.sqrt(density / STACK_ROUTED_PINS_PER_CM2)
+	return { widthMm: Math.ceil(o.widthMm * k), heightMm: Math.ceil(o.heightMm * k), why: `${pins} connected pins, ${density.toFixed(2)} per cm², over the ${STACK_ROUTED_PINS_PER_CM2} a 4-layer board routes in time` }
+}
+// The parts on a heater net that carry its current: the plugs and the jack, the power switches, the heaters' MOSFETs and
+// the bed's fuse. The corridor (freeroute.py corridor: a wire keep-out on B.Cu and In2, then the pour) joins only those;
+// over every part on the net, the printer's VMOT corridor (2.85 mm) ran from the brick's jack to its bulk capacitors at
+// the bottom edge, a test pad and the buck's input across the board, a wall on both layers, and Freerouting timed out at
+// 900 s on both builds of printer mock 1 (28-62 unrouted after 6 passes; the same board without the stack routed in
+// 5, 4 Dec 2026). The other parts on the net (decoupling, dividers, the buck's input, test pads) route as tracks and
+// reach the net on its In2 region. Fewer than two such parts: every part, as before.
+const STACK_CARRIER_ROLES = new Set(["connector", "estop-switch", "heater-supply-switch", "heater-hotend", "heater-bed", "bed-power-plug", "hotend-plug", "bed-fuse"])
+export function stackCarriers(s: ContractSnapshot, net: string): string[] {
+	const refs = [...new Set((generatedNets(s).get(net) ?? []).map((e) => e.split(".")[0]))]
+	const roleOf = new Map((s.values.parts ?? []).map((p) => [p.ref, p.role as string]))
+	const carriers = refs.filter((r) => STACK_CARRIER_ROLES.has(roleOf.get(r) ?? ""))
+	return carriers.length >= 2 ? carriers : refs
+}
+// The width a rail's region of In2 must keep between its pads: its IPC-2221 track width, or for a heater net on the
+// stack the stack's width (its B.Cu pour has the same outline).
+export function planeNeed(s: ContractSnapshot): Map<string, number> {
+	const out = new Map(supplyWidths(s))
+	for (const h of heaterStack(s)) out.set(h.net, h.widthMm)
+	return out
+}
+// A stacked heater net whose region of In2 falls in pieces is still one conductor when its B.Cu corridor (freeroute.py
+// corridor: the Manhattan spanning tree over its parts' pads on the net, an L per edge) crosses every piece with room for
+// all of the net's vias there (one per HEATER_STACK.viaPitchMm along it): the current then has a real path, B.Cu to
+// each piece through vias, not copper that merely touches (lead-2, 3 Dec 2026). The nets so joined.
+export function stackBridged(s: ContractSnapshot, regions: PlaneRegion[], placement?: Map<string, Placed>): Set<string> {
+	const out = new Set<string>()
+	const stack = heaterStack(s)
+	if (!stack.length) return out
+	if (!placement) placement = new Map(layoutBoard(s).parts.map((b) => [b.ref, b]))
+	const parts = s.values.parts ?? []
+	const gen = generatedNets(s)
+	for (const h of stack) {
+		const pieces = regions.filter((r) => r.net === h.net)
+		if (pieces.length < 2) continue
+		const byRef = new Map<string, { x: number; y: number }[]>()
+		for (const e of gen.get(h.net) ?? []) {
+			const [ref, pin] = e.split(".")
+			if (!h.refs.includes(ref)) continue
+			const b = placement.get(ref)
+			if (!b) continue
+			const part = parts.find((p) => p.ref === ref)
+			const at = part && pin && b.rotation % 90 === 0 ? padOffset(footprintFor(part), part.pins.indexOf(pin) + 1, b.rotation) : null
+			byRef.set(ref, [...(byRef.get(ref) ?? []), { x: (b.ox ?? b.x) + (at?.x ?? 0), y: (b.oy ?? b.y) + (at?.y ?? 0) }])
+		}
+		const pts = [...byRef.values()].map((ps) => ({ x: ps.reduce((t, p) => t + p.x, 0) / ps.length, y: ps.reduce((t, p) => t + p.y, 0) / ps.length }))
+		const segs: [{ x: number; y: number }, { x: number; y: number }][] = []
+		const tree = pts.length ? [0] : []
+		while (tree.length < pts.length) {
+			let best = [Infinity, -1, -1]
+			for (const i of tree) for (let j = 0; j < pts.length; j++) if (!tree.includes(j)) {
+				const d = Math.abs(pts[i].x - pts[j].x) + Math.abs(pts[i].y - pts[j].y)
+				if (d < best[0]) best = [d, i, j]
+			}
+			const [, i, j] = best
+			tree.push(j)
+			const corner = { x: pts[j].x, y: pts[i].y }
+			segs.push([pts[i], corner], [corner, pts[j]])
+		}
+		// The corridor's length over each piece, sampled every 0.1 mm along its centre line.
+		const along = pieces.map((r) => {
+			let mm = 0
+			for (const [a, b] of segs) {
+				const len = Math.hypot(b.x - a.x, b.y - a.y)
+				for (let k = 0; k < len; k += 0.1) if (inside(r.outline, a.x + ((b.x - a.x) * k) / len, a.y + ((b.y - a.y) * k) / len)) mm += 0.1
+			}
+			return mm
+		})
+		if (along.every((mm) => Math.floor(mm / HEATER_STACK.viaPitchMm) + 1 >= h.vias)) out.add(h.net)
+	}
+	return out
+}
 export function supplyWidths(s: ContractSnapshot): Map<string, number> {
 	const out = new Map<string, number>()
 	// The rails the code generates (an arm's servo rails and brick input) count with the contract's.
@@ -2926,6 +3357,15 @@ export function supplyWidths(s: ContractSnapshot): Map<string, number> {
 	// A CNC's switched motor rail after its e-stop switch carries the motor rail's current (gap 7).
 	const vm = hasEstopSwitch(s) ? motorSupplyRail(s) : null
 	if (vm && out.has(vm)) out.set(VMOT_SW_NET, out.get(vm)!)
+	// A 3D printer's heaters (docs/printer.md gap 10): each heater's minus lead (its MOSFET's drain net) carries its own
+	// current, their supply net (VHEAT_SW behind their own e-stop switch, else the switched motor rail) both, and the brick's
+	// rail both on top of the motors' load (the contract's rail load is the motors'). The scripted 150 W bed: BED_N 6.25 A,
+	// 3.8 mm at a 10 °C rise, past a track's MAX_TRACK_MM: on 4 layers these nets ride the stack (heaterStack).
+	const width = (a: number) => Math.round(ipc2221WidthMm(a) * 100) / 100
+	for (const [net, a] of heaterNetAmps(s)) {
+		const w = width(a)
+		if (w > DEFAULT_TRACE_MM) out.set(net, Math.max(out.get(net) ?? 0, w))
+	}
 	return out
 }
 // A net too wide for a track (MAX_TRACK_MM) becomes a copper pour: the one rail on top, ground on the bottom. A board
@@ -2996,13 +3436,21 @@ export function recordLayerShortfall(s: ContractSnapshot, detail: string): void 
 export function forgetLayerShortfall(s: ContractSnapshot): void {
 	layerShortfalls.delete(layersKey(s))
 }
-export function boardLayers(s: ContractSnapshot): { layers: 2 | 4; reason: { by: "estimate" | "measured"; detail: string } | null } {
+// The heater and bed nets that put a printer on 4 layers whatever its lanes (boardLayers): over a track's width, they ride
+// the stack on In2. Contract-only, so the size search (space.ts minimumBoard) asks it without laying the board out.
+export const stackLayersFor = (s: ContractSnapshot): [string, number][] => [...heaterNetAmps(s)].filter(([n, a]) => n !== "GND" && ipc2221WidthMm(a) > MAX_TRACK_MM)
+export function boardLayers(s: ContractSnapshot, placed?: { ref: string; x: number; y: number }[]): { layers: 2 | 4; reason: { by: "estimate" | "measured"; detail: string } | null } {
+	if (switchLayers?.s === s) return switchLayers.layers
 	const o = s.values.outline
 	if (o?.layers === 4) return { layers: 4, reason: o.layersReason ?? null }
 	const measured = layerShortfalls.get(layersKey(s))
 	if (measured) return { layers: 4, reason: { by: "measured", detail: measured } }
 	if (!o) return { layers: 2, reason: null }
-	const c = railCorridors(s)
+	// A printer's heater and bed current rides its stack (heaterStack: a B.Cu pour over its own region of In2), sized for
+	// 4 layers; on 2 its rails would be tracks up to 6 mm wide into Mini-Fit and SO-8 pins (lead-2, 3 Dec 2026).
+	const heat = stackLayersFor(s)
+	if (heat.length) return { layers: 4, reason: { by: "estimate", detail: `the heater/bed stack needs In2: ${heat.map(([n, a]) => `${n} ${Math.round(a * 100) / 100} A`).join(", ")} ride a B.Cu pour over their own region of the power layer` } }
+	const c = railCorridors(s, placed)
 	const lanes = c.reduce((a, x) => a + x.areaMm2, 0)
 	const share = lanes / (o.widthMm * o.heightMm)
 	if (share <= LANES_4L_SHARE) return { layers: 2, reason: null }
@@ -3021,7 +3469,29 @@ export const planeRails = (s: ContractSnapshot) => (boardLayers(s).layers === 4 
 // How far a series power switch sits from its feed toward the board's centre when on the feed its output rail fell in
 // pieces (layoutUncached).
 export const SWITCH_STEP_MM = 8
+// The keep box in front of a many-load switch's output pads while the few-load switches' parts are placed, mm.
+export const SWITCH_EXIT_MM = 10
+// A series switch's output rail with at most this many loads has them placed beside it (layoutOnce).
+const FEW_LOADS = 3
+// Memoised by the contract, the measured layer count and the placement: one layout's series-switch check and its far
+// capacitors' judge asked for the same placement's regions again (6 calls, about 190 ms each, on the printer).
+const regionsCache = new Map<string, PlaneRegion[]>()
 export function powerPlaneRegions(s: ContractSnapshot, placement?: Map<string, Placed>, antenna?: (Box & { module: Box }) | null): PlaneRegion[] {
+	if (!placement) {
+		const l = layoutBoard(s)
+		placement = new Map(l.parts.map((b) => [b.ref, b]))
+		if (antenna === undefined) antenna = l.antennaZone ?? null
+	}
+	const key = `${JSON.stringify(s.values)}\u0000${measuredLayersKey(s)}\u0000${switchLayers?.s === s ? switchLayers.layers.layers : ""}\u0000${JSON.stringify([...placement.values()].map((b) => [b.ref, b.x, b.y, b.w, b.h, b.rotation, b.ox, b.oy]))}\u0000${JSON.stringify(antenna ?? null)}`
+	let hit = regionsCache.get(key)
+	if (!hit) {
+		hit = powerPlaneRegionsUncached(s, placement, antenna)
+		if (regionsCache.size >= 64) regionsCache.delete(regionsCache.keys().next().value!)
+		regionsCache.set(key, hit)
+	}
+	return structuredClone(hit)
+}
+function powerPlaneRegionsUncached(s: ContractSnapshot, placement?: Map<string, Placed>, antenna?: (Box & { module: Box }) | null): PlaneRegion[] {
 	if (!placement) {
 		const l = layoutBoard(s)
 		placement = new Map(l.parts.map((b) => [b.ref, b]))
@@ -3054,7 +3524,7 @@ export function powerPlaneRegions(s: ContractSnapshot, placement?: Map<string, P
 	// room from its neighbours, its weight raised a step at a time while a neighbour keeps its own; the split with the
 	// smallest shortfall is kept, and the neck check (consistency) reports what is left. The arm mock's VSERVO1 had 1 mm
 	// against 1.5 mm.
-	const need = supplyWidths(s)
+	const need = planeNeed(s)
 	const shortfall = (rs: PlaneRegion[]) => rs.filter((r) => Number.isFinite(r.neckMm)).reduce((t, r) => t + Math.max(0, (need.get(r.net) ?? 0) - r.neckMm), 0)
 	let weighted = rails.map((r) => ({ ...r, weight: 1 }))
 	const within = antenna ? antennaNotch(o.widthMm, o.heightMm, antenna) : null
@@ -3163,7 +3633,20 @@ export function ldoInputNet(s: ContractSnapshot): string {
 	return parts.some((p) => p.role === "charger") ? "VBAT" : "VBUS"
 }
 
+// Memoised by the contract's own text (0.05 ms to write against about 1 ms to derive, and a layout asked for it 165 times
+// on the printer, 3 Dec 2026), so a snapshot changed in place is never served stale. Each caller gets its own copy.
+const netsCache = new Map<string, Map<string, string[]>>()
 export function generatedNets(s: ContractSnapshot): Map<string, string[]> {
+	const key = JSON.stringify(s.values)
+	let hit = netsCache.get(key)
+	if (!hit) {
+		hit = generatedNetsUncached(s)
+		if (netsCache.size >= 64) netsCache.delete(netsCache.keys().next().value!)
+		netsCache.set(key, hit)
+	}
+	return new Map([...hit].map(([n, ends]) => [n, [...ends]]))
+}
+function generatedNetsUncached(s: ContractSnapshot): Map<string, string[]> {
 	const { parts = [], rails = [], pins = [] } = s.values
 	const supply = netName(SUPPLY_RAIL)
 	const nets = new Map<string, string[]>(POWER_NETS.map((n) => [n, []]))
@@ -3312,6 +3795,8 @@ export function generatedNets(s: ContractSnapshot): Map<string, string[]> {
 				if (so.supply.pins.includes("FB")) join(SERVO_FB_NET, so.supply.ref, "FB")
 			}
 			if (so.supply.pins.includes("VOUT")) join(SERVO_5V_NET, so.supply.ref, "VOUT")
+			// The off-board module's terminals: each one's second pin and the EN header's are ground.
+			if (!so.supply.pins.includes("LX")) for (const pin of ["GND_2", "GND_3"]) if (so.supply.pins.includes(pin)) join("GND", so.supply.ref, pin)
 			if (so.supply.pins.includes("EN")) join(estopPlug(parts) ? MOTOR_VM_NET : "SERVO_EN", so.supply.ref, "EN")
 		}
 		if (so.spare) {

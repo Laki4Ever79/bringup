@@ -1,3 +1,4 @@
+import { switchingCapsFar } from "./switching-caps.ts"
 import { readFileSync } from "node:fs"
 import type { ArmDriveArtifact, DriveArtifact } from "../tools/drive.ts"
 import type { CncSimArtifact } from "../tools/cnc-sim.ts"
@@ -6,6 +7,7 @@ import { armBuildChecks, type ArmArtifact } from "../tools/arm.ts"
 import { rosBuiltChecks } from "../ros/checks.ts"
 import { boardMountChecks, chassisPrintChecks, interferenceChecks, packOnStandoffs, type ChassisArtifact, type Interference } from "../tools/chassis.ts"
 import { hardwareChecks } from "../tools/robot-parts.ts"
+import { costChecks, type CostViolationKind } from "../tools/cost.ts"
 import { defaultCheckCatalog, mechanicsChecks, type MechViolation } from "../mechanics/checks.ts"
 import { byMpn } from "../mechanics/catalog.ts"
 import { drivenWheels, packOhm } from "../mechanics/model.ts"
@@ -13,7 +15,7 @@ import { motionBriefChecks } from "../mechanics/brief.ts"
 import { mustHaveChecks } from "./must-haves.ts"
 import { dutyCycleCheckLines, estimatePower } from "./power.ts"
 import { linkChecks, type LinkViolation } from "./links.ts"
-import { powerTree, VIN_OR_NET, connectorAlongMm, connectorBoxes, connectorExtents, downloadStrap, generatedNets, netName, powerPlaneRegions, supplyWidths, MIC_PORT, moduleBlocked, partPads, recoveryBootPin, recoveryPads, sharesBootPin, supportParts, usbWake } from "../codegen/circuit.ts"
+import { powerTree, VIN_OR_NET, connectorAlongMm, connectorBoxes, connectorExtents, downloadStrap, generatedNets, netName, powerPlaneRegions, supplyWidths, heaterStack, HEATER_STACK, stackBridged, MIC_PORT, moduleBlocked, partPads, recoveryBootPin, recoveryPads, sharesBootPin, supportParts, usbWake } from "../codegen/circuit.ts"
 import { mcuCurrents, regulatorRating } from "./power.ts"
 import { armPowerChecks } from "./power-auto.ts"
 import { DEFAULT_PERIOD_S, HISTORY_CAPACITY_BYTES, HISTORY_RECORD_BYTES, sensorDriver } from "../codegen/firmware.ts"
@@ -22,7 +24,7 @@ import { modelChecks, type ModelViolation } from "./model.ts"
 import { fixtureChecks, testChecks, type TestViolation } from "./testkit.ts"
 import { builtFeatureChecks, caseChecks, MIN_WALL_MM, SLOT_MARGIN_MM, type BuiltFeature, type CaseViolation } from "./case.ts"
 import type { CaseFeature } from "./types.ts"
-import { blockedPins, spaceChecks, type SpaceViolation } from "./space.ts"
+import { blockedPins, spaceChecks, switchingRoom, type SpaceViolation } from "./space.ts"
 import { connectivityChecks, radioPeakMa, type ConnectivityViolation } from "./connectivity.ts"
 import type { TestPoint } from "../codegen/circuit.ts"
 import { mcuPinName } from "../mcu/pins.ts"
@@ -150,6 +152,7 @@ export function pinsWithoutMcu(s: ContractSnapshot): boolean {
 export const WAITING_ON_CONTRACT = /^waiting on the contract:/
 
 export type ViolationKind =
+	| CostViolationKind
 	| "drc-errors"
 	| "track-width-narrow"
 	| "outline-mismatch"
@@ -189,6 +192,7 @@ export type ViolationKind =
 	| "field-missing"
 	| "connector-clash"
 	| "module-blocked"
+	| "switching-cap-far"
 	| "download-pin-low"
 	| "led-pin"
 	| "rail-underrated"
@@ -257,10 +261,12 @@ const MOUNTING_PAIR_MM = 5
 // so a half-built design reports what is wrong so far rather than what is missing.
 // brief: the product brief, for the battery capacity it states; without it, requirements.batteryMah.
 // quick: the board page's per-move check, which leaves out the smallest-board search (spaceChecks).
+// whatIf (and quick): a hypothetical design (a swap tried, an edit checked, an experiment's arm): its cost isn't judged
+// stale, since code prices the cost from the design once the change is applied (BRI-141; every design has a cost).
 // opts.boardStale: the board artifact was built from older inputs than the contract's (the consistency participant knows
 // from the build inputs). Its net findings are then judged against what the current contract generates.
 // opts.library: the run's team part library (BringupState.library), whose findings join the rest (library-check.ts).
-export function checkConsistency(c: ContractSnapshot, a: Artifacts, brief = "", opts: { quick?: boolean; boardStale?: boolean; boardFailed?: boolean; chassisStale?: boolean; armStale?: boolean; armsimStale?: boolean; cncsimStale?: boolean; machinefwStale?: boolean; library?: LibraryContext | null } = {}): Violation[] {
+export function checkConsistency(c: ContractSnapshot, a: Artifacts, brief = "", opts: { quick?: boolean; whatIf?: boolean; boardStale?: boolean; boardFailed?: boolean; chassisStale?: boolean; armStale?: boolean; armsimStale?: boolean; cncsimStale?: boolean; machinefwStale?: boolean; library?: LibraryContext | null } = {}): Violation[] {
 	const v: Violation[] = []
 	v.push(...libraryFindings(c.values.parts ?? [], opts.library))
 	// A part reason that quotes the brief (a warning: the reason should say what the part does; brief-quote.ts).
@@ -271,7 +277,7 @@ export function checkConsistency(c: ContractSnapshot, a: Artifacts, brief = "", 
 	// guess that the sensor was off the bus, and the next drive crawled at 0.09 m/s).
 	if (a.drive?.result === "fail")
 		v.push({ kind: "mech-drive", message: `the simulated drive failed: ${a.drive.reason}`, fields: ["mechanics"], affects: ["mechanics"] })
-	v.push(...unconnectedParts(c), ...connectorsWithoutParts(c), ...plugsWithoutEdge(c), ...bootPinTaken(c), ...downloadPinLow(c), ...usbWakePinTaken(c), ...unreachableButtons(c), ...buttonActuationChecks(c), ...connectorClashes(c), ...connectorsOffEdge(c), ...pinnedBlocked(c), ...moduleEdgeBlocked(c), ...ledOnCathode(c), ...underratedRails(c), ...supplyWiring(c, { boardFailed: opts.boardFailed }), ...packVoltage(c), ...modelChecks(c), ...testChecks(c), ...fixtureChecks(c, a.board, a.testkit), ...caseChecks(c), ...builtFeatureChecks(c, a.enclosure), ...spaceChecks(c, opts), ...connectivityChecks(c), ...linkChecks(c), ...mechanicsChecks(c), ...armPowerChecks(c), ...motionBriefChecks(c, brief), ...mustHaveChecks(c, brief))
+	v.push(...unconnectedParts(c), ...connectorsWithoutParts(c), ...plugsWithoutEdge(c), ...bootPinTaken(c), ...downloadPinLow(c), ...usbWakePinTaken(c), ...unreachableButtons(c), ...buttonActuationChecks(c), ...connectorClashes(c), ...connectorsOffEdge(c), ...pinnedBlocked(c), ...moduleEdgeBlocked(c), ...ledOnCathode(c), ...underratedRails(c), ...supplyWiring(c, { boardFailed: opts.boardFailed }), ...packVoltage(c), ...modelChecks(c), ...testChecks(c), ...fixtureChecks(c, a.board, a.testkit), ...caseChecks(c), ...builtFeatureChecks(c, a.enclosure), ...spaceChecks(c, opts), ...(opts.quick ? [] : switchingCapsWithRoom(c)), ...connectivityChecks(c), ...linkChecks(c), ...mechanicsChecks(c), ...armPowerChecks(c), ...motionBriefChecks(c, brief), ...mustHaveChecks(c, brief))
 	// A built chassis (not a stub) whose standoffs miss a board's mounting holes.
 	// The chassis built for an older contract disagrees until it's rebuilt: addressed to nobody meanwhile, as net-missing
 	// on a stale board (rover mock, 26 Nov 2026: it woke the mechanics agent at the revision before the rebuild).
@@ -291,7 +297,7 @@ export function checkConsistency(c: ContractSnapshot, a: Artifacts, brief = "", 
 	// mechanics engineer's lever. A run of an older design waits for the rerun.
 	// The machine's own firmware doesn't build: its map or config comes from the pins and the machine (architect, mechanics).
 	if (a.machinefw?.result === "failed")
-		v.push({ kind: "machine-fw", message: `the machine's firmware (${a.machinefw.firmware === "fluidnc" ? "FluidNC" : "grblHAL"}) doesn't build from this design: ${a.machinefw.reason}`, fields: ["pins", "cnc"], ...(opts.machinefwStale ? { affects: [], waitsOn: "machinefw" as const } : { affects: ["architect", "mechanics"] }) })
+		v.push({ kind: "machine-fw", message: `the machine's firmware (${a.machinefw.firmware === "fluidnc" ? "FluidNC" : a.machinefw.firmware === "marlin" ? "Marlin" : "grblHAL"}) doesn't build from this design: ${a.machinefw.reason}`, fields: ["pins", "cnc"], ...(opts.machinefwStale ? { affects: [], waitsOn: "machinefw" as const } : { affects: ["architect", "mechanics"] }) })
 	if (a.cncsim?.result === "fail")
 		v.push({ kind: "cnc-sim", message: `the simulated machine (grblHAL in Renode) failed: ${a.cncsim.reason}`, fields: ["cnc"], ...(opts.cncsimStale ? { affects: [], waitsOn: "cncsim" as const } : { affects: ["mechanics"] }) })
 	// The case's own print check (py/enclosure.py print.json: thin walls, long bridges, overhangs, an open mesh, the lid's
@@ -303,6 +309,8 @@ export function checkConsistency(c: ContractSnapshot, a: Artifacts, brief = "", 
 	if (c.values.mechanics) v.push(...packOnStandoffs(c))
 	// Every fastener in the robot's parts list fits the hole it goes through (tools/robot-parts.ts).
 	if (c.values.mechanics) v.push(...hardwareChecks(c))
+	// What the bought parts cost: current for the design, sums right, buyable, in budget (BRI-141).
+	v.push(...costChecks(c).filter((x) => !((opts.quick || opts.whatIf) && x.kind === "cost-stale")))
 	// Battery life, live: when even the contract's own stated averages (the optimistic figure) fall short of its
 	// battery-life target, the design can't meet it; the architect hears it during design, not at the final review.
 	const power = estimatePower(c, brief)
@@ -744,6 +752,17 @@ export function moduleEdgeBlocked(c: ContractSnapshot): Violation[] {
 	}]
 }
 
+// The switching capacitors out of reach, each with the nearest outline that keeps them by their pins (switchingRoom): what
+// to set, with sizeReason "switching-caps" (the 78x55 gallery arm: 83x55 or 78x60, still 2 layers).
+function switchingCapsWithRoom(c: ContractSnapshot): Violation[] {
+	const far = switchingCapsFar(c)
+	const o = c.values.outline
+	if (!far.length || !o) return far
+	const room = switchingRoom(c, o.widthMm, o.heightMm)
+	const say = room ? ` At ${room.widthMm}×${room.heightMm} mm the layout keeps them beside their pins: set the outline to that, with sizeReason "switching-caps".` : ""
+	return far.map((v) => ({ ...v, message: v.message + say }))
+}
+
 // A status LED's GPIO goes on its anode: the generator puts its resistor from the cathode to GND, so a GPIO on the
 // cathode leaves the anode unconnected and the LED never lights (real system run 1, 9 Nov: STATUS_LED on D1.K).
 export function ledOnCathode(c: ContractSnapshot): Violation[] {
@@ -865,14 +884,20 @@ export function supplyWiring(c: ContractSnapshot, o: { boardFailed?: boolean } =
 	// the board's size (real CNC run 3: VMOT in three islands across VMOT_SW, and the architect grew the board twice for
 	// nothing). Said so once, instead of the neck; a narrower neck on a single region stays a room question.
 	const regions = o.boardFailed ? [] : powerPlaneRegions(c)
-	const split = new Set(regions.filter((r, i) => regions.findIndex((x) => x.net === r.net) !== i).map((r) => r.net))
+	// A stacked heater net in pieces that its B.Cu corridor joins, with its vias in each, is one conductor (stackBridged).
+	const bridged = stackBridged(c, regions)
+	const split = new Set(regions.filter((r, i) => regions.findIndex((x) => x.net === r.net) !== i).map((r) => r.net).filter((n) => !bridged.has(n)))
 	for (const net of split) {
 		const by = regions.filter((r) => r.net !== net).map((r) => r.net).filter((n, i, a) => a.indexOf(n) === i)
 		v.push({ kind: "track-width-narrow", message: `${net} is split by ${by.join(" and ")} on the power layer (In2): its region falls into ${regions.filter((r) => r.net === net).length} separate pieces, so a larger board won't help. Move the parts on ${net} together (a switch between two rails beside the connector that feeds it)`, fields: ["parts"], affects: ["architect"] })
 	}
+	const stack = new Map(heaterStack(c).map((h) => [h.net, h]))
 	for (const r of regions) {
-		const need = supplyWidths(c).get(r.net)
-		if (need !== undefined && r.neckMm < need && !split.has(r.net))
+		const h = stack.get(r.net)
+		const need = h ? h.widthMm : supplyWidths(c).get(r.net)
+		if (h && r.neckMm < h.widthMm && !split.has(r.net))
+			v.push({ kind: "track-width-narrow", message: `${r.net} carries ${h.amps} A of heater current on its B.Cu pour and its region of In2 together, which need ${h.widthMm} mm (IPC-2221, ${HEATER_STACK.riseC} °C rise, ${HEATER_STACK.outerOz} oz outer and ${HEATER_STACK.innerOz} oz inner copper, an estimate), but the region narrows to ${r.neckMm} mm between its pads: move its parts closer together, or give the board room`, fields: ["outline", "parts"], affects: ["architect"] })
+		else if (!h && need !== undefined && r.neckMm < need && !split.has(r.net))
 			v.push({ kind: "track-width-narrow", message: `${r.net} needs ${need} mm of 1 oz copper for its peak (IPC-2221, 10 °C rise, an estimate), but its region of the power layer (In2) narrows to ${r.neckMm} mm between its pads: move its parts closer together, or give the board room`, fields: ["outline", "parts"], affects: ["architect"] })
 	}
 	// A rail wider than a track reaching a pin (MAX_TRACK_MM) with the pour taken was a violation here (rail-current-copper);

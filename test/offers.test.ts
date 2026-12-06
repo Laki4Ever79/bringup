@@ -30,9 +30,14 @@ test("a lead time the shop states (deliveryLeadTime or shipping handling time) i
 	assert.equal(w?.leadDays, 14)
 })
 
-test("several offers (an AggregateOffer or a list) give the lowest price", () => {
-	assert.equal(readOffer(page([{ "@type": "Offer", price: 9, priceCurrency: "USD" }, { "@type": "Offer", price: 7.5, priceCurrency: "USD", availability: "InStock" }]))?.price, 7.5)
+// BRI-141: the lowest of several prices is never ours (Ooznest's lowPrice is its 1000+ break; a list's cheapest offer
+// is another variant): several prices give none, with the range; one price, however many offers carry it, is the price.
+test("several offers at different prices give no price, only the range; an AggregateOffer with one price gives it", () => {
+	const two = readOffer(page([{ "@type": "Offer", price: 9, priceCurrency: "USD" }, { "@type": "Offer", price: 7.5, priceCurrency: "USD", availability: "InStock" }]))
+	assert.deepEqual([two?.price, two?.range], [null, { low: 7.5, high: 9 }])
 	assert.equal(readOffer(page({ "@type": "AggregateOffer", lowPrice: "3.10", priceCurrency: "USD" }))?.price, 3.1)
+	assert.equal(readOffer(page({ "@type": "AggregateOffer", lowPrice: "3.10", highPrice: "3.10", priceCurrency: "USD" }))?.price, 3.1)
+	assert.equal(readOffer(page({ "@type": "AggregateOffer", lowPrice: "0.07", highPrice: "0.22", priceCurrency: "GBP" }))?.price, null)
 })
 
 test("a page with no Offer, or broken JSON-LD, gives null", () => {

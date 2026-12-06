@@ -27,6 +27,16 @@ KEEPOUT = "bringup-edge-keepout"
 BODY = "bringup-body-keepout"
 
 
+# Every removal goes through here. pcbnew's Remove() hands the item to Python (thisown becomes True), so the C++ item is
+# deleted when its Python proxy is collected, while the board's connectivity may still point at it. The freed memory
+# then broke the SWIG types for the rest of the process: every later list, even LoadBoard, came back as a raw
+# SwigPyObject, then a segfault (cnc3-real, 2 Dec 2026, the ses step's dedupe: exit 139 and a fallback to 2 layers).
+# Disowned, the item lives until the process exits (a few kB in a short-lived script).
+def drop(b, item):
+    b.Remove(item)
+    item.thisown = False
+
+
 def edge_ring(board, mm):
     box = board.GetBoardEdgesBoundingBox()
     x0, y0, x1, y1 = box.GetLeft(), box.GetTop(), box.GetRight(), box.GetBottom()
@@ -230,6 +240,16 @@ def in_rule_area(b, item, layers):
 def dsn(pcb, out, track, clearance, via, drill, edge):
     b = pcbnew.LoadBoard(pcb)
     four = b.GetCopperLayerCount() >= 4
+    # Ground's fan-out is ours, not Freerouting's (lead-2, 2 Dec 2026): on 4 layers every ground pad gets its stub and
+    # via to the In1 plane before routing, locked, and saved in the board file, so the session import keeps them.
+    # Left to stitch after routing, a pad joined only if Freerouting happened to leave room beside it: cnc3-real with
+    # the SOD-123 maker land, 2 Dec 2026, 8 GND pads of the F411 and TMC2209s unjoined, placement unchanged.
+    fanned = set()
+    if four and "GND" in plane_nets(b):
+        fanned = stitch(b, {"GND"}, clearance, edge, lock=True)
+        pcbnew.SaveBoard(pcb, b)
+        pads = [q for f in b.GetFootprints() for q in f.Pads() if q.GetNetname() == "GND" and not q.HasHole()]
+        print("ground fan-out: %d of %d surface pads" % (len(fanned), len(pads)))
     nc = b.GetDesignSettings().m_NetSettings.GetDefaultNetclass()
     nc.SetTrackWidth(pcbnew.FromMM(track))
     nc.SetClearance(pcbnew.FromMM(clearance))
@@ -246,17 +266,26 @@ def dsn(pcb, out, track, clearance, via, drill, edge):
     # every plane net off (with an inner keepout) left 24 unrouted on the arm board, 26 Nov 2026.
     # The ground-plane pass (BRINGUP_GND_PLANE=1), run when the first pass, ground routed, left connections unrouted
     # (src/tools/freerouting.ts): ground routed as tracks joins the small pads stitch finds no room beside (the arm: 3).
-    if four and os.environ.get("BRINGUP_GND_PLANE") == "1":
+    # A fanned-out ground pad is joined already: in the DSN copy it is a netless obstacle too, its stub and via stay
+    # ground and protected (locked), so Freerouting routes round them and never has to find the pad.
+    if four:
+        plane = os.environ.get("BRINGUP_GND_PLANE") == "1"
         for fp in b.GetFootprints():
             for pad in fp.Pads():
-                if pad.GetNetname() == "GND":
+                if pad.GetNetname() == "GND" and (plane or (FAN_MODE == "netless" and pad.m_Uuid.AsString() in fanned)):
                     pad.SetNetCode(0)
+        # The fan-out's copper leaves the DSN copy and a keep-out of its shape and clearance takes its place: handed over
+        # as fixed ground wires beside netless pads, Freerouting counted each overlap a violation (cnc3-real, 2 Dec 2026:
+        # 170 violations, 1 connection unrouted). The board file keeps the copper, locked, and the session import keeps
+        # locked tracks and vias.
+        if FAN_MODE == "keepout":
+            fan_keepouts(b, clearance)
     # The outer layers' copper pours stay out of the DSN (only this in-memory board loses them; the file keeps them):
     # handed to Freerouting as planes it took every pad on one as joined through it, but the refilled pour came back cut
     # by the tracks on its layer, and the pads on its pieces unjoined (the arm board, 26 Nov 2026: 6 GND items
     # unconnected). Without them it routes every connection as a track; the pour, refilled after, is copper on top.
     for z in [z for z in b.Zones() if not z.GetIsRuleArea() and (z.IsOnLayer(pcbnew.F_Cu) or z.IsOnLayer(pcbnew.B_Cu))]:
-        b.Remove(z)
+        drop(b, z)
     # A 4-layer board's inner layers are planes (ground on In1, the wide rails' regions on In2). Freerouting can't take
     # them: it treats a plane as solid copper, so a via of another net can't cross it (the arm board, 26 Nov 2026: 35
     # connections unrouted; its plane_as_obstacle and conduction_is_obstacle settings changed nothing). So it routes the
@@ -268,26 +297,54 @@ def dsn(pcb, out, track, clearance, via, drill, edge):
         # what lands there and stitched after (stitch checks every copper layer). A track keepout on them blocked
         # Freerouting's vias as well (the arm, 26 Nov 2026: 45 connections unrouted where 2 layers routed them all).
         for z in [z for z in b.Zones() if not z.GetIsRuleArea()]:
-            b.Remove(z)
+            drop(b, z)
+    if four:
+        stack_keepouts(b, load_stack(), edge)
     if not pcbnew.ExportSpecctraDSN(b, out):
         sys.exit("DSN export failed")
+    # With ground left to its In1 plane, no track may cut that plane in pieces (cnc3-real, 2 Dec 2026: signals on In1
+    # split it in two, each piece stitched to its own pads, the two unjoined). Freerouting's own layer rule turns In1 off
+    # for tracks and lets every via through it; a track keep-out there blocked the vias too (fb7d6912).
+    if four and os.environ.get("BRINGUP_GND_PLANE") == "1":
+        with open(out) as f:
+            text = f.read()
+        # After the layers it names (Freerouting resolves a layer_rule's layer as it reads it), before the boundary.
+        rule = "    (autoroute_settings (layer_rule In1.Cu (active off)))\n"
+        if "(structure" in text and "autoroute_settings" not in text and "    (boundary" in text:
+            i = text.index("    (boundary", text.index("(structure"))
+            with open(out, "w") as f:
+                f.write(text[:i] + rule + text[i:])
 
 
 def ses(pcb, ses_path, out, widths_path=None, clearance=0.15, edge=0.35):
     b = pcbnew.LoadBoard(pcb)
     if not pcbnew.ImportSpecctraSES(b, ses_path):
         sys.exit("SES import failed")
+    # Saved and read back: with locked copper kept through the import (the ground fan-out), the board's lists came back
+    # as raw SWIG objects ("'SwigPyObject' object is not iterable" on Zones(), cnc3-real, 2 Dec 2026); see drop for the
+    # removals after it.
+    pcbnew.SaveBoard(out, b)
+    b = pcbnew.LoadBoard(out)
+    dedupe(b)
     for z in [z for z in b.Zones() if z.GetZoneName() == KEEPOUT]:
-        b.Remove(z)
+        drop(b, z)
     if widths_path:
         with open(widths_path) as f:
             widen(b, json.load(f), clearance, edge)
     if b.GetCopperLayerCount() >= 4:
         stitch(b, plane_nets(b), clearance, edge)
+        stack = load_stack()
+        if stack:
+            stack_copper(b, stack, clearance, edge)
     # The pours' fill is what tscircuit drew before any track existed: Freerouting routes over the planes, so without a
     # refill every new track and via of another net sits on the old fill (the arm board, 25 Nov 2026: 499 "zone
     # clearance 0.15 mm, actual 0" and 199 isolated copper).
     refill(b)
+    # KiCad's own count of what is still open on the finished board: Freerouting's counts connections the copper added
+    # after it (stitches, the heater stack's corridor, In2 region and vias) joins, its keep-outs being walls to it. Printer
+    # mock 8 (5 Dec 2026): "2 unrouted", VMOT's three pieces, which the corridor joins; 0 open here.
+    b.BuildConnectivity()
+    print("unconnected after the copper: %d" % b.GetConnectivity().GetUnconnectedCount(False))
     pcbnew.SaveBoard(out, b)
 
 
@@ -368,7 +425,68 @@ STITCH_VIA_MM = (0.45, 0.25)
 STITCH_TRACK_MM = 0.3
 
 
-def stitch(b, nets, clearance, edge):
+FANOUT = "bringup-ground-fanout"
+FAN_MODE = os.environ.get("BRINGUP_FAN_MODE", "fixed")
+
+
+def fan_keepouts(b, clearance):
+    clr = pcbnew.FromMM(clearance)
+    copper = b.GetEnabledLayers().CuStack()
+    every = pcbnew.LSET()
+    for l in copper:
+        every.AddLayer(l)
+    items = [x for x in b.GetTracks() if x.IsLocked() and x.GetNetname() == "GND"]
+    for x in items:
+        if x.Type() == pcbnew.PCB_VIA_T:
+            c, h = x.GetPosition(), x.GetWidth(pcbnew.F_Cu) // 2 + clr
+            rule_area(b, rect(c.x - h, c.y - h, c.x + h, c.y + h), every, FANOUT)
+        else:
+            s, e = x.GetStart(), x.GetEnd()
+            dx, dy = e.x - s.x, e.y - s.y
+            n = math.hypot(dx, dy) or 1.0
+            h = x.GetWidth() / 2 + clr
+            ux, uy = dx / n * h, dy / n * h
+            nx, ny = -uy, ux
+            poly = pcbnew.SHAPE_POLY_SET()
+            poly.NewOutline()
+            for (px, py) in ((s.x - ux + nx, s.y - uy + ny), (e.x + ux + nx, e.y + uy + ny), (e.x + ux - nx, e.y + uy - ny), (s.x - ux - nx, s.y - uy - ny)):
+                poly.Append(int(px), int(py))
+            layers = pcbnew.LSET()
+            layers.AddLayer(x.GetLayer())
+            rule_area(b, poly, layers, FANOUT)
+    for x in items:
+        drop(b, x)
+
+
+# Copper the session hands back twice (a protected wire kept by the import and written again by Freerouting): one kept.
+# Copper the session hands back twice (a protected wire kept by the import and written again by Freerouting): one kept.
+def dedupe(b):
+    seen = set()
+    for x in list(b.GetTracks()):
+        if x.Type() == pcbnew.PCB_VIA_T:
+            key = ("via", x.GetPosition().x, x.GetPosition().y, x.GetNetname())
+        else:
+            ends = sorted([(x.GetStart().x, x.GetStart().y), (x.GetEnd().x, x.GetEnd().y)])
+            key = ("track", x.GetLayer(), x.GetWidth(), x.GetNetname(), *ends)
+        if key in seen:
+            drop(b, x)
+        else:
+            seen.add(key)
+
+
+# A pad that already has its net's copper on it (a fan-out stub, a via in it) is joined: stitch leaves it.
+def has_join(b, pad):
+    net = pad.GetNetname()
+    for x in b.GetTracks():
+        if x.GetNetname() != net:
+            continue
+        pts = [x.GetPosition()] if x.Type() == pcbnew.PCB_VIA_T else [x.GetStart(), x.GetEnd()]
+        if any(pad.HitTest(p) for p in pts):
+            return True
+    return False
+
+
+def stitch(b, nets, clearance, edge, lock=False):
     clr = pcbnew.FromMM(clearance)
     hole_clr = pcbnew.FromMM(HOLE_CLEARANCE_MM)
     box = b.GetBoardEdgesBoundingBox()
@@ -414,11 +532,18 @@ def stitch(b, nets, clearance, edge):
         v.SetNet(b.FindNet(net))
         return v
 
+    def add(item):
+        item.SetLocked(lock)
+        b.Add(item)
+
     joined = set()
     unjoined = []
     for fp in b.GetFootprints():
         for pad in fp.Pads():
             if pad.GetNetname() not in nets or pad.HasHole():
+                continue
+            if has_join(b, pad):
+                joined.add(pad.m_Uuid.AsString())
                 continue
             layer = pcbnew.F_Cu if pad.IsOnLayer(pcbnew.F_Cu) else pcbnew.B_Cu
             c = pad.GetPosition()
@@ -429,7 +554,7 @@ def stitch(b, nets, clearance, edge):
             if min(pad.GetSize().x, pad.GetSize().y) >= pcbnew.FromMM(STITCH_VIA_MM[0] + 0.1) and in_region(net, c):
                 v = via_at(pad, c)
                 if free(v, net, [l for l in copper_layers if l != layer]) and holes_ok(c, net) and not in_rule_area(b, v, copper_layers):
-                    b.Add(v)
+                    add(v)
                     joined.add(pad.m_Uuid.AsString())
                     continue
             reach = max(pad.GetSize().x, pad.GetSize().y) / 2
@@ -466,8 +591,8 @@ def stitch(b, nets, clearance, edge):
                     # Not under a body with no copper allowed (bodies(): the SHT40's).
                     ok = ok and not in_rule_area(b, via, copper_layers) and not in_rule_area(b, t, [layer])
                     if ok:
-                        b.Add(via)
-                        b.Add(t)
+                        add(via)
+                        add(t)
                         placed = True
                         break
                 if placed:
@@ -497,9 +622,276 @@ def stitch(b, nets, clearance, edge):
             t.SetLayer(layer)
             t.SetNet(pad.GetNet())
             if free(t, net, [layer]) and not in_rule_area(b, t, [layer]):
-                b.Add(t)
+                add(t)
                 joined.add(pad.m_Uuid.AsString())
                 break
+    return joined
+
+
+# A 3D printer's heater current on 4 layers (lead-2, 3 Dec 2026, "the way commercial printer boards do"): each heater net
+# (stack.json: {net: {"widthMm": w, "vias": n}}, src/codegen/circuit.ts heaterStack) is a B.Cu pour along a corridor
+# joining its parts, w wide, over its region of In2, the two joined by a row of vias along the corridor, so the current
+# shares across both layers. Where a power MOSFET has three or more pads on the net (an SO-8's drains or sources) a pour
+# on F.Cu over them, stretched away from the package, holds an array of n vias down to the stack.
+# In the DSN step the corridors and the drain pours are wire keep-outs (tracks only: Freerouting's vias still cross) so no
+# other net's track cuts them; the ses step turns them into copper and places the vias.
+STACK_KEEPOUT = "bringup-heater-stack"
+DRAIN_EXT_MM = 3.0
+STACK_VIA_PITCH_MM = 1.3
+
+
+def load_stack(path="stack.json"):
+    if not os.path.exists(path):
+        return {}
+    with open(path) as f:
+        return json.load(f)
+
+
+def net_groups(b, net):
+    # Each footprint's pads on the net: its centre among them, and whether it is a power MOSFET's pad row.
+    out = []
+    for fp in b.GetFootprints():
+        pads = [q for q in fp.Pads() if q.GetNetname() == net]
+        if pads:
+            x = sum(q.GetPosition().x for q in pads) // len(pads)
+            y = sum(q.GetPosition().y for q in pads) // len(pads)
+            out.append((fp, pads, pcbnew.VECTOR2I(int(x), int(y))))
+    return out
+
+
+def corridor(b, net, width_mm, edge, refs=None):
+    # The Manhattan spanning tree over the net's footprints, each edge an L of two w-wide strips, clipped to the board.
+    # refs: only the footprints that carry the net's current (circuit.ts stackCarriers); the rest route as tracks.
+    groups = net_groups(b, net)
+    if refs:
+        groups = [g for g in groups if g[0].GetReference() in refs] or groups
+    pts = [g[2] for g in groups]
+    h = pcbnew.FromMM(width_mm) // 2
+    poly = pcbnew.SHAPE_POLY_SET()
+    segs = []
+    tree = [0] if pts else []
+    while len(tree) < len(pts):
+        best = None
+        for i in tree:
+            for j in range(len(pts)):
+                if j in tree:
+                    continue
+                d = abs(pts[i].x - pts[j].x) + abs(pts[i].y - pts[j].y)
+                if best is None or d < best[0]:
+                    best = (d, i, j)
+        _, i, j = best
+        tree.append(j)
+        a, c = pts[i], pts[j]
+        corner = pcbnew.VECTOR2I(c.x, a.y)
+        segs += [(a, corner), (corner, c)]
+    for s0, s1 in segs:
+        x0, x1 = min(s0.x, s1.x) - h, max(s0.x, s1.x) + h
+        y0, y1 = min(s0.y, s1.y) - h, max(s0.y, s1.y) + h
+        r = rect(x0, y0, x1, y1)
+        poly.BooleanAdd(r)
+    box = b.GetBoardEdgesBoundingBox()
+    e = pcbnew.FromMM(edge) + h // 4
+    poly.BooleanIntersection(rect(box.GetLeft() + e, box.GetTop() + e, box.GetRight() - e, box.GetBottom() - e))
+    return poly, segs
+
+
+def drain_rows(b, net):
+    # A MOSFET's pad row on the net (3 or more SMD pads of one footprint) and the pour beyond it: the rows' box stretched
+    # DRAIN_EXT_MM away from the package's centre, across the narrow side of the row.
+    out = []
+    for fp, pads, mid in net_groups(b, net):
+        smd = [q for q in pads if not q.HasHole()]
+        if len(smd) < 3:
+            continue
+        bb = smd[0].GetBoundingBox()
+        for q in smd[1:]:
+            bb.Merge(q.GetBoundingBox())
+        c = fp.GetPosition()
+        ext = pcbnew.FromMM(DRAIN_EXT_MM)
+        x0, y0, x1, y1 = bb.GetLeft(), bb.GetTop(), bb.GetRight(), bb.GetBottom()
+        if bb.GetWidth() >= bb.GetHeight():
+            beyond = (x0, y1, x1, y1 + ext) if mid.y > c.y else (x0, y0 - ext, x1, y0)
+        else:
+            beyond = (x1, y0, x1 + ext, y1) if mid.x > c.x else (x0 - ext, y0, x0, y1)
+        out.append((fp, rect(min(x0, beyond[0]), min(y0, beyond[1]), max(x1, beyond[2]), max(y1, beyond[3])), rect(*beyond)))
+    return out
+
+
+def stack_keepouts(b, stack, edge):
+    for net, spec in stack.items():
+        poly, _ = corridor(b, net, spec["widthMm"], edge, spec.get("refs"))
+        for layer in (pcbnew.B_Cu, pcbnew.In2_Cu):
+            wire_keepout(b, poly, layer)
+        for fp, whole, _ in drain_rows(b, net):
+            wire_keepout(b, whole, pcbnew.F_Cu)
+            # The row's pads sit under that keep-out and the F.Cu pour joins them (stack_copper), so in the DSN copy they
+            # are netless, as fanned-out ground pads are: left on the net, Freerouting can never reach them and keeps
+            # trying until its time is up. Printer mock 3 (4 Dec 2026): 15 connections open on every pass (Q4's 4
+            # drain pads on BED_N, Q7's 4 on VHEAT_SW, the source rows of Q2 and Q7 on VMOT), every build hit 900 s.
+            for pad in fp.Pads():
+                if pad.GetNetname() == net and not pad.HasHole():
+                    pad.SetNetCode(0)
+
+
+def wire_keepout(b, poly, layer):
+    ls = pcbnew.LSET()
+    ls.AddLayer(layer)
+    for i in range(poly.OutlineCount()):
+        z = pcbnew.ZONE(b)
+        z.SetIsRuleArea(True)
+        z.SetDoNotAllowTracks(True)
+        z.SetDoNotAllowVias(False)
+        z.SetDoNotAllowPads(False)
+        z.SetDoNotAllowZoneFills(False) if hasattr(z, "SetDoNotAllowZoneFills") else z.SetDoNotAllowCopperPour(False)
+        z.SetZoneName(STACK_KEEPOUT)
+        z.SetLayerSet(ls)
+        o = z.Outline()
+        o.NewOutline()
+        line = poly.Outline(i)
+        for k in range(line.PointCount()):
+            o.Append(line.CPoint(k).x, line.CPoint(k).y)
+        b.Add(z)
+
+
+def pour(b, poly, layer, net, priority):
+    for i in range(poly.OutlineCount()):
+        z = pcbnew.ZONE(b)
+        z.SetLayer(layer)
+        z.SetNet(b.FindNet(net))
+        z.SetAssignedPriority(priority)
+        z.SetLocalClearance(pcbnew.FromMM(0.3))
+        z.SetPadConnection(pcbnew.ZONE_CONNECTION_FULL)
+        z.SetMinThickness(pcbnew.FromMM(0.25))
+        z.SetZoneName("bringup-heater-" + net)
+        o = z.Outline()
+        o.NewOutline()
+        line = poly.Outline(i)
+        for k in range(line.PointCount()):
+            o.Append(line.CPoint(k).x, line.CPoint(k).y)
+        b.Add(z)
+
+
+def stack_copper(b, stack, clearance, edge):
+    # The keep-outs become copper; the vias go in. Returns {net: (corridor vias, [(ref, drain vias)], need)}.
+    for z in [z for z in b.Zones() if z.GetZoneName() == STACK_KEEPOUT]:
+        drop(b, z)
+    clr = pcbnew.FromMM(clearance)
+    hole_clr = pcbnew.FromMM(HOLE_CLEARANCE_MM)
+    box = b.GetBoardEdgesBoundingBox()
+    e = pcbnew.FromMM(edge)
+    inner = (box.GetLeft() + e, box.GetTop() + e, box.GetRight() - e, box.GetBottom() - e)
+    layers = list(b.GetEnabledLayers().CuStack())
+    top = max([z.GetAssignedPriority() for z in b.Zones() if not z.GetIsRuleArea()] + [0]) + 1
+    in2 = {}
+    for z in b.Zones():
+        if not z.GetIsRuleArea() and z.IsOnLayer(pcbnew.In2_Cu):
+            o = z.Outline()
+            for i in range(o.OutlineCount()):
+                in2.setdefault(z.GetNetname(), []).append((o, i))
+
+    def try_via(net, pos, within):
+        if not within.Contains(pos):
+            return False
+        piece = next((k for k, (o, i) in enumerate(in2.get(net, [])) if o.Contains(pos, i)), None)
+        if piece is None:
+            return False
+        v = pcbnew.PCB_VIA(b)
+        v.SetPosition(pos)
+        v.SetWidth(pcbnew.FromMM(STITCH_VIA_MM[0]))
+        v.SetDrill(pcbnew.FromMM(STITCH_VIA_MM[1]))
+        v.SetNet(b.FindNet(net))
+        copper = [x for x in b.GetTracks()] + [q for f in b.GetFootprints() for q in f.Pads()]
+        if not all(fits(v, l, [o for o in copper if o.GetNetname() != net and o.IsOnLayer(l)], clr, inner) for l in layers):
+            return False
+        holes = [q for f in b.GetFootprints() for q in f.Pads() if q.HasHole()] + [x for x in b.GetTracks() if x.Type() == pcbnew.PCB_VIA_T]
+        if not clear_of_holes(v, pcbnew.F_Cu, net, holes, hole_clr) or any(drill_gap(pos, STITCH_VIA_MM[1], h) < HOLE_TO_HOLE_MM for h in holes):
+            return False
+        if in_rule_area(b, v, layers):
+            return False
+        b.Add(v)
+        return piece
+
+    report = {}
+    for net, spec in stack.items():
+        step = pcbnew.FromMM(spec.get("viaPitchMm", STACK_VIA_PITCH_MM))
+        poly, segs = corridor(b, net, spec["widthMm"], edge, spec.get("refs"))
+        pour(b, poly, pcbnew.B_Cu, net, top)
+        # Counted per piece of the net's In2 copper: the current reaches each piece only through its own vias, so the
+        # piece with the fewest is what the net has (touching copper is no path; lead-2, 3 Dec 2026).
+        per = [0] * len(in2.get(net, []))
+        for s0, s1 in segs:
+            n = max(1, int(max(abs(s1.x - s0.x), abs(s1.y - s0.y)) // step))
+            for k in range(n + 1):
+                pos = pcbnew.VECTOR2I(int(s0.x + (s1.x - s0.x) * k / n), int(s0.y + (s1.y - s0.y) * k / n))
+                piece = try_via(net, pos, poly)
+                if piece is not False:
+                    per[piece] += 1
+        # A short corridor (its parts side by side: the bed's plug J5 beside its MOSFET Q4 since the series-load placement,
+        # printer mock 5, 4 Dec 2026: BED_N 5 and 4 of 7) has no room on its centre line: the rest of its pour on a 1 mm
+        # grid, as the drain arrays are filled, each via to the piece of In2 that has the fewest.
+        if per and min(per) < spec["vias"]:
+            bb = poly.BBox()
+            pitch = pcbnew.FromMM(1.0)
+            y = bb.GetTop() + pitch // 2
+            while y < bb.GetBottom() and min(per) < spec["vias"]:
+                x = bb.GetLeft() + pitch // 2
+                while x < bb.GetRight() and min(per) < spec["vias"]:
+                    pos = pcbnew.VECTOR2I(int(x), int(y))
+                    want = per.index(min(per))
+                    o_, i_ = in2[net][want]
+                    if o_.Contains(pos, i_):
+                        piece = try_via(net, pos, poly)
+                        if piece is not False:
+                            per[piece] += 1
+                    x += pitch
+                y += pitch
+        placed = min(per) if per else 0
+        drains = []
+        rows = spec.get("rowVias") or {}
+        for fp, whole, beyond in drain_rows(b, net):
+            pour(b, whole, pcbnew.F_Cu, net, top)
+            bb = beyond.BBox()
+            got = 0
+            # A series switch's row carries its own output's current (rowVias), else the net's.
+            need = rows.get(fp.GetReference(), spec["vias"])
+            pitch = pcbnew.FromMM(1.0)
+            y = bb.GetTop() + pitch // 2
+            while y < bb.GetBottom() and got < need:
+                x = bb.GetLeft() + pitch // 2
+                while x < bb.GetRight() and got < need:
+                    if try_via(net, pcbnew.VECTOR2I(int(x), int(y)), beyond) is not False:
+                        got += 1
+                    x += pitch
+                y += pitch
+            # Short of its need (a 3-pad source row's area is smaller than a 4-pad drain's: printer mock 7, 5 Dec 2026, the
+            # heater switch Q7's VMOT row 6 of 9): the area once more, the same depth further from the package, poured too.
+            if got < need:
+                wb = whole.BBox()
+                ext = pcbnew.FromMM(DRAIN_EXT_MM)
+                l, t, r, btm = bb.GetLeft(), bb.GetTop(), bb.GetRight(), bb.GetBottom()
+                if btm == wb.GetBottom() and t > wb.GetTop():
+                    more = rect(l, btm, r, btm + ext)
+                elif t == wb.GetTop() and btm < wb.GetBottom():
+                    more = rect(l, t - ext, r, t)
+                elif r == wb.GetRight() and l > wb.GetLeft():
+                    more = rect(r, t, r + ext, btm)
+                else:
+                    more = rect(l - ext, t, l, btm)
+                # Its own priority: touching the row's pour at the same one is KiCad's zones_intersect (mock 8's board).
+                pour(b, more, pcbnew.F_Cu, net, top + 1)
+                mb = more.BBox()
+                y = mb.GetTop() + pitch // 2
+                while y < mb.GetBottom() and got < need:
+                    x = mb.GetLeft() + pitch // 2
+                    while x < mb.GetRight() and got < need:
+                        if try_via(net, pcbnew.VECTOR2I(int(x), int(y)), more) is not False:
+                            got += 1
+                        x += pitch
+                    y += pitch
+            drains.append((fp.GetReference(), "%d/%d" % (got, need) if fp.GetReference() in rows else "%d" % got))
+        report[net] = (placed, drains, spec["vias"])
+        print("heater stack %s: %.2f mm corridor, %d vias along it (the fewest over %d pieces of In2), drain vias %s, need %d each" % (net, spec["widthMm"], placed, len(per), ", ".join("%s %s" % d for d in drains) or "none", spec["vias"]))
+    return report
 
 
 HOLE_TO_HOLE_MM = 0.25

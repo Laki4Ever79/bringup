@@ -4,13 +4,17 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import { CNC_DESIGN, CNC_MACHINE, CNC_TARGETS, PRINTER_DESIGN, PRINTER_MACHINE, PRINT_TARGETS } from "../src/inference/scripts.ts"
-import { cncChecks } from "../src/cnc/checks.ts"
+import { cncChecks as allCncChecks } from "../src/cnc/checks.ts"
+import { isInputHold } from "../src/cnc/input-checks.ts"
 import { PRINTER_ROLES, adcCountsPerC, bedHeatUpS, ntcOf, printChecks } from "../src/cnc/print-checks.ts"
 import { cncShapeError } from "../src/cnc/shape.ts"
 import { blocking } from "../src/contract/consistency.ts"
 import { defaultCheckCatalog } from "../src/mechanics/checks.ts"
 import type { ContractValues, Part } from "../src/contract/types.ts"
 import type { PrintSpec } from "../src/cnc/types.ts"
+// The input checks (BRI-145) hold every machine until the catalog has an audited input fuse; test/input-checks.test.ts
+// judges them, so this file's cases set them aside.
+const cncChecks = (...a: Parameters<typeof allCncChecks>) => allCncChecks(...a).filter((v) => !isInputHold(v))
 
 const cat = defaultCheckCatalog()!
 const P = PRINTER_MACHINE as PrintSpec
@@ -22,15 +26,18 @@ const part = (ref: string, role: string, mpn: string, footprint: string, pins = 
 const GATE = part("U20", "heater-gate-driver", "SN74AHCT1G125DBVR", "sot23_5_dbv", ["OE", "A", "GND", "Y", "VCC"], { Y: "@HEATER_GATE" })
 const warns = <V extends { severity?: string }>(v: V[]) => v.filter((x) => x.severity === "warn")
 const AO4468 = (ref: string, role: string, nets?: Record<string, string>) => part(ref, role, "AO4468", "so8_aos", ["S", "G", "D", "D_2"], nets)
-const withParts = (...extra: Part[]) => [...PRINTER_DESIGN.parts!, ...extra]
+// The scripted printer's own part in each role the extra parts take is left out, so each case judges its own part.
+const withParts = (...extra: Part[]) => [...PRINTER_DESIGN.parts!.filter((p) => !extra.some((e) => e.role === p.role)), ...extra]
 
-test("the scripted printer shows exactly the three role-based findings lead-4's board parts clear", () => {
-	const v = run(P)
+test("the scripted printer passes: its heater switches (AO4354 behind 5 V gate drivers) and the bed's 2x2 Mini-Fit clear the role-based checks", () => {
+	assert.deepEqual(run(P).map((x) => x.message), [])
+	// Without them, each role is named as missing.
+	const v = run(P, PRINTER_DESIGN.parts!.filter((p) => !["heater-hotend", "heater-bed", "bed-power-plug"].includes(p.role))).filter((x) => x.severity !== "warn")
 	assert.deepEqual(v.map((x) => x.kind), ["print-heater", "print-heater", "print-heater"])
 	assert.match(v[0].message, /role heater-hotend/)
 	assert.match(v[1].message, /role heater-bed/)
 	assert.match(v[2].message, /role bed-power-plug/)
-	assert.deepEqual(PRINTER_ROLES, { hotendSwitch: "heater-hotend", bedSwitch: "heater-bed", bedPlug: "bed-power-plug", gateDriver: "heater-gate-driver" })
+	assert.deepEqual(PRINTER_ROLES, { hotendSwitch: "heater-hotend", bedSwitch: "heater-bed", bedPlug: "bed-power-plug", hotendPlug: "hotend-plug", gateDriver: "heater-gate-driver", estopSwitch: "estop-switch", heaterSupplySwitch: "heater-supply-switch", heaterEnable: "heater-enable", heaterInterlock: "heater-interlock", bedFuse: "bed-fuse" })
 })
 
 test("1. thermal runaway must be on for both heaters", () => {
@@ -51,8 +58,9 @@ test("2. each heater's switch: current within 70 %, specified at its gate drive,
 	assert.deepEqual(msgs(run(P, withParts(GATE, AO4468("Q10", "heater-hotend", { G: "HEATER_GATE" }))), /hotend heater/), [])
 	// A driver on the board whose output doesn't reach this gate doesn't count: the gate is a GPIO's.
 	assert.match(msgs(run(P, withParts(GATE, AO4468("Q10", "heater-hotend", { G: "HOTEND_PWM" }))), /hotend heater/)[0], /not specified at 3.3 V gate drive/)
-	// Through the driver's catalog gate resistor (Y to @SPINDLE_GATE) it reaches a gate on that net.
-	assert.deepEqual(msgs(run(P, withParts(part("U20", "heater-gate-driver", "SN74AHCT1G125DBVR", "sot23_5_dbv", ["OE", "A", "GND", "Y", "VCC"]), AO4468("Q10", "heater-hotend", { G: "SPINDLE_GATE" }))), /hotend heater/), [])
+	// Through the driver's catalog gate resistor (Y to $ctx:gate: the gate net of the heater whose PWM is on its A, board.ts
+	// heaterDriverCtx) it reaches a gate on that net: the scripted U11 (HOTEND_PWM on A) reaches HOTEND_GATE.
+	assert.deepEqual(msgs(run(P, withParts(AO4468("Q10", "heater-hotend", { G: "HOTEND_GATE" }))), /hotend heater/), [])
 	// The same SOIC-8 on the bed fails twice: 6.25 A over 5.95 A, and Tj = 40 + 6.25² × 0.023 × 1.5 × 75 ≈ 141 °C.
 	const bed = msgs(run(P, withParts(GATE, AO4468("Q11", "heater-bed", { G: "HEATER_GATE" }))), /bed heater/)
 	assert.equal(bed.length, 2)
@@ -65,15 +73,34 @@ test("2. each heater's switch: current within 70 %, specified at its gate drive,
 	assert.match(msgs(run(P, withParts(part("Q11", "heater-bed", "NOT-IN-CATALOG", "so8")), c), /bed heater's switch/)[0], /no catalog entry/)
 })
 
+test("the e-stop's supply switches: the AO4407A alone for heaters, motors and fans fails; the heaters on their own AO4409 pass", () => {
+	const sw = (v: { message: string }[]) => msgs(v, /supply switch/)
+	// Split (the scripted printer): Q2 AO4407A carries the motors and fans (~1.2 A), Q7 AO4409 the heaters, 7.92 A:
+	// 62 % of 12.8 A, Tj = 40 + 7.92² × 0.0075 × 1.5 × 75 ≈ 93 °C.
+	assert.deepEqual(sw(run(P)), [])
+	// One switch for all of it: 7.92 A + the motors' and fans' ~1.2 A on the AO4407A: over 70 % of 10 A, and its junction.
+	const one = sw(run(P, PRINTER_DESIGN.parts!.filter((x) => x.role !== "heater-supply-switch")))
+	assert.equal(one.length, 2)
+	assert.match(one[0], /Q2 \(AO4407A, role estop-switch\) for the heaters, motors and fans carries 9\.\d+ A \(estimate\), over 70 % of its 10 A continuous \(7 A\): a P-FET rated 1[34](\.\d+)? A or more, or the heaters behind their own e-stop-controlled switch/)
+	assert.match(one[1], /its junction reaches about 1[56]\d °C .* over 110 °C/)
+	// The AO4409 alone for all of it: within neither (8.96 A at 70 %; Tj ≈ 111 °C).
+	const ao4409 = PRINTER_DESIGN.parts!.filter((x) => x.role !== "heater-supply-switch").map((x) => (x.role === "estop-switch" ? { ...x, mpn: "AO4409" } : x))
+	assert.match(sw(run(P, ao4409))[0], /over 70 % of its 12.8 A continuous \(8.96 A\)/)
+	// A divider that drives the gate under the RDS(on)'s VGS, and a part with no catalog entry.
+	const c = { ...cat, boardParts: cat.boardParts.map((x) => ((x as { mpn: string }).mpn === "AO4409" ? { ...x, gate: { ...(x as unknown as { gate: object }).gate, bottomOhm: 2000 } } : x)) }
+	assert.match(sw(run(P, PRINTER_DESIGN.parts, c))[0], /Q7 .* is not specified at its 7.6 V gate drive .* given at 10 V/)
+	assert.match(sw(run(P, PRINTER_DESIGN.parts!.map((x) => (x.role === "heater-supply-switch" ? { ...x, mpn: "NOT-IN-CATALOG" } : x))))[0], /no catalog entry/)
+})
+
 test("3. the bed's plug per contact: the catalog's per-contact rating times the contacts the bed's current flows on", () => {
 	const two = ["POS", "NEG"]
 	assert.deepEqual(msgs(run(P, withParts(part("J9", "bed-power-plug", "KF128R-5.08-2P", "pinrow2_p5.08mm", two))), /plug/), [], "6.25 A on a 24 A two-pin terminal")
 	const mini = ["VIN", "VIN_2", "VIN_3", "GND", "GND_2", "GND_3"]
 	const dll = (nets?: Record<string, string>) => part("J9", "bed-power-plug", "DLL-5566-6A", "dll5566-6a", mini, nets)
 	const at = (watts: number, ...extra: Part[]) => msgs(run({ ...P, bed: { ...P.bed, watts } }, withParts(...extra)), /plug/)
-	// The DLL-5566-6A: 9 A per contact (catalog). Untraced (no heater-bed MOSFET yet): one pair assumed, 6.3 A at 70 %.
+	// The DLL-5566-6A: 9 A per contact (catalog). Untraced (the plug's pins on no nets yet): one pair assumed, 6.3 A at 70 %.
 	assert.deepEqual(at(150, dll()), [])
-	assert.match(at(160, dll())[0], /draws 6.67 A .* through one contact a side \(assumed: no heater-bed MOSFET yet\) of J9 DLL-5566-6A, rated 9 A per contact: over 70 % of 9 A/)
+	assert.match(at(160, dll())[0], /draws 6.67 A .* through one contact a side \(assumed: none of its pins is on the VMOT rail\) of J9 DLL-5566-6A, rated 9 A per contact: over 70 % of 9 A/)
 	// Low-side switched: supply on the VMOT rail, return on the MOSFET's drain net. Two contacts a side: 12.6 A at 70 %.
 	const fet = AO4468("Q11", "heater-bed", { D: "BED_N", D_2: "BED_N" })
 	assert.deepEqual(at(160, fet, dll({ VIN: "VMOT", VIN_2: "VMOT", GND: "BED_N", GND_2: "BED_N" })), [])

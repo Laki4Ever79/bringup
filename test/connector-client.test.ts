@@ -273,6 +273,44 @@ test("a Free account's first sync says its designs are public, once per machine;
 	}
 })
 
+test("N1: when the sync answer's plan goes from paid to Free, the connector says new designs are now public, once per change", async () => {
+	const home = tempDir()
+	const old = process.env.BRINGUP_HOME
+	process.env.BRINGUP_HOME = home
+	writeFileSync(join(home, "public-notice-seen"), "x") // the first-Free notice was already said on this machine
+	try {
+		const s = fakeStudio()
+		s.setPlan("maker")
+		const url = await s.start()
+		const LAPSE = `Your Oposum Studio paid plan has ended. On Free, new designs are public: until you answer on your account page (${url}/account), new designs from this machine wait there, private. The designs you kept private stay private. To keep new ones private, renew at ${url}/pricing`
+		const run = async (name: string, plans: string[]) => {
+			const dir = tempDir()
+			const said: string[] = []
+			const c = startConnector(dir, "run-1", { url, token: TOKEN, intervalMs: 20, log: (m) => said.push(m) })
+			for (const [i, plan] of plans.entries()) {
+				s.setPlan(plan)
+				writeFileSync(join(dir, `${name}-${i}.txt`), `${name} ${i}`)
+				await waitFor(() => s.files.has(`${name}-${i}.txt`))
+				await c.synced()
+			}
+			await c.stop()
+			return { said, dir }
+		}
+		const paying = await run("run-1", ["maker", "maker"])
+		assert.deepEqual(paying.said, [], "a paid plan hears nothing")
+		const lapse = await run("run-2", ["maker", "free", "free"])
+		assert.deepEqual(lapse.said, [LAPSE], "said once, on the change")
+		assert.equal(readFileSync(join(lapse.dir, ".studio", "notice.txt"), "utf8"), LAPSE, "the MCP's design_status reads it from the run folder")
+		assert.deepEqual((await run("run-3", ["free"])).said, [], "not again from another design while still on Free")
+		assert.deepEqual((await run("run-4", ["team", "free"])).said, [LAPSE], "paying again, then lapsing again: said again")
+		assert.equal(readFileSync(join(home, "studio-plan-seen.json"), "utf8").includes("token"), false)
+		await s.close()
+	} finally {
+		if (old === undefined) delete process.env.BRINGUP_HOME
+		else process.env.BRINGUP_HOME = old
+	}
+})
+
 test("S21: bringup login opens only Studio's own https approval page, whatever link the server sends", async () => {
 	const pairWith = (verifyUrl: string, userCode = "ABCD-1234") => (async (u: string) => {
 		if (u.endsWith("/api/connector/pair")) return Response.json({ deviceCode: "dev-1-0123456789abcdef", userCode, verifyUrl, intervalS: 1, expiresInS: 60 })
@@ -400,4 +438,38 @@ test("S36a: an error text from Studio reaches the run's log as printable text on
 	await c.stop()
 	assert.match(said[0], /unreachable/)
 	assert.ok(!/[\u0000-\u001f\u007f-\u009f‮]/.test(said.join("\n")), JSON.stringify(said))
+})
+
+test("N1 review: only Studio's plan names are stored; one entry per Studio address, at most 20", async () => {
+	const { planLapsed } = await import("../src/connector/client.ts")
+	const home = tempDir()
+	const old = process.env.BRINGUP_HOME
+	process.env.BRINGUP_HOME = home
+	const seen = () => JSON.parse(readFileSync(join(home, "studio-plan-seen.json"), "utf8")) as Record<string, string>
+	try {
+		// A plan name Studio doesn't have: ignored, never stored, and no notice after it.
+		assert.equal(planLapsed("https://a.example", "x".repeat(5_000_000)), false)
+		assert.equal(existsSync(join(home, "studio-plan-seen.json")), false)
+		assert.equal(planLapsed("https://a.example", "enterprise"), false)
+		assert.equal(planLapsed("https://a.example", "free"), false, "unknown then free: nothing (no paid plan was seen)")
+		// Per address: one Studio's lapse isn't another's.
+		assert.equal(planLapsed("https://a.example", "maker"), false)
+		assert.equal(planLapsed("https://b.example", "free"), false)
+		assert.deepEqual(seen(), { "https://a.example": "maker", "https://b.example": "free" })
+		assert.equal(planLapsed("https://b.example", "free"), false)
+		assert.equal(planLapsed("https://a.example", "free"), true)
+		// A store written by hand with junk keeps only plan names.
+		writeFileSync(join(home, "studio-plan-seen.json"), JSON.stringify({ "https://a.example": "team", "https://c.example": { x: 1 }, "https://d.example": "gold" }))
+		assert.equal(planLapsed("https://a.example", "free"), true)
+		assert.deepEqual(seen(), { "https://a.example": "free" })
+		// At most 20 addresses: the oldest go first.
+		for (let i = 0; i < 25; i++) planLapsed(`https://s${i}.example`, "maker")
+		const keys = Object.keys(seen())
+		assert.equal(keys.length, 20)
+		assert.equal(keys[0], "https://s5.example")
+		assert.equal(keys[19], "https://s24.example")
+	} finally {
+		if (old === undefined) delete process.env.BRINGUP_HOME
+		else process.env.BRINGUP_HOME = old
+	}
 })

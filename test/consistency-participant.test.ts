@@ -27,13 +27,15 @@ function setup(opts: { maxRevisions?: number; breakFirmware?: boolean; requires?
 	join(createBuilder({ kind: "enclosure", inputs: ["outline", "connectors"], ...requires("enclosure"), build: async ({ revision }) => ({ ...a.enclosure!, revision }) }))
 	join(createBuilder({ kind: "firmware", inputs: ["parts", "pins"], ...requires("firmware"), build: async ({ revision }) => ({ ...a.firmware!, revision }) }))
 	const write = (field: FieldName, value: unknown) => {
-		const r = state.contract.propose({ field, value: value as ContractValues[FieldName], by: field === "parts" ? "parts" : "architect", baseVersion: state.contract.version(field) })
+		const r = state.contract.propose({ field, value: value as ContractValues[FieldName], by: field === "parts" || field === "cost" ? "parts" : "architect", baseVersion: state.contract.version(field) })
 		if (r.status !== "applied") throw new Error(r.status)
 		emit(makeEvent("contract.changed", desk.getId(), { field, version: r.version, revision: r.revision, by: "architect" }), desk.getId())
 	}
 	const writeAll = () => {
 		const v = fixtureContract().values
 		for (const f of CORE_FIELDS) write(f, v[f])
+		// Priced, as the parts agent does once the parts are in (pricing is mandatory in every design run).
+		write("cost", v.cost)
 	}
 	return { state, events, settled, write, writeAll }
 }
@@ -42,7 +44,7 @@ test("settles once every artifact is current and consistent", async () => {
 	const t = setup()
 	t.writeAll()
 	await waitFor(() => t.settled.length > 0)
-	assert.deepEqual(t.settled, [{ settled: true, revision: 6 }])
+	assert.deepEqual(t.settled, [{ settled: true, revision: 7 }])
 	assert.ok(t.events.some((e) => e.type === "design.settled"))
 })
 
@@ -113,7 +115,7 @@ test("waiting builders still settle once every field exists", async () => {
 	const t = setup({ requires: true })
 	t.writeAll()
 	await waitFor(() => t.settled.length > 0)
-	assert.deepEqual(t.settled, [{ settled: true, revision: 6 }])
+	assert.deepEqual(t.settled, [{ settled: true, revision: 7 }])
 	assert.ok(!t.events.some((e) => e.type === "artifact.failed"))
 })
 
@@ -166,7 +168,7 @@ test("with keepRunning, a change after settling un-settles the design and it set
 	assert.equal(t.settled.length, 1, "quiet: no second settle without a change")
 	t.write("requirements", { ...fixtureContract().values.requirements!, summary: "BLE logger, now blue" })
 	await waitFor(() => t.settled.length > 1)
-	assert.deepEqual(t.settled, [{ settled: true, revision: 6 }, { settled: true, revision: 7 }])
+	assert.deepEqual(t.settled, [{ settled: true, revision: 7 }, { settled: true, revision: 8 }])
 	assert.equal(t.events.filter((e) => e.type === "design.settled").length, 2)
 })
 
@@ -181,7 +183,7 @@ test("with keepRunning, a change held for approval after settling keeps the desi
 	t.state.approvals.resolve(id, { approved: false, by: "architect", reason: "no" })
 	emit(makeEvent("change.resolved", t.events[0].producerId, { proposalId: id, approved: false, reason: "no", decidedBy: ["architect"] }), t.events[0].producerId)
 	await waitFor(() => t.settled.length > 1)
-	assert.equal(t.settled[1].revision, 6)
+	assert.equal(t.settled[1].revision, 7)
 })
 
 test("a steady stream of bench telemetry does not keep the design from going quiet and settling", async () => {

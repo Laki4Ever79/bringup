@@ -15,8 +15,8 @@ test("a recorded design's generic SMA and SMB parts are drawn with the makers' p
 		assert.deepEqual(footprintBox(generic), box)
 	}
 	assert.equal(makerLand("0805"), "0805", "a string with no maker land is unchanged")
-	// SOD-123 keeps tscircuit's generic pads for now: the maker's land left cnc3-real unrouted (a known gap, docs/backlog.md).
-	assert.equal(makerLand("sod123"), "sod123")
+	// SOD-123 has JSCJ's land again (2 Dec 2026): ground's fan-out before Freerouting routes cnc3-real with it (docs/backlog.md).
+	assert.equal(makerLand("sod123"), "sod123_p3.24mm_pl0.8mm_pw1mm")
 	assert.deepEqual(footprintBox("sod123"), [4.4, 1.6])
 })
 

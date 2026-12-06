@@ -8,11 +8,11 @@
 //   whole, and handing it out means giving the GPL text and the complete corresponding source;
 // - the template libraries each have their own licence (templates/fw/LICENSES.md); the VL53L0X library's code from
 //   ST's API asks that a binary reproduce ST's notice, so it is quoted here whenever a build uses it.
-// Marlin (GPL-3.0) is the same as grblHAL once its build from the contract exists (docs/printer.md gap 11).
+// Marlin (its LICENSE) is GPL-3.0-or-later like grblHAL, built on the Arduino core for STM32 (docs/printer.md gap 11).
 import { gitArgs } from "../runner/git.ts"
 import { execFileSync } from "node:child_process"
 
-export type FirmwareStack = "esp32-arduino" | "stm32-arduino" | "arduino" | "fluidnc" | "grblhal"
+export type FirmwareStack = "esp32-arduino" | "stm32-arduino" | "arduino" | "fluidnc" | "grblhal" | "marlin"
 
 export const GPL_TEXT_URL = "https://www.gnu.org/licenses/gpl-3.0.txt"
 export const LGPL21_TEXT_URL = "https://www.gnu.org/licenses/old-licenses/lgpl-2.1.txt"
@@ -76,14 +76,16 @@ export function firmwareNotice(stack: FirmwareStack, o: { libs?: string[]; sourc
 		"the image also contains other people's code, under these licences. Whoever passes the image on owes these notices.",
 		"",
 	]
-	if (stack === "fluidnc" || stack === "grblhal") {
-		const name = stack === "fluidnc" ? "FluidNC" : "grblHAL (STM32F4xx driver)"
+	if (stack === "fluidnc" || stack === "grblhal" || stack === "marlin") {
+		const name = stack === "fluidnc" ? "FluidNC" : stack === "marlin" ? "Marlin" : "grblHAL (STM32F4xx driver)"
 		const src = o.source
 		lines.push(
 			`- ${name}: GPL-3.0-or-later. The image is a work based on it and is GPL-3.0 as a whole. Passing it on means giving`,
 			`  the GPL-3.0 text (${GPL_TEXT_URL}) and the complete corresponding source: ${name} at`,
 			`  ${src ? `${src.url}${src.commit ? ` commit ${src.commit}` : " (the commit wasn't recorded)"}` : "its upstream repository"}, plus the files Bringup generated (in this folder)`,
-			"  and the build settings (platformio.ini / platformio.local.ini).",
+			stack === "marlin"
+				? "  and the build settings: generated/stm32f4.ini (Marlin's ini/stm32f4.ini with the bringup_printer environment\n  added) and generated/pins.h (Marlin's pins.h with that environment allowed for BLACKPILL_CUSTOM)."
+				: "  and the build settings (platformio.ini / platformio.local.ini).",
 		)
 	}
 	if (stack === "esp32-arduino" || stack === "fluidnc")
@@ -92,7 +94,7 @@ export function firmwareNotice(stack: FirmwareStack, o: { libs?: string[]; sourc
 			"  image against a changed core: the design's firmware source and build settings make that possible.",
 			"- ESP-IDF (inside the core): Apache-2.0.",
 		)
-	if (stack === "stm32-arduino" || stack === "grblhal")
+	if (stack === "stm32-arduino" || stack === "grblhal" || stack === "marlin")
 		lines.push(
 			stack === "grblhal"
 				? "- ST's STM32F4 HAL and CMSIS (in grblHAL's driver): BSD-3-Clause and Apache-2.0 (each file's header)."

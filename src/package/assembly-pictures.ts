@@ -129,6 +129,16 @@ export async function cncSimPictures(python: string, root: string, simDir: strin
 }
 
 // The whole design in one picture (py/overview.py): the given pictures side by side, each labelled, into outFile.
+// A gallery card's picture (py/card_picture.py): the overview as a WebP at most 1,200 px wide, about a tenth of its size.
+export async function cardPicture(python: string, root: string, png: string, webp: string): Promise<string | null> {
+	try {
+		await exec(python, [join(root, "py", "card_picture.py"), png, webp], { timeout: 60_000 })
+		return existsSync(webp) ? webp : null
+	} catch {
+		return null
+	}
+}
+
 export async function overviewPicture(python: string, root: string, outFile: string, panels: { label: string; path: string }[]): Promise<{ file: string | null; note: string | null }> {
 	if (!panels.length) return { file: null, note: "no overview: there are no pictures of this design yet" }
 	try {

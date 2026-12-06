@@ -17,6 +17,8 @@ test("every number of every drive part has a source: a URL and where on it", () 
 			for (const [k, v] of Object.entries(part)) {
 				// Numbers only: names, flags and the shop links ("buy": where to order, with live prices, not a datasheet value).
 				if (k === "source" || k === "mpn" || k === "buy" || typeof v === "string" || typeof v === "boolean") continue
+				// A discontinued mark carries its own dated source (BRI-141: {checked, source}).
+				if (k === "discontinued" && typeof (v as { source?: unknown })?.source === "string") continue
 				assert.ok(source[k]?.url && source[k]?.where, `${part.mpn}: ${k} has no source`)
 			}
 		}

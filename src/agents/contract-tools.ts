@@ -1,4 +1,5 @@
 import type { Tool } from "@mozaik-ai/core"
+import { costText, priceDesign } from "../tools/cost.ts"
 import { completePowerTree } from "../contract/power-auto.ts"
 import { withArmRails } from "../contract/arm-rails.ts"
 import { moveUpMcu } from "../contract/mcu-move.ts"
@@ -56,6 +57,13 @@ export function contractTools(role: AgentRole, self: { id: string }): Tool[] {
 				const before = s.contract.get(args.field) ?? null
 				// A robot's mechanics: the parts are the engineer's, the layout the chassis solver's when the proposed one fails.
 				let laidOutNote: string | null = null
+				// The cost: whatever the agent wrote, code prices the design's bought parts now (src/tools/cost.ts, BRI-141).
+				if (args.field === "cost") {
+					const cost = await priceDesign(s.contract.snapshot(), s.pricing)
+					if (!cost) return { status: "invalid", reason: "this design has no parts yet: choose the parts first, then the cost is priced from them" }
+					args = { ...args, value: cost as ContractValues[FieldName] }
+					laidOutNote = `priced in code: ${costText(cost)}`
+				}
 				if (args.field === "mechanics") {
 					const cat = defaultCheckCatalog()
 					if (cat) {

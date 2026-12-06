@@ -6,13 +6,15 @@
 // Nov), pulled only for FluidNC designs (the lean-dependencies rule).
 import { pioBuildEnv } from "./pio-env.ts"
 import { cloneSource, firmwareNotice } from "./fw-licence.ts"
-import { cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs"
+import { cpSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
+import { homedir } from "node:os"
 import type { ContractSnapshot } from "../contract/types.ts"
 import { fluidncConfig } from "../cnc/fluidnc.ts"
 import { grblhalMcuProblem } from "../cnc/grblhal.ts"
 import { defaultCheckCatalog } from "../mechanics/checks.ts"
 import { buildGrblhal, GRBLHAL_PACK, grblhalReady, keepOnly, pioAt } from "./grblhal-build.ts"
+import { buildMarlin, MARLIN_PACK, marlinReady } from "./marlin-build.ts"
 import { fluidncPioHome, toolAt } from "./env.ts"
 import { run } from "./exec.ts"
 
@@ -35,7 +37,13 @@ export const FLUIDNC_PACK = "npx bringup-mcp setup fluidnc (FluidNC and its pinn
 // FluidNC's platform, pinned in its platformio.ini (pioarduino platform-espressif32 55.03.39).
 const FLUIDNC_PLATFORM = "55.03.39"
 // FluidNC's PlatformIO home (env.ts fluidncPioHome), in the tools folder its clone is in.
-export const fluidncCore = (root: string) => fluidncPioHome(dirname(fluidncClone(root)))
+// Its real path, never through a worktree's tools symlink: the platform writes this path into the Python scripts it
+// installs (penv/bin/esptool's #!), so a home reached through wt-printer-mock/tools broke every other checkout once that
+// worktree was removed (the 53 int files, 30 Nov 2026: "penv/bin/esptool: not found").
+export const fluidncCore = (root: string) => {
+	const tools = dirname(fluidncClone(root))
+	return fluidncPioHome(existsSync(tools) ? realpathSync(tools) : tools)
+}
 export function fluidncReady(root: string): boolean {
 	if (!existsSync(join(fluidncClone(root), "platformio.ini")) || !existsSync(pioAt(root))) return false
 	try {
@@ -52,6 +60,29 @@ export function pioSizes(out: string): { ramPct?: number; flashPct?: number } {
 		return m ? Number(m[1]) : undefined
 	}
 	return { ramPct: pct("RAM"), flashPct: pct("Flash") }
+}
+
+// A build's output with this machine's folders named by placeholders: the compiler's path (the linker's RWX warning ends
+// every Marlin build with it) and the build's copy sit under the user's home, and a run's build.log syncs with a public
+// design (lead-6's audit, S45, 3 Dec 2026). PlatformIO's core folders first, then Bringup's, then the home.
+// On Windows a folder shows with either slash and in any case (C:/Users/x, c:\\users\\x: lead-6's re-test, S45).
+export function privateBuildLog(out: string, root: string, home = homedir(), env: Record<string, string | undefined> = process.env, platform: string = process.platform): string {
+	const named: [string, string][] = [
+		[env.PLATFORMIO_CORE_DIR ?? "", "<platformio>"],
+		[fluidncCore(root), "<platformio>"],
+		[join(home, ".platformio"), "<platformio>"],
+		[root, "<bringup>"],
+		[home, "~"],
+	]
+	let s = out
+	const win = platform === "win32"
+	const pattern = (dir: string) => {
+		const d = win ? dir.replace(/[\\/]+$/, "") : dir
+		const parts = (win ? d.split(/[\\/]+/) : [d]).map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+		return new RegExp(parts.join("[\\\\/]+"), win ? "gi" : "g")
+	}
+	for (const [dir, as] of named.filter(([d]) => d.length > 1).sort((a, b) => b[0].length - a[0].length)) s = s.replace(pattern(dir), as)
+	return s
 }
 
 // The first lines of a failed build that say why (a compiler error, a missing file), for the report and the owner.
@@ -99,8 +130,9 @@ export async function buildMachineFirmware(root: string, s: ContractSnapshot, di
 		if (!grblhalReady(root)) return { firmware: fw, result: "not run", reason: `grblHAL's STM32F4xx clone or PlatformIO isn't installed, so the machine's firmware isn't built: ${GRBLHAL_PACK}` }
 		const r = buildGrblhal({ root, dir, s, env: "bringup_cnc" })
 		const log = join(dir, "build.log")
-		writeFileSync(log, r.out)
-		return r.ok ? { firmware: fw, result: "built", ...pioSizes(r.out), ms: Date.now() - t0, image: r.elf } : { firmware: fw, result: "failed", reason: firstError(r.out, log), ms: Date.now() - t0 }
+		const out = privateBuildLog(r.out, root)
+		writeFileSync(log, out)
+		return r.ok ? { firmware: fw, result: "built", ...pioSizes(out), ms: Date.now() - t0, image: r.elf } : { firmware: fw, result: "failed", reason: privateBuildLog(firstError(out, log), root), ms: Date.now() - t0 }
 	}
 	if (fw === "fluidnc") {
 		if (!fluidncReady(root)) return { firmware: fw, result: "not run", reason: `FluidNC or its pinned platform (pioarduino ${FLUIDNC_PLATFORM}) isn't installed, so the machine's firmware isn't built: ${FLUIDNC_PACK}` }
@@ -128,12 +160,12 @@ export async function buildMachineFirmware(root: string, s: ContractSnapshot, di
 			retried = true
 			b = await run(pio, ["run", "-e", "wifi"], { cwd: src, timeoutMs: 30 * 60_000, env })
 		}
-		const out = b.stdout + b.stderr
+		const out = privateBuildLog(b.stdout + b.stderr, root)
 		const log = join(dir, "build.log")
 		writeFileSync(log, out)
 		const keep: [string, string][] = [["FluidNC/data/config.yaml", "config.yaml"], [".pio/build/wifi/firmware.bin", "firmware.bin"], [".pio/build/wifi/bootloader.bin", "bootloader.bin"], [".pio/build/wifi/partitions.bin", "partitions.bin"], [".pio/build/wifi/littlefs.bin", "littlefs.bin"]]
 		if (b.code !== 0 || !existsSync(bin)) {
-			const reason = `${retried ? "failed twice: " : ""}${firstError(out, log)}`
+			const reason = `${retried ? "failed twice: " : ""}${privateBuildLog(firstError(out, log), root)}`
 			keepOnly(src, dir, keep)
 			return { firmware: fw, result: "failed", reason, ms: Date.now() - t0 }
 		}
@@ -155,13 +187,27 @@ export async function buildMachineFirmware(root: string, s: ContractSnapshot, di
 		writeFileSync(join(dir, "NOTICE"), firmwareNotice("fluidnc", { source: cloneSource(fluidncClone(root)) ?? undefined }))
 		return { firmware: fw, result: "built", ...pioSizes(out), ms: Date.now() - t0, image: join(dir, "firmware.bin"), ...(hasFs ? { fsImage: join(dir, "littlefs.bin") } : {}) }
 	}
-	if (fw === "marlin") return { firmware: fw, result: "not run", reason: "Marlin's build from the contract isn't written yet (docs/printer.md gap 11)" }
+	if (fw === "marlin") {
+		// The pins file is the STM32F411's (Marlin's BLACKPILL_CUSTOM board, the 48-pin package): another MCU isn't built.
+		const mcu = (s.values.parts ?? []).find((p) => p.role === "mcu")
+		if (mcu && !/^STM32F411/i.test(mcu.mpn)) return { firmware: fw, result: "not run", reason: `Bringup builds Marlin for the STM32F411CEU6, but this board's MCU is the ${mcu.mpn}: move the board to the STM32F411CEU6` }
+		if (!marlinReady(root)) return { firmware: fw, result: "not run", reason: `Marlin's clone or PlatformIO isn't installed, so the printer's firmware isn't built: ${MARLIN_PACK}` }
+		const cat = defaultCheckCatalog()
+		if (!cat) return { firmware: fw, result: "not run", reason: "the parts catalog isn't readable" }
+		const r = buildMarlin({ root, dir, s, mech: cat.mech })
+		const log = join(dir, "build.log")
+		mkdirSync(dir, { recursive: true })
+		const out = privateBuildLog(r.out, root)
+		writeFileSync(log, out)
+		if (r.problems.length) return { firmware: fw, result: "failed", reason: `not built: ${r.problems.join("; ")}`, ms: Date.now() - t0 }
+		return r.ok ? { firmware: fw, result: "built", ...pioSizes(out), ms: Date.now() - t0, image: existsSync(r.bin) ? r.bin : r.elf } : { firmware: fw, result: "failed", reason: privateBuildLog(firstError(out, log), root), ms: Date.now() - t0 }
+	}
 	return { firmware: fw, result: "not run", reason: "the machine names no firmware (cnc.firmware)" }
 }
 
 export function machineFwLines(a: MachineFwArtifact | undefined): string[] {
 	if (!a) return []
-	const name = a.firmware === "fluidnc" ? "FluidNC" : a.firmware === "grblhal" ? "grblHAL" : "firmware"
+	const name = a.firmware === "fluidnc" ? "FluidNC" : a.firmware === "grblhal" ? "grblHAL" : a.firmware === "marlin" ? "Marlin" : "firmware"
 	if (a.result === "not run") return [`- Machine firmware (${name}): not built (${a.reason})`]
 	if (a.result === "failed") return [`- Machine firmware (${name}, rev ${a.revision}): does NOT build: ${a.reason}`]
 	const size = [a.ramPct !== undefined ? `RAM ${a.ramPct}%` : null, a.flashPct !== undefined ? `flash ${a.flashPct}%` : null].filter(Boolean).join(", ")

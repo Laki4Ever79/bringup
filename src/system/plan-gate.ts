@@ -10,7 +10,7 @@
 import { PRODUCT } from "../brand/names.js"
 import { createHash, randomBytes } from "node:crypto"
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
-import { join, resolve } from "node:path"
+import { isAbsolute, join, resolve, sep } from "node:path"
 import { bringupHome } from "../tools/env.ts"
 import { resolveProvider } from "../inference/providers.ts"
 import { estimate } from "./estimate.ts"
@@ -18,6 +18,8 @@ import { spendCap } from "../inference/spend.ts"
 import { briefKind } from "../contract/design-kind.ts"
 import { runTimeText } from "../runner/run-time.ts"
 import type { Plan } from "./plan.ts"
+import { draftLines, planDraft, type PlanDraft } from "./plan-draft.ts"
+import { envPath } from "../env/paths.ts"
 
 export interface BriefQuestion {
 	topic: "size" | "power" | "environment" | "job"
@@ -52,6 +54,9 @@ export interface RunPlan {
 	mode?: PlanMode
 	// When a start used it (pendingPlan skips it after that).
 	startedAt?: string
+	// A free draft of what the run would make (plan-draft.ts), for the person to read. Never saved with the plan and never
+	// read back from a file (save, readRunPlan): nothing a paid run reads can carry it.
+	draft?: PlanDraft
 }
 export type PlanMode = "mock" | "real"
 export const planMode = (p: Pick<RunPlan, "mode">): PlanMode => (p.mode === "mock" ? "mock" : "real")
@@ -80,7 +85,7 @@ export function plainLine(s: string, max = 300): string {
 		.slice(0, max)
 }
 // BRINGUP_RUN_PLANS moves them (the tests keep theirs in a temporary folder: test/helpers.ts).
-export const runPlansDir = () => process.env.BRINGUP_RUN_PLANS ?? join(bringupHome(), "run-plans")
+export const runPlansDir = () => envPath("BRINGUP_RUN_PLANS") ?? join(bringupHome(), "run-plans")
 export const subjectHash = (subject: string) => createHash("sha256").update(subject.replace(/\r\n/g, "\n").trim()).digest("hex")
 
 // What a brief leaves open, found in plain code. Each topic is "answered" when the brief states it.
@@ -99,15 +104,18 @@ export function briefQuestions(brief: string): BriefQuestion[] {
 }
 
 function save(p: RunPlan): RunPlan {
+	const { draft: _shownOnly, ...kept } = p
 	mkdirSync(runPlansDir(), { recursive: true })
-	writeFileSync(join(runPlansDir(), `${p.id}.json`), JSON.stringify(p, null, 1))
-	return p
+	writeFileSync(join(runPlansDir(), `${p.id}.json`), JSON.stringify(kept, null, 1))
+	return kept
 }
 
 export function readRunPlan(id: string): RunPlan | null {
 	if (!PLAN_ID.test(id)) return null
 	const f = join(runPlansDir(), `${id}.json`)
-	return existsSync(f) ? (JSON.parse(readFileSync(f, "utf8")) as RunPlan) : null
+	if (!existsSync(f)) return null
+	const { draft: _ignored, ...p } = JSON.parse(readFileSync(f, "utf8")) as RunPlan
+	return p
 }
 
 // A system spec names each board's brief as a file (briefs/main.md, relative to the repo or the cwd) or gives the text:
@@ -115,15 +123,18 @@ export function readRunPlan(id: string): RunPlan | null {
 const REPO = resolve(import.meta.dirname, "../..")
 export function briefText(brief: string | undefined): string {
 	if (!brief) return ""
-	if (/\.md$/.test(brief.trim())) for (const base of [REPO, process.cwd()]) {
-		const f = resolve(base, brief.trim())
+	// Only a relative path that stays inside its base folder (BRI-136): never an absolute one or one climbing out with "..".
+	const name = brief.trim()
+	if (/\.md$/.test(name) && !isAbsolute(name)) for (const base of [REPO, process.cwd()]) {
+		const f = resolve(base, name)
+		if (!f.startsWith(resolve(base) + sep)) continue
 		if (existsSync(f)) return readFileSync(f, "utf8")
 	}
 	return brief
 }
 
 // The plan for a brief (one board) or a system spec (its boards), estimated from the runs recorded under outRoot.
-export function makeRunPlan(subject: { brief: string } | { system: { name?: string; boards: { name: string; brief?: string }[] }; briefs?: string[] }, outRoot: string, env: Record<string, string | undefined> = process.env, now = new Date(), subjectText?: string, extra: { change?: string; mode?: PlanMode } = {}): RunPlan {
+export function makeRunPlan(subject: { brief: string } | { system: { name?: string; boards: { name: string; brief?: string }[] }; briefs?: string[] }, outRoot: string, env: Record<string, string | undefined> = process.env, now = new Date(), subjectText?: string, extra: { change?: string; mode?: PlanMode; draft?: boolean } = {}): RunPlan {
 	const isBrief = "brief" in subject
 	const text = subjectText ?? (isBrief ? subject.brief : JSON.stringify(subject.system))
 	const briefs = isBrief ? [subject.brief] : (subject.briefs ?? subject.system.boards.map((b) => briefText(b.brief)))
@@ -133,7 +144,14 @@ export function makeRunPlan(subject: { brief: string } | { system: { name?: stri
 	const questions = perBoard[0].map((q, i) => (perBoard.every((b) => b[i].answered) ? q : perBoard.find((b) => !b[i].answered)![i]))
 	const title = plainLine(isBrief ? (/^#\s*(?:Brief:\s*)?(.+)$/m.exec(subject.brief)?.[1] ?? subject.brief.split("\n")[0]) : (subject.system.name ?? "a system"), 120) || "a design"
 	const est = estimate({ spec: { boards: Array.from({ length: boards }, (_, i) => ({ name: `b${i}` })) } } as unknown as Plan, outRoot, isBrief ? briefKind(subject.brief) : undefined)
-	return save({ id: `rp-${randomBytes(6).toString("hex")}`, kind: isBrief ? "brief" : "system", subjectHash: subjectHash(text), title, questions, boards, estimate: est, provider: resolveProvider(env)?.id ?? null, planCostUsd: 0, runTime: runTimeText(env), createdAt: now.toISOString(), approvedAt: null, mode: extra.mode ?? "real", ...(extra.change ? { change: plainLine(extra.change, TEXT_MAX), changeChars: plainLine(extra.change, Number.MAX_SAFE_INTEGER).length } : isBrief ? { briefHead: subject.brief.split("\n").map((l) => plainLine(l, 200)).filter(Boolean).slice(0, BRIEF_LINES), briefChars: subject.brief.length } : {}) })
+	const saved = save({ id: `rp-${randomBytes(6).toString("hex")}`, kind: isBrief ? "brief" : "system", subjectHash: subjectHash(text), title, questions, boards, estimate: est, provider: resolveProvider(env)?.id ?? null, planCostUsd: 0, runTime: runTimeText(env), createdAt: now.toISOString(), approvedAt: null, mode: extra.mode ?? "real", ...(extra.change ? { change: plainLine(extra.change, TEXT_MAX), changeChars: plainLine(extra.change, Number.MAX_SAFE_INTEGER).length } : isBrief ? { briefHead: subject.brief.split("\n").map((l) => plainLine(l, 200)).filter(Boolean).slice(0, BRIEF_LINES), briefChars: subject.brief.length } : {}) })
+	// The draft (opt-in, where a plan is shown to a person): one per board brief, after the plan is saved without it.
+	if (!extra.draft) return saved
+	// A system's briefs are its boards' in order, or those of its boards that have one; otherwise boards are numbered.
+	const all = isBrief ? [] : subject.system.boards
+	const named = all.length === briefs.length ? all : all.filter((b) => b.brief)
+	const names = isBrief ? ["main"] : named.length === briefs.length ? named.map((b) => b.name) : []
+	return { ...saved, draft: planDraft(briefs.map((brief, k) => ({ name: names[k] ?? `board ${k + 1}`, brief }))) }
 }
 
 export function approveRunPlan(id: string, now = new Date()): RunPlan | null {
@@ -196,6 +214,7 @@ export function planText(p: RunPlan): string {
 		...(planMode(p) === "mock"
 			? ["A free draft: scripted agents, no AI cost. It builds the design's firmware from what Studio sent, on this machine."]
 			: [p.estimate.usd ? `Estimate: ${estimateLine(p)}. ${p.estimate.basis}` : estimateLine(p), ...(p.runTime ? [p.runTime] : [])]),
+		...(p.draft ? draftLines(p.draft) : []),
 		open.length ? `The brief leaves open (the agents would assume this; say it in the brief to change it):\n${open.map((q) => `  - ${q.topic}: ${q.assumption}`).join("\n")}` : "The brief states its size, power, environment and job.",
 		...(planMode(p) === "mock" ? [] : [`${PRODUCT} does its best and runs every check, but a first design isn't guaranteed to work; the clearer the brief, the fewer paid runs.`, `This plan cost $${p.planCostUsd.toFixed(2)} (plain code, no model call).`]),
 	].join("\n")
@@ -213,7 +232,7 @@ export async function cliPaidGate(subject: Parameters<typeof makeRunPlan>[0], su
 		const why = paidStartRefusal(id, subjectText)
 		return why ? { refused: why } : { planId: id }
 	}
-	const p = makeRunPlan(subject, o.outRoot, o.env, new Date(), subjectText)
+	const p = makeRunPlan(subject, o.outRoot, o.env, new Date(), subjectText, { draft: true })
 	o.log(planText(p))
 	if (o.argv.includes("--yes")) return { planId: approveRunPlan(p.id)!.id }
 	if (!o.isTTY) return { refused: `a real-model run starts from an approved plan: rerun with --yes to approve the plan above, or approve it elsewhere and pass --plan ${p.id} (or --mock for the free design-only run)` }

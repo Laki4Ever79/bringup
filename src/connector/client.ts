@@ -15,7 +15,10 @@ import { join, relative, sep } from "node:path"
 import { machineIds, stripMachine } from "../machine-details.ts"
 import { applyCommands } from "./apply.ts"
 import { printable } from "./safe-text.ts"
+import { PUBLIC_NOTICE } from "./login.ts"
+export { PUBLIC_NOTICE }
 import { diffFile, fileState, syncable, type Command, type FileChange, type FileState } from "./protocol.ts"
+import { envPath } from "../env/paths.ts"
 
 export const MAX_BACKOFF_MS = 30_000
 // One sync request carries at most this much file data; the rest goes on the next tick.
@@ -35,8 +38,40 @@ export interface ConnectorOpts {
 
 // Said once per machine, on the first sync of an account on Free (the sync's answer names the plan): its designs are
 // public. Written to the terminal and to <run>/.studio/notice.txt, where the MCP's design_status reads it.
-export const PUBLIC_NOTICE = `Your designs on ${STUDIO} Free are public: anyone can see their files, 3D and simulation. Your brief, change requests and agent logs stay private; the design's title (which you can edit) is public. Someone you send a share link sees the design as a teammate would. Go Private to keep a design private.`
-const noticeMarker = () => join(process.env.BRINGUP_HOME ?? join(homedir(), ".bringup"), "public-notice-seen")
+const noticeMarker = () => join(envPath("BRINGUP_HOME") ?? join(homedir(), ".bringup"), "public-notice-seen")
+
+// The plan the last sync answer named on this machine, per Studio address (no token, no account): when it goes from a
+// paid plan to Free (a pass that ran out, a cancelled plan, a payment's grace over), new designs from here turn public
+// with no other warning, so the connector says so once per change (lead-6's N1, 4 Dec 2026). Only Studio's own plan
+// names count (any other answer is ignored, never stored), and the file keeps at most PLAN_SEEN_MAX addresses.
+const planSeenPath = () => join(envPath("BRINGUP_HOME") ?? join(homedir(), ".bringup"), "studio-plan-seen.json")
+const PLANS = new Set(["free", "maker", "team"])
+const PLAN_SEEN_MAX = 20
+export const lapseNotice = (base: string) => `Your ${STUDIO} paid plan has ended. On Free, new designs are public: until you answer on your account page (${printable(base, 120)}/account), new designs from this machine wait there, private. The designs you kept private stay private. To keep new ones private, renew at ${printable(base, 120)}/pricing`
+// Records the plan seen for this Studio address and says whether it just went from paid to Free.
+export function planLapsed(base: string, plan: string): boolean {
+	if (!PLANS.has(plan)) return false
+	let seen: Record<string, string> = {}
+	try {
+		const read = JSON.parse(readFileSync(planSeenPath(), "utf8")) as unknown
+		if (read && typeof read === "object" && !Array.isArray(read)) for (const [k, v] of Object.entries(read)) if (typeof v === "string" && PLANS.has(v)) seen[k] = v
+	} catch {}
+	const before = Object.hasOwn(seen, base) ? seen[base] : null
+	if (before === plan) return false
+	// The address just seen goes last; the oldest go first past the cap.
+	delete seen[base]
+	seen[base] = plan
+	const keys = Object.keys(seen)
+	if (keys.length > PLAN_SEEN_MAX) seen = Object.fromEntries(keys.slice(-PLAN_SEEN_MAX).map((k) => [k, seen[k]]))
+	try {
+		mkdirSync(join(planSeenPath(), ".."), { recursive: true, mode: 0o700 })
+		writeFileSync(planSeenPath(), JSON.stringify(seen), { mode: 0o600 })
+	} catch {
+		// no home to write to: nothing to compare with next time either, so nothing is said twice
+		return false
+	}
+	return before !== null && before !== "free" && plan === "free"
+}
 
 // size and sha256 are of what was sent (the file without the machine's details); rawSize is the file's own size on disk.
 type Sent = FileState & { mtimeMs: number; rawSize: number }
@@ -159,6 +194,14 @@ export function startConnector(runDir: string, runId: string, opts: ConnectorOpt
 		if (!res.ok) throw new Error(`sync answered HTTP ${res.status}`)
 		const answer = (await res.json().catch(() => null)) as { plan?: unknown } | null
 		if (answer?.plan === "free") noticeOnce()
+		if (typeof answer?.plan === "string" && planLapsed(base, answer.plan)) {
+			const text = lapseNotice(base)
+			try {
+				mkdirSync(join(runDir, ".studio"), { recursive: true })
+				writeFileSync(join(runDir, ".studio", "notice.txt"), text)
+			} catch {}
+			log(text)
+		}
 		for (const [p, s] of after) (s ? sent.set(p, s) : sent.delete(p))
 		return after.size === changes.length && files.every((x) => sent.get(x.path)?.mtimeMs === x.mtimeMs)
 	}

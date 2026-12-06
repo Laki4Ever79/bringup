@@ -1,6 +1,6 @@
 // npm run setup [-- --robotics] [-- --qemu] [-- --wokwi] [-- --renode] [-- --vendors]   install the toolchain (idempotent; --robotics: QEMU and MuJoCo)
 // npm run doctor                           show what this machine has
-import "dotenv/config"
+import "../env/load-env.ts"
 import { spawn } from "node:child_process"
 import { createHash } from "node:crypto"
 import { existsSync } from "node:fs"

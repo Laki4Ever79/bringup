@@ -2,7 +2,7 @@
 // the firmware can't be built here (grblHAL on the ESP32, FluidNC without its platform).
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { mkdtempSync } from "node:fs"
+import { mkdtempSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { tmpdir } from "node:os"
 import { buildMachineFirmware, fluidncReady, machineFwLines, pioSizes } from "../src/tools/machine-fw.ts"
@@ -84,4 +84,55 @@ test("a machine-firmware build keeps its images and generated files, not the sou
 	assert.ok(!existsSync(join(dir, "littlefs.bin")), "a file the build didn't make is skipped")
 	assert.ok(!existsSync(src), "the source copy is gone")
 	rmSync(dir, { recursive: true, force: true })
+})
+
+test("Marlin: another MCU names the STM32F411 move; without the clone it says what to install; the report names Marlin", async () => {
+	const b = fixtureContract()
+	const s = (mpn: string) => ({ ...b, values: { ...b.values, ...CNC_FLUIDNC_DESIGN, parts: [{ ref: "U1", role: "mcu", mpn }], cncTargets: CNC_TARGETS, cnc: { ...CNC_MACHINE, firmware: "marlin" } } }) as unknown as ContractSnapshot
+	const empty = mkdtempSync(join(tmpdir(), "bringup-mfw-"))
+	const other = await buildMachineFirmware(empty, s("ESP32-WROOM-32E"), join(empty, "out"))
+	assert.equal(other.result, "not run")
+	assert.match(other.reason!, /builds Marlin for the STM32F411CEU6, but this board's MCU is the ESP32-WROOM-32E/)
+	const f411 = await buildMachineFirmware(empty, s("STM32F411CEU6"), join(empty, "out"))
+	assert.equal(f411.result, "not run")
+	assert.match(f411.reason!, /Marlin's clone or PlatformIO isn't installed.*npx bringup-mcp setup marlin \(Marlin 2\.1\.3/)
+	assert.deepEqual(machineFwLines({ revision: 4, dir: "d", firmware: "marlin", result: "built", flashPct: 41.2 }), ["- Machine firmware (Marlin, rev 4): builds, flash 41.2%"])
+})
+
+test("a build's log and failure reason name no folder under the user's home (S45): PlatformIO's core, Bringup's root, the home", async () => {
+	const { privateBuildLog } = await import("../src/tools/machine-fw.ts")
+	const home = "/home/someone", root = "/home/someone/code/bringup"
+	const out = [
+		"/home/someone/.platformio/packages/toolchain-gccarmnoneeabi/bin/../lib/gcc/arm-none-eabi/12.3.1/../../../../arm-none-eabi/bin/ld: warning: x has a LOAD segment with RWX permissions",
+		"Compiling /home/someone/code/bringup/out/run/machinefw/rev-4/marlin-src/Marlin/src/MarlinCore.cpp",
+		"In file included from /home/someone/other/x.h:2",
+		"/opt/pio/packages/framework/y.c: error: z (full output: /home/someone/code/bringup/out/run/machinefw/rev-4/build.log)",
+	].join("\n")
+	const s = privateBuildLog(out, root, home, { PLATFORMIO_CORE_DIR: "/opt/pio" })
+	assert.doesNotMatch(s, /someone/)
+	assert.match(s, /^<platformio>\/packages\/toolchain-gccarmnoneeabi/)
+	assert.match(s, /Compiling <bringup>\/out\/run\/machinefw/)
+	assert.match(s, /from ~\/other\/x\.h/)
+	assert.match(s, /^<platformio>\/packages\/framework\/y\.c: error: z \(full output: <bringup>\/out/m)
+	// The three firmwares write their log and reason through it.
+	const src = readFileSync(new URL("../src/tools/machine-fw.ts", import.meta.url), "utf8")
+	assert.equal(src.match(/writeFileSync\(log, out\)/g)?.length, 3)
+	assert.equal(src.match(/privateBuildLog\(firstError\(out, log\), root\)/g)?.length, 3)
+})
+
+test("on Windows a folder is found with either slash and in any case (S45 re-test)", async () => {
+	const { privateBuildLog } = await import("../src/tools/machine-fw.ts")
+	const home = "C:\\Users\\Name", root = "C:\\Users\\Name\\code\\bringup"
+	const out = [
+		"C:/Users/Name/.platformio/packages/toolchain-gccarmnoneeabi/bin/ld.exe: warning: RWX",
+		"c:\\users\\name\\code\\bringup\\out\\run\\machinefw\\rev-4\\marlin-src\\Marlin\\src\\MarlinCore.cpp",
+		"C:\\USERS\\NAME/other\\x.h",
+	].join("\n")
+	const s = privateBuildLog(out, root, home, {}, "win32")
+	assert.doesNotMatch(s, /name/i)
+	assert.match(s, /^<platformio>\/packages\/toolchain/)
+	assert.match(s, /^<bringup>\\out\\run/m)
+	assert.match(s, /^~\/other\\x\.h$/m)
+	// Elsewhere the case counts: another user's /home/Name stays apart from /home/name.
+	assert.equal(privateBuildLog("/home/Name/x", "/r", "/home/name", {}, "linux"), "/home/Name/x")
 })

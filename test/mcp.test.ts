@@ -323,7 +323,12 @@ test("a real-model run needs realModels: true and a configured provider; mock st
 	try {
 		// A real run starts from a plan the user approved (src/system/plan-gate.ts).
 		assert.match((await keyed.call("start_design", { brief: "x", mock: false, realModels: true })).text, /approved plan: call plan_design/)
-		const { planId } = (await keyed.call("plan_design", { brief: "x" })).json()
+		const planned = (await keyed.call("plan_design", { brief: "x" })).json()
+		const { planId } = planned
+		// The free draft (src/system/plan-draft.ts), added to the answer: "x" is close to no reference design.
+		assert.equal(planned.draft.label, "Draft, before the run")
+		assert.equal(planned.draft.boards[0].reference, null)
+		assert.match(planned.plan, /no reference design is close to this brief/)
 		assert.match((await keyed.call("start_design", { brief: "x", mock: false, realModels: true, planId })).text, /isn't approved yet/)
 		// Without yes: true it only shows the plan to put in front of the user; nothing is approved.
 		assert.match((await keyed.call("approve_plan", { planId })).json().plan, /^Plan rp-/)
@@ -444,7 +449,7 @@ test("bin/bringup-mcp.js speaks MCP on stdio: handshake, every tool listed, safe
 		assert.match(instructions, /start_design[\s\S]*design_status[\s\S]*run_summary/)
 		assert.match(instructions, /free/)
 		assert.match(instructions, /ask the user whether to download the missing tools/)
-		assert.deepEqual(names, ["approve_plan", "continue_design", "design_history", "design_status", "export_package", "get_pictures", "get_report", "list_events", "list_part_refs", "list_starters", "plan_design", "read_contract", "request_change", "run_summary", "start_design", "start_system", "stop_design"])
+		assert.deepEqual(names, ["approve_plan", "continue_design", "design_history", "design_status", "export_package", "get_pictures", "get_report", "list_events", "list_part_refs", "list_starters", "plan_design", "read_contract", "request_change", "run_summary", "start_design", "start_system", "stop_design", "studio_login"])
 		const refused: any = await client.callTool({ name: "start_design", arguments: { brief: "x", mock: false } })
 		assert.equal(refused.isError, true)
 	} finally {

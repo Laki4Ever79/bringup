@@ -1,8 +1,8 @@
 {
 	"name": "bringup-mcp",
 	"mcpName": "io.github.Laki4Ever79/bringup",
-	"version": "0.4.1",
-	"description": "Oposum: concurrent agents design a whole device or robot (board, printed parts, firmware, ROS) against one checked contract. MCP server: describe a device, change one thing, read the checks.",
+	"version": "0.4.2",
+	"description": "Oposum: concurrent agents design a whole device or robot (board, printed parts, firmware, ROS) against one checked contract. MCP server: describe a device, change one thing, read the checks. Link it to Oposum Studio to view designs in 3D and edit them.",
 	"license": "Apache-2.0",
 	"type": "module",
 	"bin": {

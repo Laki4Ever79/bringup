@@ -1,4 +1,4 @@
-import "dotenv/config"
+import "../env/load-env.ts"
 import { existsSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { ROOT } from "../run.ts"

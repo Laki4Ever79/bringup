@@ -2,13 +2,14 @@ import { pathHash, sensorPath } from "../contract/sensor-path.ts"
 import { LINK_CONNECTOR, CAN_TRANSCEIVER, canName, canSignals } from "../contract/links.ts"
 import { FREE_GPIOS } from "../contract/link-kinds.ts"
 import { defaultTestSpec, expectedCurrents, probeableNets } from "../contract/testkit.ts"
-import { supportParts, testPoints, nativeUsbIndexes } from "../codegen/circuit.ts"
+import { supportParts, testPoints, nativeUsbIndexes, STACK_ROUTED_PINS_PER_CM2 } from "../codegen/circuit.ts"
 import { FunctionCallOutputItem, ModelMessageItem, UserMessageItem, type ContextItem } from "@mozaik-ai/core"
 import type { CaseSpec, ContractSnapshot, ContractValues, EnclosureMode, FieldName } from "../contract/types.ts"
 import { boardWidthFor, caseChecks, caseOf, LID, minCaseHeight } from "../contract/case.ts"
-import { compactOutline, ROUTING_FAILURE, routingFailureReason, SLACK_LIMIT, sizeReasonHolds } from "../contract/space.ts"
+import { compactOutline, heaterRoom, ROUTING_FAILURE, routingFailureReason, SLACK_LIMIT, sizeReasonHolds, switchingRoom } from "../contract/space.ts"
 import { state } from "../runtime.ts"
 import { loadCatalog, type CatalogPart } from "../tools/parts-search.ts"
+import { fileURLToPath } from "node:url"
 import type { Violation } from "../contract/consistency.ts"
 import { libraryFindings } from "../contract/library-check.ts"
 import type { Library } from "../parts-library/library.ts"
@@ -24,7 +25,8 @@ import { LEGACY_MCU_ID, mcuProfileOf, profileById } from "../mcu/profile.ts"
 import { chipPartPins } from "../mcu/board.ts"
 import { solvePins, type Need } from "../mcu/solver.ts"
 import { defaultCheckCatalog, type CheckCatalog } from "../mechanics/checks.ts"
-import { byMpn } from "../mechanics/catalog.ts"
+import { byMpn, loadMechCatalog } from "../mechanics/catalog.ts"
+import { cncPartLines, pickOptions } from "../cnc/parts-list.ts"
 import { laidOut, solveChassis } from "../mechanics/solve.ts"
 import { armTargetsFromBrief } from "../mechanics/brief.ts"
 import type { ArmSpec } from "../arm/types.ts"
@@ -159,9 +161,14 @@ export const STM32_LOGGER_DESIGN: typeof LOGGER_DESIGN = {
 		...LOGGER_DESIGN.parts.filter((p) => p.role !== "mcu" && !ESP32_MODULE_PARTS.includes(p.ref)),
 	],
 }
+// The package's own catalog (BRI-137): from the package root, never the working folder (the MCP server and the
+// connector start anywhere), read once, on the first part asked for.
+const PACKAGE_ROOT = fileURLToPath(new URL("../..", import.meta.url))
+let packageCatalog: (Part & { lcsc: string })[] | null = null
 // A catalog part as the parts list carries it, under a ref (and its own nets, when it has them).
 function catalogPart(mpn: string, ref: string, nets?: Record<string, string>): Part {
-	const d = (loadCatalog(process.cwd()) as unknown as (Part & { lcsc: string })[]).find((p) => p.mpn === mpn)
+	packageCatalog ??= loadCatalog(PACKAGE_ROOT) as unknown as (Part & { lcsc: string })[]
+	const d = packageCatalog.find((p) => p.mpn === mpn)
 	if (!d) throw new Error(`catalog/parts.json has no ${mpn}`)
 	return { ref, role: d.role, mpn: d.mpn, lcsc: d.lcsc, footprint: d.footprint, pins: d.pins, ...(nets ? { nets } : {}) } as Part
 }
@@ -396,7 +403,7 @@ export const EUROBOT_BOARD = {
 		// module, powers the servos and is switched off by the emergency stop through its EN.
 		{ ref: "U6", role: "motor-driver", mpn: "DRV8833PWPR", lcsc: "C50506", footprint: "tssop16_w4.3mm_p0.65mm_pl1.5mm_pw0.45mm_thermalpad2.46mmx2.31mm", pins: ["nSLEEP", "AOUT1", "AISEN", "AOUT2", "BOUT2", "BISEN", "BOUT1", "nFAULT", "BIN1", "BIN2", "VCP", "VM", "GND", "VINT", "AIN2", "AIN1"], reason: "Drives the spare motor output on its channel A, inputs from U7 channels 2-3" },
 		{ ref: "U7", role: "pwm-driver", mpn: "PCA9685PW,118", lcsc: "C2678753", footprint: "tssop28_w4.5mm_p0.65mm_pl1.35mm_pw0.4mm", pins: ["A0", "A1", "A2", "A3", "A4", "LED0", "LED1", "LED2", "LED3", "LED4", "LED5", "LED6", "LED7", "VSS", "LED8", "LED9", "LED10", "LED11", "LED12", "LED13", "LED14", "LED15", "OE", "A5", "EXTCLK", "SCL", "SDA", "VDD"], reason: "16 PWM channels on the I2C bus (address 0x40) for the servo outputs and the spare motor, since the MCU has no pins left" },
-		{ ref: "U9", role: "servo-supply", mpn: "POLOLU-4091 D36V50F5", lcsc: null, footprint: "pinrow4", pins: ["EN", "VIN", "GND", "VOUT"], reason: "The servos' 5 V from the 2S pack, off when the emergency stop opens (its EN)" },
+		{ ref: "U9", role: "servo-supply", mpn: "POLOLU-4091 D36V50F5", lcsc: null, footprint: "d36v50_offboard", pins: ["VIN", "GND", "VOUT", "GND_2", "EN", "GND_3"], reason: "The servos' 5 V from the 2S pack, off when the emergency stop opens (its EN); the module sits off the board, wired to two screw terminals and an EN header" },
 		{ ref: "JV1", role: "servo", mpn: "PZ254V-11-03P", lcsc: "C492402", footprint: "pinrow3", pins: ["SIG", "V5", "GND"], reason: "The plug for servo 1, driven from U7 channel 0" },
 		{ ref: "JV2", role: "servo", mpn: "PZ254V-11-03P", lcsc: "C492402", footprint: "pinrow3", pins: ["SIG", "V5", "GND"], reason: "The plug for servo 2, driven from U7 channel 1" },
 		{ ref: "JM3", role: "connector", mpn: "SM06B-SRSS-TB(LF)(SN)", lcsc: "C160405", footprint: "jst6_sh", pins: ["GND", "ENCB", "ENCA", "VCC", "M2", "M1"], reason: "The spare motor's plug, the same 6-pin plug as the drive motors" },
@@ -448,11 +455,10 @@ export const CNC_MACHINE: NonNullable<ContractValues["cnc"]> = {
 }
 
 // The scripted desktop 3D printer (briefs/printer.md, docs/printer.md gap 3): the CNC's board and machine path as a
-// printer (cnc.process "print"). Step 0 of the mock, like the CNC's: what Bringup can build today, every missing piece a
-// logged gap. The spindle chain goes; the four drivers drive X, Y, Z and the extruder (drivers in the parts' order take
-// the axes in order, so the CNC's Y2 driver is Z and its Z driver the extruder's). Heaters, thermistors and fans have no
-// catalog parts yet (gaps 5-7), the extruder no wiring (gap 8), Marlin no build (gap 11); the catalog's only 24 V brick
-// is 160 W, short of the heaters (gap 9 will say so).
+// printer (cnc.process "print"). Step 0 of the mock, like the CNC's: what Bringup can build today, every missing piece
+// a logged gap. The spindle chain goes (its heater switches, thermistors and fans take its place, gaps 5-7); the four
+// drivers drive X, Y, Z and the extruder (drivers in the parts' order take the axes in order, so the CNC's Y2 driver is
+// Z and its Z driver the extruder's). Marlin has no build yet (gap 11).
 export const PRINTER_BRIEF = /\b3D[- ]printer\b/i
 export const PRINT_TARGETS: NonNullable<ContractValues["cncTargets"]> = { process: "print", travelMm: { x: 180, y: 180, z: 180 }, footprintMm: [400, 400], rapidMmMin: 9000, repeatMm: 0.05, nozzleMm: 0.4, hotendC: 260, bedC: 90, materials: ["PLA", "PETG"], printMmS: 60 }
 const GT2 = { pitchMm: 2, pulleyTeeth: 20 }
@@ -463,7 +469,10 @@ export const PRINTER_MACHINE: NonNullable<ContractValues["cnc"]> = {
 		{ ...cncAxis("y", 180, 300, 1), screw: undefined, belt: GT2 },
 		{ ...cncAxis("z", 180, 300, 2), homeAt: "min" },
 	],
-	hotend: { heater: "24V 40W cartridge", watts: 40, maxC: 260, thermistor: "100k NTC 3950" },
+	// watts 40: what the brick and the hotend MOSFET are sized for, the most the hotend may draw. The brief states no
+	// heat-up or flow target, so the parts list takes the cheapest hotend to 260 °C at 24 V (BRI-141 phase 2b: the 30 W V6,
+	// slower to heat than a 40 W Revo); a heatUpS or flowMm3S here would set a floor (hotendMinWatts).
+	hotend: { heater: "24V 30-40W cartridge", watts: 40, maxC: 260, thermistor: "100k NTC 3950" },
 	// 150 W, not 180: the biggest 24 V desktop brick (Mean Well GST280A24, 280 W) carries the heaters, motors and logic with
 	// the supply check's 1.25x headroom only up to a ~158 W bed (the first printer mock wanted a 12.8 A brick no one makes as
 	// a desktop brick); 150 W on 180 x 180 mm is 0.46 W/cm², more than a Prusa MK3's bed (~0.36).
@@ -480,14 +489,53 @@ export const PRINTER_MACHINE: NonNullable<ContractValues["cnc"]> = {
 	firmware: "marlin",
 }
 const SPINDLE_REFS = new Set(["U8", "Q1", "J3", "U10"])
+// The CNC's second and third drivers and its fourth become the printer's Y, Z and E (the extruder, gap 8): their signals
+// and their plugs' nets.
+const PRINTER_MOTOR: Record<string, string> = { Y1: "Y", Y2: "Z", Z: "E" }
 const PRINTER_SIGNAL: Record<string, string> = { Y1_STEP: "Y_STEP", Y1_DIR: "Y_DIR", Y2_STEP: "Z_STEP", Y2_DIR: "Z_DIR", Z_STEP: "E_STEP", Z_DIR: "E_DIR" }
 export const PRINTER_DESIGN: typeof LOGGER_DESIGN = {
 	...CNC_DESIGN,
 	requirements: { ...CNC_DESIGN.requirements, summary: "Desktop 3D printer: a 180 mm bed-slinger on NEMA 17 steppers, one hotend, a 24 V heated bed, fans, limit switches and a probe, Marlin on an STM32F411", peripherals: ["stepper-drivers", "heaters", "thermistors", "fans", "limit-switches", "usb-c", "status-led"] },
-	pins: CNC_DESIGN.pins!.filter((p) => !p.signal.startsWith("SPINDLE_")).map((p) => ({ ...p, signal: PRINTER_SIGNAL[p.signal] ?? p.signal })),
+	// The heaters' PWM on timer channels (TIM1_CH1 PA8, TIM4_CH1 PB6) into their 5 V gate drivers, the fans' on TIM4_CH2/CH3
+	// (PB7, PB8) straight onto their switches' gates, the thermistors on the ADC pins the spindle and the CNC left free
+	// (ADC1_IN5 PA5, ADC1_IN8 PB0). Marlin's pins file is written from these (gap 11).
+	pins: [
+		...CNC_DESIGN.pins!.filter((p) => !p.signal.startsWith("SPINDLE_")).map((p) => ({ ...p, signal: PRINTER_SIGNAL[p.signal] ?? p.signal })),
+		{ signal: "HOTEND_PWM", gpio: f411("PA8"), partRef: "U11", partPin: "A" },
+		{ signal: "BED_PWM", gpio: f411("PB6"), partRef: "U12", partPin: "A" },
+		{ signal: "FAN_HOTEND", gpio: f411("PB7"), partRef: "Q5", partPin: "G" },
+		{ signal: "FAN_PART", gpio: f411("PB8"), partRef: "Q6", partPin: "G" },
+		{ signal: "THERM_HOTEND", gpio: f411("PA5"), partRef: "JT1", partPin: "SIG" },
+		{ signal: "THERM_BED", gpio: f411("PB0"), partRef: "JT2", partPin: "SIG" },
+		// The heaters' supply enable (lead-6's P2): Marlin's PS_ON_PIN on a plain GPIO the printer leaves free.
+		{ signal: "HEAT_EN", gpio: f411("PB5"), partRef: "Q8", partPin: "G" },
+	],
 	// The brick's 11.67 A comes in on a Mini-Fit 2x3 header (three +V, three -V contacts): the CNC's 5.5 mm barrel jack is
 	// rated 8 A. The VMOT rail is rated at the brick's whole current; the coils' load is the CNC's (four motors either way).
-	parts: CNC_DESIGN.parts!.filter((p) => !SPINDLE_REFS.has(p.ref)).map((p) => (p.mpn === "DC-091-A250" ? catalogPart("DLL-5566-6A", p.ref, { VIN: "VMOT", VIN_2: "VMOT", VIN_3: "VMOT", GND: "GND", GND_2: "GND", GND_3: "GND" }) : p)),
+	// The heaters (gap 5): an AO4354 low-side switch each (roles heater-hotend, heater-bed: docs/printer.md's handshake with
+	// the printer checks), its gate driven to 5 V by an SN74AHCT1G125 (role heater-gate-driver), the hotend's XH plug and
+	// the bed's Mini-Fit 2x2 (two contacts a side for 6.25 A). The thermistors' plugs with their pull-up and filter (gap
+	// 6), the fans' plugs and switches with their flybacks (gap 7). The CNC's fixed wiring puts each on its nets.
+	parts: [
+		...CNC_DESIGN.parts!.filter((p) => !SPINDLE_REFS.has(p.ref)).map((p) => (p.mpn === "DC-091-A250" ? catalogPart("DLL-5566-6A", p.ref, { VIN: "VMOT", VIN_2: "VMOT", VIN_3: "VMOT", GND: "GND", GND_2: "GND", GND_3: "GND" }) : p.nets ? { ...p, nets: Object.fromEntries(Object.entries(p.nets).map(([pin, n]) => [pin, n.replace(/^@(Y1|Y2|Z)_/, (_m, l: string) => `@${PRINTER_MOTOR[l]}_`)])) } : p)),
+		{ ...catalogPart("SN74AHCT1G125DBVR", "U11"), role: "heater-gate-driver" },
+		{ ...catalogPart("SN74AHCT1G125DBVR", "U12"), role: "heater-gate-driver" },
+		{ ...catalogPart("AO4354", "Q3", { S: "GND", S_2: "GND", S_3: "GND", G: "@HOTEND_GATE", D: "@HOTEND_N", D_2: "@HOTEND_N", D_3: "@HOTEND_N", D_4: "@HOTEND_N" }), role: "heater-hotend" },
+		{ ...catalogPart("AO4354", "Q4", { S: "GND", S_2: "GND", S_3: "GND", G: "@BED_GATE", D: "@BED_N", D_2: "@BED_N", D_3: "@BED_N", D_4: "@BED_N" }), role: "heater-bed" },
+		catalogPart("B2B-XH-A-E(LF)(SN)", "J4", { POS: "@VHEAT_SW", NEG: "@HOTEND_N" }),
+		catalogPart("AO4409", "Q7"),
+		{ ...catalogPart("AO3400A", "Q8"), role: "heater-enable" },
+		{ ...catalogPart("AO3400A", "Q9"), role: "heater-interlock" },
+		// The bed's plus contacts through a one-time 10 A fuse (the user's decision with the bed's thermal cutoff, 4 Dec 2026).
+		catalogPart("0451010.MRL", "F1", { IN: "@VHEAT_SW", OUT: "@BED_P" }),
+		catalogPart("DLL-5566-4A", "J5", { P: "@BED_P", P_2: "@BED_P", N: "@BED_N", N_2: "@BED_N" }),
+		catalogPart("S2B-XH-A-1(LF)(SN)", "JT1"),
+		catalogPart("S2B-XH-A-1(LF)(SN)", "JT2"),
+		catalogPart("AO3400A", "Q5"),
+		catalogPart("AO3400A", "Q6"),
+		catalogPart("B2B-XH-A-BK(LF)(SN)", "JF1", { POS: "@VMOT_SW", NEG: "@FAN_HOTEND_N" }),
+		catalogPart("B2B-XH-A-BK(LF)(SN)", "JF2", { POS: "@VMOT_SW", NEG: "@FAN_PART_N" }),
+	],
 	rails: CNC_DESIGN.rails!.map((r) => (r.name === "VMOT" ? { ...r, regulatorMaxMa: 11670 } : r)),
 }
 const isPrinter = () => {
@@ -905,7 +953,16 @@ export const MIC_PINS = [
 	{ signal: "MIC_WS", gpio: 5, partRef: "U5", partPin: "WS" },
 	{ signal: "MIC_SD", gpio: 6, partRef: "U5", partPin: "SD" },
 ]
-const violationKinds = (instruction: string) => new Set([...instruction.matchAll(/^- ([\w-]+):/gm)].map((m) => m[1]))
+// A violation kind is lowercase (cost-stale, rail-battery-source): the catalog notes after the violations ("- Pins: …",
+// "- Motors: …") are not kinds (a rover's parts agent read "Pins" as one and never priced the design, 4 Dec 2026).
+// A budget the brief states for the bought parts, in US dollars: "budget $400", "under $350", "a $500 budget" (BRI-141
+// phase 3). Only a dollar figure next to budget words: other currencies or bare numbers are left to the architect.
+export function budgetFromText(t: string): number | null {
+	const m = /\b(?:budget(?: of| is|:)?|under|at most|no more than|max(?:imum)?)\s+(?:US)?\$\s?(\d[\d,]*(?:\.\d+)?)|\$\s?(\d[\d,]*(?:\.\d+)?)\s+budget\b/i.exec(t)
+	const n = m ? Number((m[1] ?? m[2]).replace(/,/g, "")) : NaN
+	return n > 0 ? n : null
+}
+const violationKinds = (instruction: string) => new Set([...instruction.matchAll(/^- ([a-z][a-z0-9-]*):/gm)].map((m) => m[1]))
 
 function text(item: ContextItem | undefined): string {
 	if (item instanceof UserMessageItem) return item.content.text
@@ -1034,6 +1091,22 @@ export function mockScripts(): Record<string, Script> {
 					})
 					if (JSON.stringify(scaled) !== JSON.stringify(connectors)) return propose("connectors", scaled, `the connectors keep their place along the edges of the ${o.widthMm}×${o.heightMm} mm board`)
 				}
+				// A switching regulator's capacitors out of reach at this size: the nearest outline that keeps them by their pins
+				// (switchingRoom), with its listed reason. Before the compacting below, which would shrink it back otherwise.
+				if (step === 0 && o && kinds.has("switching-cap-far")) {
+					const room = switchingRoom(state().contract.snapshot(), o.widthMm, o.heightMm)
+					if (room) return propose("outline", { ...o, widthMm: room.widthMm, heightMm: room.heightMm, sizeReason: { kind: "switching-caps", detail: `at ${o.widthMm}×${o.heightMm} mm the layout leaves the switching regulators' capacitors out of reach of their pins; at ${room.widthMm}×${room.heightMm} mm they sit beside them` } }, `room for the switching regulators' capacitors beside their pins: ${room.widthMm}×${room.heightMm} mm`)
+				}
+				// A heater board over its placement minimum: the room its 4 layers route in, recorded as its listed reason (the
+				// board as it is when within the slack of that room, else that room), before the compacting below shrinks it to a
+				// size too dense to route (printer mock 5: 100x80 to 73x77, 4 Dec 2026).
+				const heat = step === 0 && o && kinds.has("space-slack") && !sizeReasonHolds(state().contract.snapshot(), o.sizeReason) ? heaterRoom(state().contract.snapshot()) : null
+				if (heat && o) {
+					const keep = o.widthMm * o.heightMm >= heat.areaMm2 && o.widthMm * o.heightMm <= heat.areaMm2 * (1 + SLACK_LIMIT)
+					const [w, h] = keep ? [o.widthMm, o.heightMm] : [heat.widthMm, heat.heightMm]
+					const { sizeReason: _old, ...rest } = o
+					return propose("outline", { ...rest, widthMm: w, heightMm: h, sizeReason: { kind: "heater-stack", detail: `${heat.pins} connected pins on a 4-layer heater board route in time at ${w}×${h} mm (at most ${STACK_ROUTED_PINS_PER_CM2} per cm²); the parts alone would place smaller` } }, `the heater board's routing room: ${w}×${h} mm`)
+				}
 				const target = step === 0 && ((kinds.has("space-slack") && o && !sizeReasonHolds(state().contract.snapshot(), o.sizeReason)) || (kinds.has("space-room") && o)) ? compactOutline(state().contract.snapshot()) : null
 				if (target && o && ((o.widthMm * o.heightMm) / (target.widthMm * target.heightMm) - 1 > SLACK_LIMIT || kinds.has("space-room"))) {
 					// The outline the connectors were placed on: a second shrink before they moved (43×28, then 44×28 on the
@@ -1096,7 +1169,9 @@ export function mockScripts(): Record<string, Script> {
 				}
 				// The case designer's request; a board it needs comes back as its proposal.
 				if (CASE_REQUEST.test(line)) return say("left to the case")
-				const width = /(\d+(?:\.\d+)?)\s*mm wide/.exec(instruction)?.[1]
+				// The engineer's own line only: the instruction also quotes the catalog's part notes ("its key 2.3 mm wide", the
+				// TS-1086S-B3), which read as a width request (BRI-139).
+				const width = /(\d+(?:\.\d+)?)\s*mm wide/.exec(line)?.[1]
 				const outline = state().contract.get("outline")
 				if (step > 0 || !width || !outline) return say(width ? "outline updated" : "no outline change")
 				return propose("outline", { ...outline, widthMm: Number(width), sizeReason: { kind: "engineer-size", detail: `the engineer asked for ${width} mm wide` } }, `engineer asked for ${width} mm wide`)
@@ -1116,6 +1191,9 @@ export function mockScripts(): Record<string, Script> {
 				if (drcGrows >= 5) return say("can't route it")
 				drcGrows++
 				const rev = /at revision (\d+)/.exec(instruction)?.[1]
+				// The size the build names when it can tell (a heater-stack board: from its pin density, board.ts), else 2 mm wider.
+				const next = /next size (\d+)×(\d+) mm/.exec(instruction)
+				if (next) return propose("outline", { ...grown, widthMm: Number(next[1]), heightMm: Number(next[2]), sizeReason: { kind: "routing", detail: `the ${grown.widthMm}×${grown.heightMm} mm board (rev ${rev}) didn't route: ${routingFailureReason(instruction)}` } }, `${next[1]}×${next[2]} mm, the size the rev ${rev} build named: it didn't route at ${grown.widthMm}×${grown.heightMm}`)
 				return propose("outline", { ...grown, widthMm: grown.widthMm + 2, sizeReason: { kind: "routing", detail: `the ${grown.widthMm}×${grown.heightMm} mm board (rev ${rev}) didn't route: ${routingFailureReason(instruction)}` } }, `2 mm wider so the router has room: the rev ${rev} board didn't route`)
 			}
 			if (instruction.startsWith("Brief")) {
@@ -1151,7 +1229,8 @@ export function mockScripts(): Record<string, Script> {
 				// are about other things (the Eurobot base's battery "in a solid case", Eurobot General Rules 1.2 F.4.b).
 				const housing = robot ? null : enclosureFromText(instruction)
 				const { size: _s, ...req } = design.requirements as typeof design.requirements & { size?: unknown }
-				const requirements = { ...req, ...(size ? { size } : {}), ...(housing ? { enclosure: housing } : {}) }
+				const budgetUsd = budgetFromText(instruction)
+				const requirements = { ...req, ...(size ? { size } : {}), ...(housing ? { enclosure: housing } : {}), ...(budgetUsd ? { budgetUsd } : {}) }
 				const value = field === "outline" ? { ...plain, ...sized, widthMm: Math.min(stated ? size!.widthMm : design.outline.widthMm, maxWidth) } : field === "requirements" ? requirements : field === "motion" ? motionFromBrief(instruction) : field === "armTargets" ? armTargets : field === "cncTargets" ? (PRINTER_BRIEF.test(instruction) || isPrinter() ? PRINT_TARGETS : CNC_TARGETS) : field ? design[field] : undefined
 				return field ? propose(field, value, `initial ${field} from the brief`) : say("contract drafted")
 			}
@@ -1162,6 +1241,15 @@ export function mockScripts(): Record<string, Script> {
 			if (instruction.startsWith("Build failed:")) return say("noted")
 			if (instruction.startsWith("Consistency violations for you")) {
 				const parts = state().contract.get("parts") ?? []
+				// Only the cost's own findings: price the design again (code fills every number: src/tools/cost.ts).
+				const kinds = violationKinds(instruction)
+				if (stepsTaken(items) === 0 && kinds.size && [...kinds].every((k) => k === "cost-stale" || k === "price-math" || k === "price-listing")) return propose("cost", {}, "the design's bought parts, priced in code")
+				// An enclosed supply: the board's input becomes the named screw terminal (src/tools/cost.ts supply-terminal).
+				const term = /(\w+) is [^;]+; make it ([\w.-]+) \(pins VIN, GND/.exec(instruction)
+				if (stepsTaken(items) === 0 && kinds.has("supply-terminal") && term) {
+					const screw = { ...catalogPart(term[2], term[1], { VIN: "VMOT", GND: "GND" }), reason: "the enclosed supply's input: its +V/-V wires on a screw terminal" }
+					return propose("parts", parts.map((p) => (p.ref === term[1] ? screw : p)), `${term[1]}: ${term[2]}, the enclosed supply's screw terminal`)
+				}
 				const linkRef = /needs its connector: a part (\w+), role connector/.exec(instruction)?.[1]
 				if (stepsTaken(items) === 0 && linkRef && !parts.some((p) => p.ref === linkRef))
 					return propose("parts", [...parts, { ref: linkRef, role: "connector", ...LINK_CONNECTOR }], `${linkRef}: the link's JST SH 4-pin connector (catalog)`)
@@ -1210,6 +1298,9 @@ export function mockScripts(): Record<string, Script> {
 					const kept = without.filter((p) => !used.includes(p.ref))
 					return propose("parts", kept, `the ${[...drop].join(" and ")} are for one cell, the pack is multi-cell: it charges off the board on a balance charger (${[...drop, ...used].join(", ")} dropped)`)
 				}
+				// Nothing else to answer here: the cost is still the parts agent's, so price it (a printer whose heater findings no
+				// script fixes kept cost-stale open beside them, 4 Dec 2026).
+				if (stepsTaken(items) === 0 && (kinds.has("cost-stale") || kinds.has("price-math") || kinds.has("price-listing"))) return propose("cost", {}, "the design's bought parts, priced in code")
 				return say("noted")
 			}
 			// The beacon's parts follow its requirements: the sensor joins when they ask for one (or the engineer does).
@@ -1362,6 +1453,14 @@ export function mockScripts(): Record<string, Script> {
 			// A CNC: the machine meeting the brief's targets, from the catalog (docs/cnc.md; hand-written: gap 2).
 			if (instruction.startsWith("Consistency violations for you") && step === 0 && state().contract.get("cncTargets") && !state().contract.get("cnc"))
 				return propose("cnc", isPrinter() ? PRINTER_MACHINE : isCncFluidnc() ? { ...CNC_MACHINE, firmware: "fluidnc" } : CNC_MACHINE, "the desktop CNC: 17HS15-1504S1 steppers on T8 screws (each its travel plus 40 mm) and MGN12H rails, Y a gantry on two motors, the GS-775MR spindle on the 24 V brick (catalog/mechanics.json)")
+			// The machine's cost findings (BRI-141): another catalog part that meets the design for a line that can't be bought,
+			// cheaper ones for the dearest lines while over budget, and a refused pick dropped (cnc.partPicks).
+			const cncNow = state().contract.get("cnc")
+			if (instruction.startsWith("Consistency violations for you") && step === 0 && cncNow) {
+				const kinds = violationKinds(instruction)
+				const next = kinds.has("price-unavailable") || kinds.has("over-budget") || kinds.has("part-pick") ? costPicks(state().contract.snapshot(), kinds) : null
+				if (next) return propose("cnc", { ...cncNow, partPicks: next.picks }, next.why)
+			}
 			// A robot arm: the brief's servos on the scripted links once the targets exist, then the servo each arm-torque
 			// violation names, a brick as big as arm-supply asks, and ballast while it tips.
 			const arm = state().contract.get("arm")
@@ -1395,7 +1494,9 @@ export function mockScripts(): Record<string, Script> {
 			// as it is now (laidOut: the solver, with the system's board positions), as a real engineer calls layout_chassis.
 			// Rover + climate (20 Nov 2026): the system moved both boards behind the axle after the layout, the caster's load
 			// went to the climb limit, and the mock said "mechanics unchanged" every wake. Only a layout that changes goes in.
-			if (instruction.startsWith("Consistency violations for you") && step === 0 && current && /\bmech-(fit|tipping|climb|stopping|torque|speed)\b/.test(instruction)) {
+			// Also a rules finding or a clash (the Eurobot mock without Freerouting, 3 Dec 2026: the board grew to 73 mm and its
+			// rear edge stood over the sticker panel and the frame, and the mock left it there).
+			if (instruction.startsWith("Consistency violations for you") && step === 0 && current && /\b(mech-(fit|tipping|climb|stopping|torque|speed|rules)|part-interference)\b/.test(instruction)) {
 				const cat = defaultCheckCatalog()
 				const r = cat ? laidOut(state().contract.snapshot(), current, cat) : null
 				if (r?.note && JSON.stringify(r.mechanics) !== JSON.stringify(current)) return propose("mechanics", r.mechanics, `laid out again for the contract as it is now: ${r.note}`)
@@ -1477,4 +1578,41 @@ export function mockScripts(): Record<string, Script> {
 			return r.ok ? propose("pins", [...pins, { ...STATUS_LED, gpio: r.pins[0].index }], `firmware drives a status LED (${r.pins[0].pin}, a free pin on the ${chip.mpn})`) : say(r.reason)
 		},
 	}
+}
+
+// The scripted mechanics agent's answer to the cost's findings: new cnc.partPicks from the catalog parts the list takes
+// for each line (pickOptions), or null when no pick changes anything.
+export function costPicks(s: ContractSnapshot, kinds: Set<string>): { picks: Record<string, string>; why: string } | null {
+	const cnc = s.values.cnc
+	const cost = s.values.cost
+	if (!cnc) return null
+	const cat = loadMechCatalog(resolve(import.meta.dirname, "../.."))
+	const picks = { ...(cnc.partPicks ?? {}) }
+	const why: string[] = []
+	const lines = cncPartLines(s, cat)
+	for (const l of lines) if (kinds.has("part-pick") && l.pickRefused) {
+		delete picks[l.item]
+		why.push(`${l.item}: dropped my pick (${l.pickRefused})`)
+	}
+	for (const l of cost?.lines ?? []) {
+		if (kinds.has("price-unavailable") && (l.status === "discontinued" || l.status === "out of stock")) {
+			const alt = pickOptions(s, cat, l.item).find((o) => !l.mpn.startsWith(o.mpn))
+			if (alt) {
+				picks[l.item] = alt.mpn
+				why.push(`${l.item}: ${alt.mpn} (the ${l.mpn} is ${l.status})`)
+			}
+		}
+	}
+	const budget = s.values.requirements?.budgetUsd
+	if (kinds.has("over-budget") && budget && cost?.totalUsd != null && cost.totalUsd > budget) {
+		for (const l of [...cost.lines].filter((x) => x.lineUsd !== null).sort((a, b) => b.lineUsd! - a.lineUsd!)) {
+			const each = l.unitUsd ?? Infinity
+			const alt = pickOptions(s, cat, l.item).find((o) => o.listedUsd !== null && o.listedUsd < each && !l.mpn.startsWith(o.mpn))
+			if (alt && picks[l.item] !== alt.mpn) {
+				picks[l.item] = alt.mpn
+				why.push(`${l.item}: ${alt.mpn} at $${alt.listedUsd!.toFixed(2)} for $${each.toFixed(2)} (over the $${budget} budget)`)
+			}
+		}
+	}
+	return why.length ? { picks, why: `other catalog parts that meet the design: ${why.join("; ")}` } : null
 }

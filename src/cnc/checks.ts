@@ -1,6 +1,7 @@
 import type { ContractValues } from "../contract/types.ts"
 import type { MechCatalog, StepperPart } from "../mechanics/catalog.ts"
 import type { MechViolation } from "../mechanics/checks.ts"
+import { inputChecks } from "./input-checks.ts"
 import { CNC_AXES, type CncAxis } from "./types.ts"
 import { estopChecks, spindleSenseChecks } from "./estop.ts"
 import { grblhalMcuProblem, grblhalPins } from "./grblhal.ts"
@@ -56,7 +57,7 @@ export function pulloutAt(m: StepperPart, rpm: number): number {
 // brief's work area, footprint and spindle; with the catalog, each axis's parts, driver current, step size and torque at
 // the rapid speed, and the brick's budget. A printer's own checks follow (src/cnc/print-checks.ts); a mill gets none.
 export function cncChecks(values: Partial<ContractValues>, cat?: { mech: MechCatalog; boardParts?: unknown } | null): MechViolation[] {
-	return [...machineChecks(values, cat), ...printChecks(values, cat)]
+	return [...machineChecks(values, cat), ...printChecks(values, cat), ...inputChecks(values, cat)]
 }
 function machineChecks(values: Partial<ContractValues>, cat?: { mech: MechCatalog; boardParts?: unknown } | null): MechViolation[] {
 	const m = values.cnc, t = values.cncTargets
@@ -145,7 +146,7 @@ function machineChecks(values: Partial<ContractValues>, cat?: { mech: MechCatalo
 	const spindle = mill ? mech.spindles?.find((x) => x.mpn === mill.spindle.part) : undefined
 	if (mill && !spindle) missing.push(`the spindle ${mill.spindle.part} (spindles: ${(mech.spindles ?? []).map((x) => x.mpn).join(", ")})`)
 	// The brick the parts list will buy (robot-parts.ts: same volts, at least the amps).
-	if (!(mech.powerBricks ?? []).some((b) => b.volts === m.input.volts && b.amps >= m.input.amps)) missing.push(`a ${m.input.volts} V brick of at least ${m.input.amps} A (powerBricks: ${(mech.powerBricks ?? []).map((b) => `${b.volts} V ${b.amps} A`).join(", ")})`)
+	if (!(mech.powerBricks ?? []).some((b) => b.volts === m.input.volts && b.amps >= m.input.amps && (m.input.kind === "enclosed-psu") === (b.terminals === "screw"))) missing.push(`a ${m.input.volts} V ${m.input.kind === "enclosed-psu" ? "enclosed supply" : "brick"} of at least ${m.input.amps} A (powerBricks: ${(mech.powerBricks ?? []).map((b) => `${b.volts} V ${b.amps} A`).join(", ")})`)
 	for (const a of m.axes) {
 		if (!mech.steppers?.some((x) => x.mpn === a.motor)) missing.push(`the ${a.name.toUpperCase()} motor ${a.motor} (steppers: ${(mech.steppers ?? []).map((x) => x.mpn).join(", ")})`)
 		// Each with the catalog's names, as the motor's and spindle's are: the first real CNC run (27 Nov 2026) rewrote cnc

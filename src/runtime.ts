@@ -61,6 +61,9 @@ export class BringupState extends RuntimeState {
 	// The run's team part library and its catalog (run.ts), for the library checks (contract/library-check.ts); null
 	// without one.
 	library: LibraryContext | null = null
+	// How the design's cost is priced (src/tools/cost.ts): the shops' own pages in a live run, the catalog's dated
+	// listed prices in a mock run (run.ts sets it as the BOM's).
+	pricing: { live: boolean; fetch?: typeof fetch } = { live: false }
 	// The grounding check's latest findings: part pins and pin assignments that no datasheet source backs.
 	groundingFindings: GroundingFinding[] = []
 	// The brief review gate (set up by runDesign). round counts reviews started; results holds each verdict.

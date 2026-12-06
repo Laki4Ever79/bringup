@@ -1,0 +1,1262 @@
+{
+	"_about": "Each shop's delivery facts, read from its own shipping pages on 2026-11-30 (src/tools/buyer.ts). A country a page doesn't list where the page hints at more ('maybeOthers') counts as unknown, never as 'doesn't ship'. Shops whose pages refused to load (gobilda, robotshop, pololu, mouser, botland, kamami, ifuturetech, gensace, melopero) aren't here: their lines say 'shipping not in the catalog yet'.",
+	"shops": [
+		{
+			"host": "ooznest.co.uk",
+			"name": "Ooznest",
+			"shipsFrom": [
+				{
+					"country": "GB"
+				}
+			],
+			"shipsTo": {
+				"worldwide": true
+			},
+			"costs": [
+				{
+					"to": "GB",
+					"amount": 5.25,
+					"currency": "GBP",
+					"freeOver": {
+						"amount": 120,
+						"currency": "GBP"
+					}
+				},
+				{
+					"to": "worldwide",
+					"note": "international: cost at checkout (DHL)"
+				}
+			],
+			"source": {
+				"shipsFrom": {
+					"url": "https://ooznest.co.uk/delivery/",
+					"where": "not stated outright; footer 'VAT: GB199412277', all domestic services are UK carriers (inference)"
+				},
+				"shipsTo": {
+					"url": "https://ooznest.co.uk/delivery/",
+					"where": "International section: 'Not all services are available to every location.'; Global Mail Tracked '(Temporarily Suspended)'"
+				},
+				"costs": {
+					"url": "https://ooznest.co.uk/delivery/",
+					"where": "UK delivery table and free delivery rows; International section"
+				},
+				"dutiesNote": {
+					"url": "https://ooznest.co.uk/delivery/",
+					"where": "International / Taxes and Duties Paid section"
+				}
+			},
+			"notes": "UK restrictions: APC not available to Isle of Man, Scilly, Channel Islands; NI and Scottish Offshore Isles limited to 1600mm. Page banner (fetched 30 Nov 2026) says no despatch on 1-2 Dec due to a fulfilment-centre move. No international country list or prices on the page.",
+			"checked": "2026-11-30",
+			"dutiesNote": "outside the UK the courier bills import VAT and duty, unless you pick the 'Taxes and Duties Paid' service"
+		},
+		{
+			"host": "olimex.com",
+			"name": "Olimex",
+			"shipsFrom": [
+				{
+					"country": "BG"
+				}
+			],
+			"shipsTo": {
+				"worldwide": true
+			},
+			"costs": [
+				{
+					"to": "worldwide",
+					"note": "cost at checkout"
+				}
+			],
+			"source": {
+				"shipsFrom": {
+					"url": "https://www.olimex.com/wiki/GTC",
+					"where": "'All orders are shipping from Plovdiv, Bulgaria.'"
+				},
+				"shipsTo": {
+					"url": "https://www.olimex.com/PCB/Price/Shipping/",
+					"where": "zones include 'OUTSIDE EUROPE' and TNT Zone6 'all countries not listed above'; GTC: AIRMAIL disabled for some high-abuse countries"
+				},
+				"costs": {
+					"url": "https://www.olimex.com/PCB/Price/Shipping/",
+					"where": "'Fast PCB prototyping shipping options pricelist' tables (AIRMAIL, FedEx, TNT, Speedy, DPD)"
+				},
+				"dutiesNote": {
+					"url": "https://www.olimex.com/PCB/Price/Shipping/",
+					"where": "notes under the tables; also https://www.olimex.com/wiki/GTC"
+				}
+			},
+			"notes": "The only published rate table is under the PCB section; it is probably the same carrier price list the shop uses, but that is not stated. Shop FAQ (https://www.olimex.com/shipping) says 'our price is EXW (ex-works) and doesn't include the shipping charge'. Billing and shipping must be in the same country. Bulgaria is EU, so EU buyers cross no customs border.",
+			"checked": "2026-11-30",
+			"dutiesNote": "prices are ex-works; outside the EU the buyer pays duties"
+		},
+		{
+			"host": "e3d-online.com",
+			"name": "E3D",
+			"shipsFrom": [
+				{
+					"country": "GB"
+				}
+			],
+			"shipsTo": {
+				"worldwide": true,
+				"maybeOthers": true
+			},
+			"costs": [
+				{
+					"to": "GB",
+					"currency": "GBP",
+					"freeOver": {
+						"amount": 50,
+						"currency": "GBP"
+					},
+					"note": "cost at checkout below the free-delivery threshold"
+				},
+				{
+					"to": "worldwide",
+					"note": "cost at checkout"
+				}
+			],
+			"source": {
+				"shipsFrom": {
+					"url": "https://e3d-online.com/policies/shipping-policy",
+					"where": "not stated; inferred from GBP pricing and UK Royal Mail service"
+				},
+				"shipsTo": {
+					"url": "https://e3d-online.com/policies/shipping-policy",
+					"where": "'cannot deliver to PO Boxes or certain restricted countries'"
+				},
+				"costs": {
+					"url": "https://e3d-online.com/policies/shipping-policy",
+					"where": "UK and International sections"
+				},
+				"dutiesNote": {
+					"url": "https://e3d-online.com/policies/shipping-policy",
+					"where": "Duties & taxes section"
+				}
+			},
+			"notes": "Ship-from country is not stated on the page; GB is an inference (E3D is UK-based, prices in GBP). No rates or zone tables published.",
+			"checked": "2026-11-30",
+			"dutiesNote": "the 'UPS Saver Duties & Taxes Included' option pays them; other options leave them to you"
+		},
+		{
+			"host": "prusa3d.com",
+			"name": "Prusa Research",
+			"shipsFrom": [
+				{
+					"country": "CZ"
+				}
+			],
+			"shipsTo": {
+				"worldwide": true
+			},
+			"costs": [
+				{
+					"to": "worldwide",
+					"note": "cost at checkout"
+				}
+			],
+			"source": {
+				"shipsFrom": {
+					"url": "https://help.prusa3d.com/article/shipping-information_2297",
+					"where": "'All products purchased in our e-shop are currently being shipped from the Czech Republic'"
+				},
+				"shipsTo": {
+					"url": "https://help.prusa3d.com/article/global-e_961017",
+					"where": "Global-e handles orders 'outside of the EU (where we're based)'; no excluded-country list found"
+				},
+				"costs": {
+					"url": "https://help.prusa3d.com/article/shipping-information_2297",
+					"where": "page has lead times only, no rates"
+				},
+				"dutiesNote": {
+					"url": "https://help.prusa3d.com/article/global-e_961017",
+					"where": "country list for duties-included prices; also https://help.prusa3d.com/article/vat-value-added-tax-customs-fees_1505"
+				}
+			},
+			"notes": "shipsTo 'worldwide' is inferred from Global-e covering non-EU orders generally; no explicit country list or exclusions were on the fetched pages. A separate 'Orders to the UK' article exists but was not read.",
+			"checked": "2026-11-30",
+			"dutiesNote": "included in the price for US, AU, CA, GB, SG, NZ, MY; elsewhere outside the EU you prepay or pay on delivery"
+		},
+		{
+			"host": "digikey.com",
+			"name": "DigiKey",
+			"shipsFrom": [
+				{
+					"country": "US"
+				}
+			],
+			"shipsTo": {
+				"worldwide": true
+			},
+			"costs": [
+				{
+					"to": "US",
+					"amount": 4.99,
+					"currency": "USD",
+					"from": true
+				},
+				{
+					"to": "DE",
+					"amount": 25,
+					"currency": "EUR",
+					"freeOver": {
+						"amount": 75,
+						"currency": "EUR"
+					}
+				},
+				{
+					"to": "FR",
+					"amount": 25,
+					"currency": "EUR",
+					"freeOver": {
+						"amount": 75,
+						"currency": "EUR"
+					}
+				},
+				{
+					"to": "GB",
+					"amount": 22,
+					"currency": "GBP",
+					"freeOver": {
+						"amount": 65,
+						"currency": "GBP"
+					}
+				},
+				{
+					"to": "CH",
+					"amount": 23,
+					"currency": "CHF",
+					"freeOver": {
+						"amount": 70,
+						"currency": "CHF"
+					}
+				},
+				{
+					"to": "NO",
+					"amount": 275,
+					"currency": "NOK",
+					"freeOver": {
+						"amount": 830,
+						"currency": "NOK"
+					}
+				},
+				{
+					"to": "CA",
+					"amount": 15,
+					"currency": "CAD",
+					"freeOver": {
+						"amount": 100,
+						"currency": "CAD"
+					}
+				}
+			],
+			"source": {
+				"shipsFrom": {
+					"url": "https://www.digikey.com/en/help-support/delivery-information",
+					"where": "footer 'Local Support' address only"
+				},
+				"shipsTo": {
+					"url": "https://www.digikey.com/en/help-support/delivery-information/international-shipping-rates",
+					"where": "destination dropdown lists many countries; no exclusions shown"
+				},
+				"costs": {
+					"url": "https://www.digikey.de/en/help-support/delivery-information",
+					"where": "'Germany/EUR Summary'; same page on digikey.fr, digikey.co.uk, digikey.ch, digikey.no, digikey.ca (each '<Country>/<Currency> Summary'); US rates from https://www.digikey.com/en/help-support/delivery-information/delivery-time-and-cost"
+				},
+				"dutiesNote": {
+					"url": "https://www.digikey.co.uk/en/help-support/delivery-information",
+					"where": "Incoterms lines under each country summary (also .de/.fr/.ch/.no/.ca)"
+				}
+			},
+			"notes": "Serbia: digikey.rs redirects to digikey.com, so no RSD summary exists; terms for RS must come from the USD international rates dropdown (not readable). A search snippet claimed DE threshold 50 EUR / 18 EUR fee but the fetched digikey.de page says 75/25; trust the fetched page. US free-shipping threshold not on fetched pages.",
+			"checked": "2026-11-30",
+			"dutiesNote": "UPS delivers duty paid everywhere; FedEx and DHL depend on the country"
+		},
+		{
+			"host": "mwcomponents.com",
+			"name": "MW Components",
+			"shipsFrom": [
+				{
+					"country": "US",
+					"serves": "stock springs from Commerce, CA; other parts from Houston TX, Ormond Beach FL, Fairfield NJ"
+				}
+			],
+			"shipsTo": {
+				"only": [
+					"US"
+				],
+				"maybeOthers": true
+			},
+			"costs": [
+				{
+					"to": "US",
+					"note": "cost at checkout; a 15.00 USD handling fee under 40.00 USD"
+				}
+			],
+			"source": {
+				"shipsFrom": {
+					"url": "https://www.mwcomponents.com/shop-faqs",
+					"where": "'Most stock spring orders are made at and shipped from our Century Spring location in Commerce, CA'"
+				},
+				"shipsTo": {
+					"url": "https://www.mwcomponents.com/shop-faqs",
+					"where": "no statement about shipping outside the US"
+				},
+				"costs": {
+					"url": "https://www.mwcomponents.com/shop-faqs",
+					"where": "shipping and handling FAQ entries"
+				}
+			},
+			"notes": "shipsTo 'US only' is NOT stated; the FAQ simply never mentions international shipping. Treat non-US as unknown. No duties statement on the fetched page (a search snippet mentioned buyer responsibility for import clearance in the Terms, not fetched).",
+			"checked": "2026-11-30"
+		},
+		{
+			"host": "adafruit.com",
+			"name": "Adafruit",
+			"shipsFrom": [
+				{
+					"country": "US"
+				}
+			],
+			"shipsTo": {
+				"worldwide": true,
+				"excludes": [
+					"CU",
+					"IR",
+					"KP",
+					"SD",
+					"SY",
+					"UA",
+					"AL",
+					"AM",
+					"AZ",
+					"BY",
+					"MM",
+					"KH",
+					"CN",
+					"CY",
+					"GE",
+					"IQ",
+					"KZ",
+					"KW",
+					"KG",
+					"LA",
+					"LB",
+					"LY",
+					"MO",
+					"MD",
+					"MN",
+					"OM",
+					"PK",
+					"RU",
+					"TJ",
+					"TM",
+					"UZ",
+					"VN"
+				]
+			},
+			"costs": [
+				{
+					"to": "worldwide",
+					"note": "cost at checkout (DHL or USPS)"
+				}
+			],
+			"source": {
+				"shipsFrom": {
+					"url": "https://www.adafruit.com/shipping",
+					"where": "'ALL ORDERS SHIP FROM THE ADAFRUIT FACTORY, BROOKLYN, NY, USA.'"
+				},
+				"shipsTo": {
+					"url": "https://www.adafruit.com/shipping_locations",
+					"where": "'We ship internationally to the following locations:' USPS and DHL lists; exclusions from https://www.adafruit.com/compliance"
+				},
+				"costs": {
+					"url": "https://www.adafruit.com/shipping",
+					"where": "International section"
+				},
+				"dutiesNote": {
+					"url": "https://www.adafruit.com/shipping",
+					"where": "duties/VAT section"
+				}
+			},
+			"notes": "Conflict: compliance page lists Kazakhstan, Kuwait, Laos, Mongolia, Vietnam and Cyprus as 'currently does not ship to', but Kazakhstan/Kuwait appear on the USPS list and Laos/Mongolia/Viet Nam on the DHL list; Cyprus is EU but excluded. Compliance list says it 'is revisited from time to time'. Serbia is on the DHL list (not USPS); Germany DHL only.",
+			"checked": "2026-11-30",
+			"dutiesNote": "the buyer pays duty and taxes; low-value EU orders pay VAT at checkout"
+		},
+		{
+			"host": "omc-stepperonline.com",
+			"name": "StepperOnline",
+			"shipsFrom": [
+				{
+					"country": "DE",
+					"serves": [
+						"AT",
+						"BE",
+						"BG",
+						"HR",
+						"CY",
+						"CZ",
+						"DK",
+						"EE",
+						"FI",
+						"FR",
+						"DE",
+						"GR",
+						"HU",
+						"IE",
+						"IT",
+						"LV",
+						"LT",
+						"LU",
+						"MT",
+						"NL",
+						"PL",
+						"PT",
+						"RO",
+						"SK",
+						"SI",
+						"ES",
+						"SE",
+						"NO"
+					]
+				},
+				{
+					"country": "US",
+					"serves": [
+						"US"
+					]
+				},
+				{
+					"country": "GB",
+					"serves": [
+						"GB"
+					]
+				},
+				{
+					"country": "AU",
+					"serves": [
+						"AU"
+					]
+				},
+				{
+					"country": "JP",
+					"serves": [
+						"JP"
+					]
+				},
+				{
+					"country": "BR",
+					"serves": [
+						"BR"
+					]
+				},
+				{
+					"country": "CN",
+					"serves": "worldwide"
+				}
+			],
+			"shipsTo": {
+				"worldwide": true,
+				"excludes": [
+					"UA",
+					"IL",
+					"IR"
+				]
+			},
+			"costs": [
+				{
+					"to": "worldwide",
+					"note": "cost at checkout"
+				}
+			],
+			"source": {
+				"shipsFrom": {
+					"url": "https://help.omc-stepperonline.com/hc/s/articles/why-it-shows-no-shipping-options-can-stepperonline-ship-to-my-country-or-address",
+					"where": "warehouse list with weight limits and destination lists"
+				},
+				"shipsTo": {
+					"url": "https://help.omc-stepperonline.com/hc/s/articles/why-it-shows-no-shipping-options-can-stepperonline-ship-to-my-country-or-address",
+					"where": "'Destinations by warehouse' lists"
+				}
+			},
+			"notes": "Main site www.omc-stepperonline.com returns 403 'Access denied' (shipping-policy and import-tax-vat pages unread). Help-centre page on the shop's own help host was readable. No duty/VAT info on it. Whether CH and RS are on the China-warehouse list was not confirmed. Unverified search snippet: product pages say 'order from your local warehouse for faster delivery and no customs'.",
+			"checked": "2026-11-30"
+		},
+		{
+			"host": "sainsmart.com",
+			"name": "SainSmart",
+			"shipsFrom": [
+				{
+					"country": "DE",
+					"serves": "EU"
+				},
+				{
+					"country": "GB",
+					"serves": [
+						"GB"
+					]
+				},
+				{
+					"country": "US",
+					"serves": [
+						"US",
+						"CA"
+					]
+				}
+			],
+			"shipsTo": {
+				"only": [
+					"CA",
+					"FR",
+					"DE",
+					"AT",
+					"BE",
+					"IE",
+					"IT",
+					"NL",
+					"PT",
+					"ES",
+					"SI",
+					"LU",
+					"MC",
+					"VA",
+					"BG",
+					"CZ",
+					"DK",
+					"EE",
+					"HU",
+					"LV",
+					"LT",
+					"MT",
+					"ME",
+					"PL",
+					"RO",
+					"SK",
+					"SE",
+					"HR",
+					"GR",
+					"SM",
+					"FI",
+					"GB",
+					"AD",
+					"AX",
+					"CH",
+					"GI",
+					"IS",
+					"LI",
+					"NO",
+					"AU",
+					"NZ",
+					"BY",
+					"GL",
+					"SJ",
+					"HK",
+					"TW",
+					"JP",
+					"MY",
+					"SG",
+					"KR",
+					"AR",
+					"BR",
+					"CO",
+					"PE",
+					"US"
+				]
+			},
+			"costs": [
+				{
+					"to": "US",
+					"amount": 9.99,
+					"currency": "USD",
+					"freeOver": {
+						"amount": 50,
+						"currency": "USD"
+					}
+				},
+				{
+					"to": "CA",
+					"amount": 19.99,
+					"currency": "USD",
+					"freeOver": {
+						"amount": 50,
+						"currency": "USD"
+					}
+				},
+				{
+					"to": "GB",
+					"amount": 9.99,
+					"currency": "USD",
+					"freeOver": {
+						"amount": 150,
+						"currency": "USD"
+					}
+				},
+				{
+					"to": "worldwide",
+					"note": "by zone at checkout"
+				}
+			],
+			"source": {
+				"shipsFrom": {
+					"url": "https://www.sainsmart.com/policies/shipping-policy",
+					"where": "Eastern & Northern Europe and UK Express rows"
+				},
+				"shipsTo": {
+					"url": "https://www.sainsmart.com/policies/shipping-policy",
+					"where": "zone country lists"
+				},
+				"costs": {
+					"url": "https://www.sainsmart.com/policies/shipping-policy",
+					"where": "'All rates below are in US dollars (USD).' zone tables"
+				},
+				"dutiesNote": {
+					"url": "https://www.sainsmart.com/policies/shipping-policy",
+					"where": "per-zone tax notes"
+				}
+			},
+			"notes": "US/CA origin warehouses not named on the page ('may arrive from different fulfillment centers'). Serbia not in any zone. Western Europe ship-from not stated. Page says availability 'depends on the product, selected variant, and destination'.",
+			"checked": "2026-11-30"
+		},
+		{
+			"host": "lcsc.com",
+			"name": "LCSC Electronics",
+			"shipsFrom": [
+				{
+					"country": "CN"
+				}
+			],
+			"shipsTo": {
+				"worldwide": true,
+				"excludes": [
+					"RU",
+					"BY"
+				]
+			},
+			"costs": [
+				{
+					"to": "worldwide",
+					"note": "cost at checkout; a handling fee under 15.00 USD"
+				}
+			],
+			"source": {
+				"shipsFrom": {
+					"url": "https://www.lcsc.com/help-center/shipping-delivering",
+					"where": "Logistics Dept. phone 0086-755-...; no explicit ship-from"
+				},
+				"shipsTo": {
+					"url": "https://www.lcsc.com/about/company",
+					"where": "'LCSC ships to most countries worldwide.'; exclusions from https://www.lcsc.com/help/terms-and-conditions"
+				},
+				"costs": {
+					"url": "https://www.lcsc.com/help-center/shipping-delivering/shipping-methods",
+					"where": "courier list"
+				},
+				"dutiesNote": {
+					"url": "https://www.lcsc.com/help/terms-and-conditions",
+					"where": "taxes/duties clause"
+				}
+			},
+			"notes": "The 'Customs, Duties, and Taxes' help article rendered without content. Free-shipping promos are monthly blog events, not standing policy.",
+			"checked": "2026-11-30",
+			"dutiesNote": "the buyer pays all duties"
+		},
+		{
+			"host": "rapidonline.com",
+			"name": "Rapid Electronics",
+			"shipsFrom": [
+				{
+					"country": "GB"
+				}
+			],
+			"shipsTo": {
+				"worldwide": true
+			},
+			"costs": [
+				{
+					"to": "GB",
+					"amount": 5,
+					"currency": "GBP",
+					"freeOver": {
+						"amount": 30,
+						"currency": "GBP"
+					},
+					"note": "5.00 GBP + VAT, free over 30.00 GBP ex VAT"
+				},
+				{
+					"to": "worldwide",
+					"note": "export cost at checkout; some products aren't shipped abroad"
+				}
+			],
+			"source": {
+				"shipsFrom": {
+					"url": "https://www.rapidonline.com/help/delivery-returns",
+					"where": "UK mainland pricing"
+				},
+				"shipsTo": {
+					"url": "https://www.rapidonline.com/help/export",
+					"where": "'we are unable to ship them overseas' product list"
+				},
+				"costs": {
+					"url": "https://www.rapidonline.com/help/delivery-returns",
+					"where": "P&P section; export costs from https://www.rapidonline.com/help/export"
+				},
+				"dutiesNote": {
+					"url": "https://www.rapidonline.com/help/export",
+					"where": "VAT options sentence"
+				}
+			},
+			"notes": "Conflict: delivery-returns page says orders outside the EU have a £25 minimum order value; export page says 'There is no minimum order value for export customers.' No explicit country list; 'worldwide' inferred from the export section.",
+			"checked": "2026-11-30"
+		},
+		{
+			"host": "thepihut.com",
+			"name": "The Pi Hut",
+			"shipsFrom": [
+				{
+					"country": "GB"
+				}
+			],
+			"shipsTo": {
+				"only": [
+					"GB",
+					"EU",
+					"US",
+					"CA"
+				],
+				"maybeOthers": true
+			},
+			"costs": [
+				{
+					"to": "GB",
+					"amount": 3.9,
+					"currency": "GBP"
+				},
+				{
+					"to": "worldwide",
+					"note": "cost at checkout"
+				}
+			],
+			"source": {
+				"shipsFrom": {
+					"url": "https://thepihut.com/pages/delivery",
+					"where": "not stated on fetched page; GB inferred from UK Royal Mail domestic service"
+				},
+				"shipsTo": {
+					"url": "https://thepihut.com/pages/delivery",
+					"where": "'We ship to most of Europe and a handful of countries further afield.'; region table"
+				},
+				"costs": {
+					"url": "https://thepihut.com/pages/delivery",
+					"where": "UK delivery and International table"
+				},
+				"dutiesNote": {
+					"url": "https://thepihut.com/pages/delivery",
+					"where": "Duties and taxes section and later update note"
+				}
+			},
+			"notes": "IOSS support article (support.thepihut.com) returned 403. Lithium-battery products may be UK-only. Unlisted countries at checkout are not served.",
+			"checked": "2026-11-30"
+		},
+		{
+			"host": "123-3d.co.uk",
+			"name": "123-3D",
+			"shipsFrom": [
+				{
+					"country": "GB"
+				}
+			],
+			"shipsTo": {
+				"only": [
+					"GB"
+				],
+				"maybeOthers": true
+			},
+			"costs": [
+				{
+					"to": "GB",
+					"amount": 3.95,
+					"currency": "GBP",
+					"freeOver": {
+						"amount": 30,
+						"currency": "GBP"
+					}
+				}
+			],
+			"source": {
+				"shipsFrom": {
+					"url": "https://www.123-3d.co.uk/page/shippinginfo.html",
+					"where": "'We dispatch orders from our UK warehouse Monday to Friday.'"
+				},
+				"shipsTo": {
+					"url": "https://www.123-3d.co.uk/page/shippinginfo.html",
+					"where": "'We do not currently deliver to Jersey or Guernsey.'"
+				},
+				"costs": {
+					"url": "https://www.123-3d.co.uk/page/shippinginfo.html",
+					"where": "delivery table"
+				}
+			},
+			"notes": "Page covers UK only; no international delivery or rates stated, so 'only GB' is inferred. Remote postcodes (IV, BT, TR, AB, ... PO30-41) take 3-4 extra days. No duties note.",
+			"checked": "2026-11-30"
+		},
+		{
+			"host": "3dprintingcanada.com",
+			"name": "3D Printing Canada",
+			"shipsFrom": [
+				{
+					"country": "CA"
+				}
+			],
+			"shipsTo": {
+				"only": [
+					"CA"
+				],
+				"maybeOthers": true
+			},
+			"costs": [
+				{
+					"to": "CA",
+					"amount": 10,
+					"currency": "CAD",
+					"freeOver": {
+						"amount": 99,
+						"currency": "CAD"
+					},
+					"note": "in eligible Ontario and Quebec postcodes"
+				}
+			],
+			"source": {
+				"shipsFrom": {
+					"url": "https://3dprintingcanada.com/pages/shipping-policy",
+					"where": "Hamilton, ON address 36 Ditton Dr."
+				},
+				"shipsTo": {
+					"url": "https://3dprintingcanada.com/pages/shipping-policy",
+					"where": "Canada carriers; US redirect to 3dprintingusa.com"
+				},
+				"costs": {
+					"url": "https://3dprintingcanada.com/pages/shipping-policy",
+					"where": "free shipping thresholds section"
+				},
+				"dutiesNote": {
+					"url": "https://3dprintingcanada.com/pages/shipping-policy",
+					"where": "international section"
+				}
+			},
+			"notes": "Free-shipping promos exclude printers, laser engravers, dryers, wash/cure stations, hazmat, special orders, PO boxes, rural/remote codes, YT/NT/NU.",
+			"checked": "2026-11-30"
+		},
+		{
+			"host": "aliseoperations.com",
+			"name": "Alise Operations",
+			"shipsFrom": [
+				{
+					"country": "US",
+					"serves": "Frisco, TX warehouse"
+				}
+			],
+			"shipsTo": {
+				"worldwide": true
+			},
+			"costs": [
+				{
+					"to": "worldwide",
+					"note": "cost at checkout"
+				}
+			],
+			"source": {
+				"shipsFrom": {
+					"url": "https://aliseoperations.com/shipping-returns/",
+					"where": "'all items located in our Frisco, TX warehouse'"
+				},
+				"shipsTo": {
+					"url": "https://aliseoperations.com/shipping-returns/",
+					"where": "'we can deliver to any location worldwide'"
+				},
+				"costs": {
+					"url": "https://aliseoperations.com/shipping-returns/",
+					"where": "Rates line"
+				},
+				"dutiesNote": {
+					"url": "https://aliseoperations.com/shipping-returns/",
+					"where": "International section"
+				}
+			},
+			"notes": "Some listings say 'HK Stock' (search result titles), so some items may ship from Hong Kong; not on the shipping page. International delivery 10-20 business days.",
+			"checked": "2026-11-30"
+		},
+		{
+			"host": "artekit.eu",
+			"name": "Artekit",
+			"shipsFrom": [
+				{
+					"country": "IT"
+				}
+			],
+			"shipsTo": {
+				"worldwide": true
+			},
+			"costs": [
+				{
+					"to": "worldwide",
+					"note": "cost at checkout"
+				}
+			],
+			"source": {
+				"shipsFrom": {
+					"url": "https://www.artekit.eu/delivery-and-payment/",
+					"where": "'shipped directly from our headquarters in Le Marche, Italy'"
+				},
+				"shipsTo": {
+					"url": "https://www.artekit.eu/delivery-and-payment/",
+					"where": "'ships worldwide'"
+				},
+				"costs": {
+					"url": "https://www.artekit.eu/delivery-and-payment/",
+					"where": "shipping methods section"
+				},
+				"dutiesNote": {
+					"url": "https://www.artekit.eu/delivery-and-payment/",
+					"where": "taxes section"
+				}
+			},
+			"notes": "The flat '19% VAT' for all EU countries looks outdated (OSS requires destination-country VAT); quoted as on the page.",
+			"checked": "2026-11-30"
+		},
+		{
+			"host": "catalog.khkgears.us",
+			"name": "KHK USA",
+			"shipsFrom": [
+				{
+					"country": "US",
+					"serves": "most orders, Mineola NY warehouse (FOB Mineola)"
+				},
+				{
+					"country": "JP",
+					"serves": "Factory Direct orders from Kawaguchi"
+				}
+			],
+			"shipsTo": {
+				"only": [
+					"US",
+					"CA",
+					"MX"
+				]
+			},
+			"costs": [
+				{
+					"to": "worldwide",
+					"note": "business buyers in the US, Canada and Mexico only"
+				}
+			],
+			"source": {
+				"shipsFrom": {
+					"url": "https://khkgears.us/shipping-policy/",
+					"where": "'We ship most orders from our Mineola, New York warehouse.' / 'factory in Kawaguchi, Japan'"
+				},
+				"shipsTo": {
+					"url": "https://khkgears.us/shipping-policy/",
+					"where": "'This policy covers only KHK USA Inc. and its sale of products to businesses in the USA, Mexico, and Canada.'"
+				},
+				"costs": {
+					"url": "https://khkgears.us/shipping-policy/",
+					"where": "'INCOTERMS - FOB: MINEOLA, NY'"
+				},
+				"dutiesNote": {
+					"url": "https://khkgears.us/shipping-policy/",
+					"where": "Factory Direct paragraph"
+				}
+			},
+			"notes": "Policy is on khkgears.us (the catalog subdomain links to it). B2B only. Outside North America: parent Kohara Gear sells via distributors, not this shop.",
+			"checked": "2026-11-30"
+		},
+		{
+			"host": "dfrobot.com",
+			"name": "DFRobot",
+			"shipsFrom": [
+				{
+					"country": "CN",
+					"serves": "global site (FOB Shanghai)"
+				},
+				{
+					"country": "US",
+					"serves": "US site, US addresses only"
+				}
+			],
+			"shipsTo": {
+				"worldwide": true
+			},
+			"costs": [
+				{
+					"to": "worldwide",
+					"note": "cost at checkout"
+				}
+			],
+			"source": {
+				"shipsFrom": {
+					"url": "https://www.dfrobot.com/shipping",
+					"where": "FOB Shanghai; US warehouse section"
+				},
+				"shipsTo": {
+					"url": "https://www.dfrobot.com/shipping",
+					"where": "carrier/destination sections; 'USA Site currently only ships to addresses within the United States'"
+				},
+				"costs": {
+					"url": "https://www.dfrobot.com/shipping",
+					"where": "free shipping section"
+				},
+				"dutiesNote": {
+					"url": "https://www.dfrobot.com/shipping",
+					"where": "duties and EU VAT sections"
+				}
+			},
+			"notes": "Zone 9 country list is linked but not on the page. No UK VAT/IOSS statement.",
+			"checked": "2026-11-30"
+		},
+		{
+			"host": "elecrow.com",
+			"name": "Elecrow",
+			"shipsFrom": [],
+			"shipsTo": {
+				"worldwide": true
+			},
+			"costs": [
+				{
+					"to": "worldwide",
+					"amount": 3.18,
+					"currency": "USD",
+					"note": "registered air mail",
+					"from": true
+				}
+			],
+			"source": {
+				"shipsFrom": {
+					"url": "https://www.elecrow.com/shippinginfo",
+					"where": "only 'our warehouse', no location"
+				},
+				"shipsTo": {
+					"url": "https://www.elecrow.com/shippinginfo",
+					"where": "no country list"
+				},
+				"costs": {
+					"url": "https://www.elecrow.com/shippinginfo",
+					"where": "Air mail and Express sections"
+				},
+				"dutiesNote": {
+					"url": "https://www.elecrow.com/shippinginfo",
+					"where": "duties paragraph"
+				}
+			},
+			"notes": "Ship-from not stated (Elecrow is Shenzhen-based, but the page does not say so). 'worldwide' inferred from Air mail 'to most of the world'; no explicit list.",
+			"checked": "2026-11-30"
+		},
+		{
+			"host": "fastenersuperstore.com",
+			"name": "Fastener SuperStore",
+			"shipsFrom": [
+				{
+					"country": "US",
+					"serves": "New Jersey, Chicago, Los Angeles; most international from Illinois"
+				}
+			],
+			"shipsTo": {
+				"worldwide": true
+			},
+			"costs": [
+				{
+					"to": "worldwide",
+					"note": "cost at checkout"
+				}
+			],
+			"source": {
+				"shipsFrom": {
+					"url": "https://www.fastenersuperstore.com/faq",
+					"where": "'We ship daily from New Jersey, Chicago and Los Angeles.'"
+				},
+				"shipsTo": {
+					"url": "https://www.fastenersuperstore.com/faq",
+					"where": "'anywhere that is serviced by UPS or Fed-Ex'"
+				},
+				"costs": {
+					"url": "https://www.fastenersuperstore.com/faq",
+					"where": "international ordering FAQ"
+				},
+				"dutiesNote": {
+					"url": "https://www.fastenersuperstore.com/faq",
+					"where": "international FAQ"
+				}
+			},
+			"notes": "International orders are offline-only, so for automated parts lists treat as US-only in practice.",
+			"checked": "2026-11-30"
+		},
+		{
+			"host": "franksfasteners.co.uk",
+			"name": "Frank's Fasteners",
+			"shipsFrom": [
+				{
+					"country": "GB"
+				}
+			],
+			"shipsTo": {
+				"only": [
+					"GB"
+				],
+				"maybeOthers": true
+			},
+			"costs": [
+				{
+					"to": "GB",
+					"amount": 3.95,
+					"currency": "GBP",
+					"freeOver": {
+						"amount": 75,
+						"currency": "GBP"
+					}
+				}
+			],
+			"source": {
+				"shipsFrom": {
+					"url": "https://www.franksfasteners.co.uk/pages/delivery-returns",
+					"where": "'We ship all over the UK!' (no ship-from stated; GB inferred)"
+				},
+				"shipsTo": {
+					"url": "https://www.franksfasteners.co.uk/pages/delivery-returns",
+					"where": "'We ship all over the UK!'"
+				},
+				"costs": {
+					"url": "https://www.franksfasteners.co.uk/pages/delivery-returns",
+					"where": "Delivery & Returns rate list"
+				}
+			},
+			"notes": "International delivery not addressed; 'only GB' inferred. Site has an EU currency selector but no delivery statement. NI, Scottish Highlands, offshore islands may pay extra for heavy items. No duties note.",
+			"checked": "2026-11-30"
+		},
+		{
+			"host": "hc-maschinentechnik.de",
+			"name": "HC-Maschinentechnik",
+			"shipsFrom": [
+				{
+					"country": "DE"
+				}
+			],
+			"shipsTo": {
+				"only": [
+					"DE",
+					"EU"
+				],
+				"maybeOthers": true
+			},
+			"costs": [
+				{
+					"to": "DE",
+					"amount": 2.9,
+					"currency": "EUR",
+					"freeOver": {
+						"amount": 50,
+						"currency": "EUR"
+					}
+				},
+				{
+					"to": "EU",
+					"amount": 4.5,
+					"currency": "EUR"
+				}
+			],
+			"source": {
+				"shipsFrom": {
+					"url": "https://hc-maschinentechnik.de/Payment-and-shipping-information",
+					"where": "contact address Amelunxenstr. 40, 48167 Münster"
+				},
+				"shipsTo": {
+					"url": "https://hc-maschinentechnik.de/Payment-and-shipping-information",
+					"where": "delivery times for Germany and Europe; DE/AT/CH named for invoice payment"
+				},
+				"costs": {
+					"url": "https://hc-maschinentechnik.de/Payment-and-shipping-information",
+					"where": "shipping cost list"
+				},
+				"dutiesNote": {
+					"url": "https://hc-maschinentechnik.de/Payment-and-shipping-information",
+					"where": "non-EU additional costs paragraph"
+				}
+			},
+			"notes": "Switzerland is named only for invoice payment, which implies CH delivery, but no CH rate. No full country list.",
+			"checked": "2026-11-30"
+		},
+		{
+			"host": "mcmaster.com",
+			"name": "McMaster-Carr",
+			"shipsFrom": [
+				{
+					"country": "US"
+				}
+			],
+			"shipsTo": {
+				"only": [
+					"US",
+					"CA"
+				],
+				"maybeOthers": true
+			},
+			"costs": [
+				{
+					"to": "worldwide",
+					"note": "outside the US and Canada, professional buyers only"
+				}
+			],
+			"source": {
+				"shipsFrom": {
+					"url": "https://www.mcmaster.com/termsandconditions",
+					"where": "Delivery clause"
+				},
+				"shipsTo": {
+					"url": "https://www.mcmaster.com/termsandconditions",
+					"where": "importer-of-record and non-US buyer clauses"
+				},
+				"costs": {
+					"url": "https://www.mcmaster.com/termsandconditions",
+					"where": "pricing clause"
+				},
+				"dutiesNote": {
+					"url": "https://www.mcmaster.com/termsandconditions",
+					"where": "import/duties clause"
+				}
+			},
+			"notes": "No shipping page with countries or rates found; only Terms and Conditions read. Personal (hobbyist) buyers outside the US are effectively excluded.",
+			"checked": "2026-11-30"
+		},
+		{
+			"host": "smbbearings.com",
+			"name": "SMB Bearings",
+			"shipsFrom": [
+				{
+					"country": "GB"
+				}
+			],
+			"shipsTo": {
+				"worldwide": true
+			},
+			"costs": [
+				{
+					"to": "worldwide",
+					"note": "cost at checkout"
+				}
+			],
+			"source": {
+				"shipsFrom": {
+					"url": "https://www.smbbearings.com/SMB-delivery-methods",
+					"where": "footer contact address"
+				},
+				"shipsTo": {
+					"url": "https://www.smbbearings.com/SMB-delivery-methods",
+					"where": "'we ship most bearings by UK or international post'"
+				},
+				"costs": {
+					"url": "https://www.smbbearings.com/SMB-delivery-methods",
+					"where": "methods of despatch"
+				}
+			},
+			"notes": "'worldwide' inferred from 'international post'; no country list. No duties/VAT statement on the page.",
+			"checked": "2026-11-30"
+		}
+	]
+}

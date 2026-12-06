@@ -8,8 +8,12 @@ import { OWNERS, type ContractSnapshot } from "../src/contract/types.ts"
 import { hearsRequest } from "../src/agents/roles.ts"
 import { mechanicsChecks } from "../src/mechanics/checks.ts"
 import { CNC_MACHINE, CNC_TARGETS as SCRIPTED_TARGETS } from "../src/inference/scripts.ts"
-import { cncChecks, driverRmsA, pulloutAt } from "../src/cnc/checks.ts"
+import { cncChecks as allCncChecks, driverRmsA, pulloutAt } from "../src/cnc/checks.ts"
+import { isInputHold } from "../src/cnc/input-checks.ts"
 import { defaultCheckCatalog } from "../src/mechanics/checks.ts"
+// The input checks (BRI-145) hold every machine until the catalog has an audited input fuse; test/input-checks.test.ts
+// judges them, so this file's cases set them aside.
+const cncChecks = (...a: Parameters<typeof allCncChecks>) => allCncChecks(...a).filter((v) => !isInputHold(v))
 
 // briefs/cnc.md's targets and the machine meeting them: the mock's scripted answer (src/inference/scripts.ts).
 export const CNC_TARGETS: CncTargets = SCRIPTED_TARGETS

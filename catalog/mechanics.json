@@ -1283,13 +1283,66 @@
 			"teeth": 20,
 			"boreMm": 5,
 			"beltWidthMm": 6,
-			"buy": [{ "supplier": "Adafruit", "url": "https://www.adafruit.com/product/1251" }],
+			"buy": [
+				{
+					"supplier": "Adafruit",
+					"url": "https://www.adafruit.com/product/1251",
+					"packQty": 1,
+					"listing": { "maker": "Adafruit", "part": "1251" },
+					"listed": { "price": 7.95, "currency": "USD", "checked": "2026-12-04", "note": "each; discontinued", "tiers": [{ "min": 1, "max": 9, "price": 7.95 }, { "min": 10, "max": 99, "price": 7.16 }, { "min": 100, "max": null, "price": 6.36 }], "vat": "ex" }
+				}
+			],
 			"source": {
 				"pitchMm": { "url": "https://www.adafruit.com/product/1251", "where": "title: Aluminum GT2 Timing Pulley - 6mm Belt - 20 Tooth - 5mm Bore (GT2: 2 mm pitch)" },
 				"teeth": { "url": "https://www.mouser.com/datasheet/2/737/adafruit_1251_Web-3314737.pdf", "where": "datasheet: 20 teeth" },
 				"boreMm": { "url": "https://www.mouser.com/datasheet/2/737/adafruit_1251_Web-3314737.pdf", "where": "datasheet: 5mm inner bore" },
 				"beltWidthMm": { "url": "https://www.adafruit.com/product/1251", "where": "for GT2 6mm wide belts only" }
-			}
+			},
+			"maker": "Adafruit",
+			"part": "1251",
+			"discontinued": { "checked": "2026-12-04", "source": "https://www.adafruit.com/product/1251: JSON-LD availability Discontinued, 'No longer stocked'" }
+		},
+		{
+			"mpn": "Ooznest TBP-GT-2MR-20-6-5 20 Teeth 6mm GT 2MR Timing Belt Pulley (5mm Bore)",
+			"kind": "pulley",
+			"pitchMm": 2,
+			"teeth": 20,
+			"boreMm": 5,
+			"beltWidthMm": 6,
+			"maker": "Ooznest",
+			"part": "TBP-GT-2MR-20-6-5",
+			"buy": [
+				{
+					"supplier": "Ooznest",
+					"url": "https://ooznest.co.uk/product/20-teeth-6mm-gt-2mr-timing-belt-pulley-5mm-bore/",
+					"packQty": 1,
+					"listing": { "maker": "Ooznest", "part": "TBP-GT-2MR-20-6-5" },
+					"listed": { "price": 3.54, "currency": "GBP", "checked": "2026-12-04", "note": "each, inc VAT", "tiers": [{ "min": 1, "max": 9, "price": 3.54 }, { "min": 10, "max": 24, "price": 3.36 }, { "min": 25, "max": 49, "price": 3.01 }, { "min": 50, "max": 99, "price": 2.65 }, { "min": 100, "max": 249, "price": 2.3 }, { "min": 250, "max": null, "price": 2.12 }], "vat": "inc" }
+				}
+			],
+			"notes": "Aluminium, 20 teeth, GT 2MR (2 mm pitch), 6 mm belt, 5 mm bore, 2 x M4x7 grub screws included, sold singly (checked 4 Dec 2026: 42 in stock).",
+			"source": { "part": { "url": "https://ooznest.co.uk/product/20-teeth-6mm-gt-2mr-timing-belt-pulley-5mm-bore/", "where": "product page: SKU TBP-GT-2MR-20-6-5, 1-9 3.54 GBP to 250+ 2.12 GBP inc VAT (4 Dec 2026)" }, "pitchMm": { "url": "https://www.iso.org/standard/4167.html", "where": "ISO 261 coarse pitch for Mundefined: 2 mm" }, "teeth": { "url": "https://ooznest.co.uk/product/20-teeth-6mm-gt-2mr-timing-belt-pulley-5mm-bore/", "where": "the part's page (product page: SKU TBP-GT-2MR-20-6-5, 1-9 3.54 GBP to 250+ 2.12 GBP inc VAT): teeth 20" }, "boreMm": { "url": "https://ooznest.co.uk/product/20-teeth-6mm-gt-2mr-timing-belt-pulley-5mm-bore/", "where": "the part's page (product page: SKU TBP-GT-2MR-20-6-5, 1-9 3.54 GBP to 250+ 2.12 GBP inc VAT): boreMm 5" }, "beltWidthMm": { "url": "https://ooznest.co.uk/product/20-teeth-6mm-gt-2mr-timing-belt-pulley-5mm-bore/", "where": "the part's page (product page: SKU TBP-GT-2MR-20-6-5, 1-9 3.54 GBP to 250+ 2.12 GBP inc VAT): beltWidthMm 6" } }
+		},
+		{
+			"mpn": "GOBILDA-3422-0005-0020 GT2 pinion pulley 20T 5 mm bore",
+			"kind": "pulley",
+			"pitchMm": 2,
+			"teeth": 20,
+			"boreMm": 5,
+			"beltWidthMm": 6,
+			"maker": "goBILDA",
+			"part": "3422-0005-0020",
+			"buy": [
+				{
+					"supplier": "ServoCity",
+					"url": "https://www.servocity.com/2mm-pitch-gt2-pinion-timing-pulley-5mm-bore-20-tooth/",
+					"packQty": 1,
+					"listing": { "maker": "goBILDA", "part": "3422-0005-0020" },
+					"listed": { "price": 7.99, "currency": "USD", "checked": "2026-12-04", "note": "each", "vat": "ex" }
+				}
+			],
+			"notes": "goBILDA 2 mm pitch GT2 pinion pulley, 20 teeth, 5 mm bore, for 6 mm GT2 belt (checked 4 Dec 2026: in stock).",
+			"source": { "part": { "url": "https://www.servocity.com/2mm-pitch-gt2-pinion-timing-pulley-5mm-bore-20-tooth/", "where": "product page: '2mm Pitch GT2 Pinion Timing Pulley (5mm Bore, 20 Tooth)', $7.99, InStock; '# of teeth 20 ... Bore 5mm Pitch 2mm (GT2)' (4 Dec 2026)" }, "pitchMm": { "url": "https://www.iso.org/standard/4167.html", "where": "ISO 261 coarse pitch for Mundefined: 2 mm" }, "teeth": { "url": "https://www.servocity.com/2mm-pitch-gt2-pinion-timing-pulley-5mm-bore-20-tooth/", "where": "the part's page (product page: '2mm Pitch GT2 Pinion Timing Pulley): teeth 20" }, "boreMm": { "url": "https://www.servocity.com/2mm-pitch-gt2-pinion-timing-pulley-5mm-bore-20-tooth/", "where": "the part's page (product page: '2mm Pitch GT2 Pinion Timing Pulley): boreMm 5" }, "beltWidthMm": { "url": "https://www.servocity.com/2mm-pitch-gt2-pinion-timing-pulley-5mm-bore-20-tooth/", "where": "the part's page (product page: '2mm Pitch GT2 Pinion Timing Pulley): beltWidthMm 6" } }
 		},
 		{
 			"mpn": "608ZZ bearing 8x22x7 mm (SMB Bearings)",
@@ -1311,11 +1364,21 @@
 			"kind": "coupler",
 			"boresMm": [5, 8],
 			"lengthMm": 25,
-			"buy": [{ "supplier": "Adafruit", "url": "https://www.adafruit.com/product/1176" }],
+			"buy": [
+				{
+					"supplier": "Adafruit",
+					"url": "https://www.adafruit.com/product/1176",
+					"packQty": 1,
+					"listing": { "maker": "Adafruit", "part": "1176" },
+					"listed": { "price": 4.95, "currency": "USD", "checked": "2026-12-04", "note": "each", "tiers": [{ "min": 1, "max": 9, "price": 4.95 }, { "min": 10, "max": 99, "price": 4.46 }, { "min": 100, "max": null, "price": 3.96 }], "vat": "ex" }
+				}
+			],
 			"source": {
 				"boresMm": { "url": "https://core-electronics.com.au/aluminum-flex-shaft-coupler-5mm-to-8mm.html", "where": "Adafruit Aluminum Flex Shaft Coupler - 5mm to 8mm (ADA1176): bores 5 mm and 8 mm" },
 				"lengthMm": { "url": "https://core-electronics.com.au/aluminum-flex-shaft-coupler-5mm-to-8mm.html", "where": "dimensions: 25 mm long, 18 mm diameter" }
-			}
+			},
+			"maker": "Adafruit",
+			"part": "1176"
 		},
 		{
 			"mpn": "GOBILDA-3423-0006-0088 GT2 belt 44T closed",
@@ -1370,12 +1433,22 @@
 			"diameterMm": 8,
 			"leadMm": 8,
 			"lengthMm": 200,
-			"buy": [{ "supplier": "goBILDA", "url": "https://www.gobilda.com/3501-series-lead-screw-8mm-lead-4-start-200mm-length/" }],
+			"buy": [
+				{
+					"supplier": "goBILDA",
+					"url": "https://www.gobilda.com/3501-series-lead-screw-8mm-lead-4-start-200mm-length/",
+					"packQty": 1,
+					"listing": { "maker": "goBILDA", "part": "3501-0804-0200" },
+					"listed": { "price": 7.99, "currency": "USD", "checked": "2026-12-04", "note": "each", "vat": "ex" }
+				}
+			],
 			"source": {
 				"diameterMm": { "url": "https://www.gobilda.com/8mm-lead-screws/", "where": "category: 8mm Lead Screws (8 mm diameter, 2 mm pitch, 4 starts)" },
 				"leadMm": { "url": "https://www.gobilda.com/3501-series-lead-screw-8mm-lead-4-start-200mm-length/", "where": "title: 3501 Series Lead Screw (8mm Lead, 4 Start, 200mm Length)" },
 				"lengthMm": { "url": "https://www.gobilda.com/3501-series-lead-screw-8mm-lead-4-start-200mm-length/", "where": "title: 200mm Length" }
-			}
+			},
+			"maker": "goBILDA",
+			"part": "3501-0804-0200"
 		},
 		{
 			"mpn": "GOBILDA-3505-0804-3216 lead screw pattern nut 8 mm lead",
@@ -1384,13 +1457,23 @@
 			"leadMm": 8,
 			"outerMm": 32,
 			"lengthMm": 16,
-			"buy": [{ "supplier": "goBILDA", "url": "https://www.gobilda.com/3505-series-lead-screw-pattern-nut-8mm-lead-4-start-32mm-od-16mm-length/" }],
+			"buy": [
+				{
+					"supplier": "goBILDA",
+					"url": "https://www.gobilda.com/3505-series-lead-screw-pattern-nut-8mm-lead-4-start-32mm-od-16mm-length/",
+					"packQty": 1,
+					"listing": { "maker": "goBILDA", "part": "3505-0804-3216" },
+					"listed": { "price": 9.99, "currency": "USD", "checked": "2026-12-04", "note": "each", "vat": "ex" }
+				}
+			],
 			"source": {
 				"diameterMm": { "url": "https://www.gobilda.com/8mm-lead-screw-nuts/", "where": "category: 8mm Lead Screw Nuts" },
 				"leadMm": { "url": "https://www.gobilda.com/3505-series-lead-screw-pattern-nut-8mm-lead-4-start-32mm-od-16mm-length/", "where": "title: 3505 Series Lead Screw Pattern Nut (8mm Lead, 4 Start, 32mm OD, 16mm Length)" },
 				"outerMm": { "url": "https://www.gobilda.com/3505-series-lead-screw-pattern-nut-8mm-lead-4-start-32mm-od-16mm-length/", "where": "title: 32mm OD" },
 				"lengthMm": { "url": "https://www.gobilda.com/3505-series-lead-screw-pattern-nut-8mm-lead-4-start-32mm-od-16mm-length/", "where": "title: 16mm Length" }
-			}
+			},
+			"maker": "goBILDA",
+			"part": "3505-0804-3216"
 		},
 		{
 			"mpn": "GOBILDA-3501-0804-0300 lead screw 8 mm lead 300 mm",
@@ -1400,8 +1483,11 @@
 			"lengthMm": 300,
 			"buy": [
 				{
-					"supplier": "RobotShop (ServoCity)",
-					"url": "https://www.robotshop.com/products/3501-series-lead-screw-8mm-lead-4-start-300mm-length-us"
+					"supplier": "goBILDA",
+					"url": "https://www.gobilda.com/3501-series-lead-screw-8mm-lead-4-start-300mm-length/",
+					"packQty": 1,
+					"listing": { "maker": "goBILDA", "part": "3501-0804-0300" },
+					"listed": { "price": 9.99, "currency": "USD", "checked": "2026-12-04", "note": "each", "vat": "ex" }
 				}
 			],
 			"source": {
@@ -1417,7 +1503,9 @@
 					"url": "https://www.robotshop.com/products/3501-series-lead-screw-8mm-lead-4-start-300mm-length-us",
 					"where": "title: 300mm Length"
 				}
-			}
+			},
+			"maker": "goBILDA",
+			"part": "3501-0804-0300"
 		},
 		{
 			"mpn": "GOBILDA-3501-0804-0400 lead screw 8 mm lead 400 mm",
@@ -1428,8 +1516,18 @@
 			"massG": 121,
 			"buy": [
 				{
-					"supplier": "RobotShop (ServoCity)",
-					"url": "https://www.robotshop.com/products/servocity-3501-series-lead-screw-8mm-lead-4-start-400mm-length"
+					"supplier": "goBILDA",
+					"url": "https://www.gobilda.com/3501-series-lead-screw-8mm-lead-4-start-400mm-length/",
+					"packQty": 1,
+					"listing": { "maker": "goBILDA", "part": "3501-0804-0400" },
+					"listed": { "price": 11.99, "currency": "USD", "checked": "2026-12-04", "note": "each", "vat": "ex" }
+				},
+				{
+					"supplier": "ServoCity",
+					"url": "https://www.servocity.com/3501-series-lead-screw-8mm-lead-4-start-400mm-length/",
+					"packQty": 1,
+					"listing": { "maker": "goBILDA", "part": "3501-0804-0400" },
+					"listed": { "price": 11.99, "currency": "USD", "checked": "2026-12-04", "note": "each", "vat": "ex" }
 				}
 			],
 			"source": {
@@ -1449,7 +1547,9 @@
 					"url": "https://www.robotshop.com/products/servocity-3501-series-lead-screw-8mm-lead-4-start-400mm-length",
 					"where": "specs: weight 121 g"
 				}
-			}
+			},
+			"maker": "goBILDA",
+			"part": "3501-0804-0400"
 		}
 	],
 	"hardware": [
@@ -1617,6 +1717,179 @@
 					"where": "width across flats 5 mm"
 				}
 			}
+		},
+		{
+			"mpn": "M5x8 button head socket screw (ISO 7380)",
+			"kind": "screw",
+			"threadMm": 5,
+			"pitchMm": 0.8,
+			"lengthMm": 8,
+			"selfTapping": false,
+			"head": "button",
+			"buy": [
+				{
+					"supplier": "Ooznest",
+					"url": "https://ooznest.co.uk/product/m5-x-8mm-socket-button-head-bolt-iso-7380-a2-stainless-steel/",
+					"packQty": 1,
+					"listed": { "price": 0.18, "currency": "GBP", "checked": "2026-12-04", "note": "each, inc VAT, A2 stainless", "tiers": [{ "min": 1, "max": 9, "price": 0.18 }, { "min": 10, "max": 19, "price": 0.16 }, { "min": 20, "max": 99, "price": 0.13 }, { "min": 100, "max": 249, "price": 0.11 }, { "min": 250, "max": 499, "price": 0.08 }, { "min": 500, "max": 999, "price": 0.08 }, { "min": 1000, "max": null, "price": 0.07 }], "vat": "inc" },
+					"listing": { "maker": "Ooznest", "part": "BHB-M5-8", "standard": "ISO 7380 M5x8" }
+				}
+			],
+			"source": {
+				"threadMm": {
+					"url": "https://ooznest.co.uk/product/m5-x-8mm-socket-button-head-bolt-iso-7380-a2-stainless-steel/",
+					"where": "Specifications: thread M5, pitch 0.8 mm"
+				},
+				"pitchMm": {
+					"url": "https://ooznest.co.uk/product/m5-x-8mm-socket-button-head-bolt-iso-7380-a2-stainless-steel/",
+					"where": "Specifications: thread pitch 0.8 mm"
+				},
+				"lengthMm": {
+					"url": "https://ooznest.co.uk/product/m5-x-8mm-socket-button-head-bolt-iso-7380-a2-stainless-steel/",
+					"where": "Title \"M5x8mm Socket Button Head Bolt (ISO 7380, A2 Stainless Steel)\"; Specifications length 8 mm"
+				}
+			},
+			"maker": "generic",
+			"standard": "ISO 7380 M5x8"
+		},
+		{
+			"mpn": "M5x10 button head socket screw (ISO 7380)",
+			"kind": "screw",
+			"threadMm": 5,
+			"pitchMm": 0.8,
+			"lengthMm": 10,
+			"selfTapping": false,
+			"head": "button",
+			"buy": [
+				{
+					"supplier": "Ooznest",
+					"url": "https://ooznest.co.uk/product/m5-x-10mm-socket-button-head-bolt-iso-7380-a2-stainless-steel/",
+					"packQty": 1,
+					"listed": { "price": 0.18, "currency": "GBP", "checked": "2026-12-04", "note": "each, inc VAT, A2 stainless", "tiers": [{ "min": 1, "max": 9, "price": 0.18 }, { "min": 10, "max": 19, "price": 0.17 }, { "min": 20, "max": 99, "price": 0.13 }, { "min": 100, "max": 249, "price": 0.11 }, { "min": 250, "max": 499, "price": 0.1 }, { "min": 500, "max": 999, "price": 0.08 }, { "min": 1000, "max": null, "price": 0.07 }], "vat": "inc" },
+					"listing": { "maker": "Ooznest", "part": "BHB-M5-10", "standard": "ISO 7380 M5x10" }
+				}
+			],
+			"source": {
+				"threadMm": {
+					"url": "https://ooznest.co.uk/product/m5-x-8mm-socket-button-head-bolt-iso-7380-a2-stainless-steel/",
+					"where": "Specifications: thread M5, pitch 0.8 mm"
+				},
+				"pitchMm": {
+					"url": "https://ooznest.co.uk/product/m5-x-8mm-socket-button-head-bolt-iso-7380-a2-stainless-steel/",
+					"where": "Specifications: thread pitch 0.8 mm"
+				},
+				"lengthMm": {
+					"url": "https://ooznest.co.uk/product/m5-x-10mm-socket-button-head-bolt-iso-7380-a2-stainless-steel/",
+					"where": "Title \"M5x8mm Socket Button Head Bolt (ISO 7380, A2 Stainless Steel)\"; Specifications length 8 mm"
+				}
+			},
+			"maker": "generic",
+			"standard": "ISO 7380 M5x10"
+		},
+		{
+			"mpn": "M3x8 socket head cap screw (ISO 4762)",
+			"kind": "screw",
+			"threadMm": 3,
+			"pitchMm": 0.5,
+			"lengthMm": 8,
+			"selfTapping": false,
+			"buy": [
+				{
+					"supplier": "Ooznest",
+					"url": "https://ooznest.co.uk/product/m3-x-8mm-socket-cap-head-bolt-din-912-a2-stainless-steel/",
+					"packQty": 1,
+					"listed": { "price": 0.16, "currency": "GBP", "checked": "2026-12-04", "note": "each, inc VAT, DIN 912 A2 stainless", "tiers": [{ "min": 1, "max": 9, "price": 0.16 }, { "min": 10, "max": 19, "price": 0.13 }, { "min": 20, "max": 99, "price": 0.12 }, { "min": 100, "max": 249, "price": 0.1 }, { "min": 250, "max": 499, "price": 0.07 }, { "min": 500, "max": 999, "price": 0.07 }, { "min": 1000, "max": null, "price": 0.06 }], "vat": "inc" },
+					"listing": { "maker": "Ooznest", "part": "CHB-M3-8", "standard": "ISO 4762 M3x8" }
+				}
+			],
+			"source": {
+				"threadMm": {
+					"url": "https://mwcomponents.com/shop/m3-0-5x8mm-sh-304",
+					"where": "\"8 Millimeter Hex Socket Cap screws manufactured from 304 Stainless Steel with M3 x 0.5 thread.\""
+				},
+				"pitchMm": {
+					"url": "https://mwcomponents.com/shop/m3-0-5x8mm-sh-304",
+					"where": "\"8 Millimeter Hex Socket Cap screws manufactured from 304 Stainless Steel with M3 x 0.5 thread.\""
+				},
+				"lengthMm": {
+					"url": "https://mwcomponents.com/shop/m3-0-5x8mm-sh-304",
+					"where": "Specifications: Length 8 mm (0.315 in)"
+				}
+			},
+			"maker": "generic",
+			"standard": "ISO 4762 M3x8"
+		},
+		{
+			"mpn": "M3x10 socket head cap screw (ISO 4762)",
+			"kind": "screw",
+			"threadMm": 3,
+			"pitchMm": 0.5,
+			"lengthMm": 10,
+			"selfTapping": false,
+			"buy": [
+				{
+					"supplier": "Ooznest",
+					"url": "https://ooznest.co.uk/product/m3-x-10mm-socket-cap-head-bolt-din-912-a2-stainless-steel/",
+					"packQty": 1,
+					"listed": { "price": 0.23, "currency": "GBP", "checked": "2026-12-04", "note": "each, inc VAT, DIN 912 A2 stainless", "tiers": [{ "min": 1, "max": 9, "price": 0.23 }, { "min": 10, "max": 19, "price": 0.2 }, { "min": 20, "max": 99, "price": 0.17 }, { "min": 100, "max": 249, "price": 0.13 }, { "min": 250, "max": 499, "price": 0.11 }, { "min": 500, "max": 999, "price": 0.1 }, { "min": 1000, "max": null, "price": 0.08 }], "vat": "inc" },
+					"listing": { "maker": "Ooznest", "part": "CHB-M3-10", "standard": "ISO 4762 M3x10" }
+				}
+			],
+			"source": {
+				"threadMm": {
+					"url": "https://mwcomponents.com/shop/m3-0-5x10mm-sh-304",
+					"where": "Specs (in metric): Thread Size M3 x 0.5"
+				},
+				"pitchMm": {
+					"url": "https://mwcomponents.com/shop/m3-0-5x10mm-sh-304",
+					"where": "Specs (in metric): Thread Size M3 x 0.5"
+				},
+				"lengthMm": {
+					"url": "https://mwcomponents.com/shop/m3-0-5x10mm-sh-304",
+					"where": "Specs (in metric): Length 10 mm"
+				}
+			},
+			"maker": "generic",
+			"standard": "ISO 4762 M3x10"
+		},
+		{
+			"mpn": "M5x60 socket head cap screw (ISO 4762)",
+			"kind": "screw",
+			"threadMm": 5,
+			"pitchMm": 0.8,
+			"lengthMm": 60,
+			"selfTapping": false,
+			"maker": "generic",
+			"standard": "ISO 4762 M5x60",
+			"buy": [
+				{
+					"supplier": "Ooznest",
+					"url": "https://ooznest.co.uk/product/m5-x-60mm-socket-cap-head-bolt-din-912-a2-stainless-steel/",
+					"packQty": 1,
+					"listing": { "maker": "Ooznest", "part": "CHB-M5-60", "standard": "ISO 4762 M5x60" },
+					"listed": { "price": 1.33, "currency": "GBP", "checked": "2026-12-04", "note": "each at qty 1-9, inc VAT, DIN 912 A2 stainless; quantity breaks not confirmed", "vat": "inc" }
+				}
+			],
+			"notes": "DIN 912 is ISO 4762's predecessor (the same screw). Ooznest SKU CHB-M5-60, sold singly ('What's Included: x1'), 1053 in stock (4 Dec 2026).",
+			"source": { "part": { "url": "https://ooznest.co.uk/product/m5-x-60mm-socket-cap-head-bolt-din-912-a2-stainless-steel/", "where": "product page: 'M5x60mm Cap Head Bolt - A2 Stainless Steel', SKU CHB-M5-60, £1.33 (Inc VAT) (4 Dec 2026, read via a page summary)" }, "threadMm": { "url": "https://ooznest.co.uk/product/m5-x-60mm-socket-cap-head-bolt-din-912-a2-stainless-steel/", "where": "the part's page (product page: 'M5x60mm Cap Head Bolt - A2 Stainless Steel', SKU CHB-M5-60, £1.33): threadMm 5" }, "pitchMm": { "url": "https://www.iso.org/standard/4167.html", "where": "ISO 261 coarse pitch for M5: 0.8 mm" }, "lengthMm": { "url": "https://ooznest.co.uk/product/m5-x-60mm-socket-cap-head-bolt-din-912-a2-stainless-steel/", "where": "the part's page (product page: 'M5x60mm Cap Head Bolt - A2 Stainless Steel', SKU CHB-M5-60, £1.33): lengthMm 60" } }
+		},
+		{
+			"mpn": "M5 hex nut (DIN 934 / ISO 4032)",
+			"kind": "nut",
+			"threadMm": 5,
+			"maker": "generic",
+			"standard": "DIN 934 M5",
+			"buy": [
+				{
+					"supplier": "Ooznest",
+					"url": "https://ooznest.co.uk/product/m5-hexagon-full-nut-din-934-a2-stainless-steel/",
+					"packQty": 1,
+					"listing": { "maker": "Ooznest", "part": "HN-M5", "standard": "DIN 934 M5" },
+					"listed": { "price": 0.16, "currency": "GBP", "checked": "2026-12-04", "note": "each at qty 1-9, inc VAT, A2 stainless; quantity breaks not confirmed", "vat": "inc" }
+				}
+			],
+			"notes": "Ooznest SKU HN-M5, sold singly ('x1'), 1235 in stock (4 Dec 2026).",
+			"source": { "part": { "url": "https://ooznest.co.uk/product/m5-hexagon-full-nut-din-934-a2-stainless-steel/", "where": "product page: 'M5 Hexagon Full Nut - A2 Stainless Steel', SKU HN-M5, £0.16 (Inc VAT) (4 Dec 2026, read via a page summary)" }, "threadMm": { "url": "https://ooznest.co.uk/product/m5-hexagon-full-nut-din-934-a2-stainless-steel/", "where": "the part's page (product page: 'M5 Hexagon Full Nut - A2 Stainless Steel', SKU HN-M5, £0.16): threadMm 5" } }
 		}
 	],
 	"safety": [
@@ -1626,11 +1899,16 @@
 			"buy": [
 				{
 					"supplier": "LCSC",
-					"url": "https://www.lcsc.com/product-detail/C2726899.html"
+					"url": "https://www.lcsc.com/product-detail/C2726899.html",
+					"packQty": 1,
+					"listing": { "maker": "OMRON", "part": "A22E-M-01" },
+					"listed": { "price": 14.71, "currency": "USD", "checked": "2026-12-04", "note": "each", "stock": "out of stock", "vat": "ex" }
 				},
 				{
 					"supplier": "Mouser",
-					"url": "https://www.mouser.com/ProductDetail/653-A22E-M-01"
+					"url": "https://www.mouser.com/ProductDetail/653-A22E-M-01",
+					"packQty": 1,
+					"listing": { "maker": "OMRON", "part": "A22E-M-01" }
 				}
 			],
 			"colour": "red",
@@ -1703,7 +1981,9 @@
 					"url": "https://www.lcsc.com/product-detail/C2726899.html",
 					"where": "LCSC listing weight 56.32 g (may include packing: the heavier reading is kept, so the mass is not understated)"
 				}
-			}
+			},
+			"maker": "OMRON",
+			"part": "A22E-M-01"
 		}
 	],
 	"servos": [
@@ -2232,9 +2512,14 @@
 			"buy": [
 				{
 					"supplier": "Adafruit",
-					"url": "https://www.adafruit.com/product/352"
+					"url": "https://www.adafruit.com/product/352",
+					"packQty": 1,
+					"listing": { "maker": "Adafruit", "part": "352" },
+					"listed": { "price": 24.95, "currency": "USD", "checked": "2026-12-04", "note": "each", "tiers": [{ "min": 1, "max": 9, "price": 24.95 }, { "min": 10, "max": 99, "price": 22.46 }, { "min": 100, "max": null, "price": 19.96 }], "stock": "out of stock", "vat": "ex" }
 				}
-			]
+			],
+			"maker": "Adafruit",
+			"part": "352"
 		},
 		{
 			"mpn": "MEANWELL-GST60A12-P1J 12V 5A 60W power supply",
@@ -2265,14 +2550,21 @@
 			"buy": [
 				{
 					"supplier": "The Pi Hut",
-					"url": "https://thepihut.com/products/meanwell-12v-5a-60w-power-supply-gst60a12-p1j"
+					"url": "https://thepihut.com/products/meanwell-12v-5a-60w-power-supply-gst60a12-p1j",
+					"packQty": 1,
+					"listing": { "maker": "Mean Well", "part": "GST60A12-P1J" }
 				}
-			]
+			],
+			"maker": "Mean Well",
+			"part": "GST60A12-P1J"
 		},
 		{
 			"mpn": "MEANWELL-GST160A24-R7B 24V 6.67A 160W power supply + P1M quick adapter",
 			"volts": 24,
 			"amps": 6.67,
+			"overloadPct": [105, 150],
+			"overloadMode": "hiccup",
+			"plugMaxA": 7.5,
 			"plugMm": [
 				5.5,
 				2.5
@@ -2281,6 +2573,14 @@
 			"plug": "5.5 x 2.5 mm barrel through Mean Well's P1M quick adapter (sold separately) on the standard R7B 4-pin locking mini-DIN",
 			"mains": "IEC C14 inlet, 85–264 VAC: needs a C13 mains cable (not included)",
 			"source": {
+				"overloadPct": {
+					"url": "https://www.meanwell.com/Upload/PDF/GST160A/GST160A-SPEC.PDF",
+					"where": "PROTECTION, OVERLOAD: 105 ~ 150% rated output power; protection type: hiccup mode, recovers automatically after the fault condition is removed (lead-4 5 Dec 2026 via search; to re-check on audit, lead-6)"
+				},
+				"plugMaxA": {
+					"url": "https://www.meanwell.com/Upload/PDF/GST160A/GST160A-SPEC.PDF",
+					"where": "p.4 Optional DC plug, P1M quick adapter: \"Available for 24 ~ 48V (Current rating: 7.5A max.)\""
+				},
 				"plugMm": {
 					"url": "https://www.meanwell.com/Upload/PDF/GST160A/GST160A-SPEC.PDF",
 					"where": "p.4 Optional DC plug: P1M 5.5 mm OD, 2.5 mm ID, 11.0 mm long; as a quick adapter accessory (sold separately, no MOQ) \"Available for 24 ~ 48V (Current rating: 7.5A max.)\""
@@ -2309,9 +2609,13 @@
 			"buy": [
 				{
 					"supplier": "DigiKey",
-					"url": "https://www.digikey.co.uk/en/products/detail/mean-well-usa-inc/GST160A24-R7B/7703602"
+					"url": "https://www.digikey.co.uk/en/products/detail/mean-well-usa-inc/GST160A24-R7B/7703602",
+					"packQty": 1,
+					"listing": { "maker": "Mean Well", "part": "GST160A24-R7B" }
 				}
-			]
+			],
+			"maker": "Mean Well",
+			"part": "GST160A24-R7B"
 		},
 		{
 			"mpn": "MEANWELL-GST120A20-P1M 20V 6A 120W power supply",
@@ -2342,19 +2646,29 @@
 			"buy": [
 				{
 					"supplier": "StepperOnline",
-					"url": "https://www.omc-stepperonline.com/gst120a20-p1m-mean-well-120w-20vdc-6a-115-230vac-ac-dc-reliable-green-industrial-adaptor-gst120a20-p1m"
+					"url": "https://www.omc-stepperonline.com/gst120a20-p1m-mean-well-120w-20vdc-6a-115-230vac-ac-dc-reliable-green-industrial-adaptor-gst120a20-p1m",
+					"packQty": 1,
+					"listing": { "maker": "Mean Well", "part": "GST120A20-P1M" }
 				}
-			]
+			],
+			"maker": "Mean Well",
+			"part": "GST120A20-P1M"
 		},
 		{
 			"mpn": "MEANWELL-GST280A24-C6P 24V 11.67A 280W power supply",
 			"volts": 24,
 			"amps": 11.67,
+			"overloadPct": [105, 135],
+			"overloadMode": "hiccup",
 			"tolerancePct": 3,
 			"plug": "Mini-Fit 2x3 (C6P, MOLEX 39-01-2060 equivalent): pins 1-3 +V, 4-6 -V; the board takes a Mini-Fit 2x3 header (DLL-5566-6A)",
 			"mates": "mini-fit-2x3",
 			"mains": "IEC320-C14 inlet: needs a C13 mains cable (not included)",
 			"source": {
+				"overloadPct": {
+					"url": "https://www.meanwell.com/Upload/PDF/GST280A/GST280A-SPEC.PDF",
+					"where": "PROTECTION, OVERLOAD: 105 ~ 135% rated output power; protection type: hiccup mode, recovers automatically after the fault condition is removed (lead-4 5 Dec 2026 via search; to re-check on audit, lead-6)"
+				},
 				"volts": {
 					"url": "https://www.meanwell.com/Upload/PDF/GST280A/GST280A-SPEC.PDF",
 					"where": "GST280A spec (2026-04-03), ORDER NO. GST280A24-C6P: DC VOLTAGE 24V"
@@ -2379,14 +2693,49 @@
 			"buy": [
 				{
 					"supplier": "DigiKey",
-					"url": "https://www.digikey.co.uk/en/products/detail/mean-well-usa-inc/GST280A24-C6P/7703684"
+					"url": "https://www.digikey.co.uk/en/products/detail/mean-well-usa-inc/GST280A24-C6P/7703684",
+					"packQty": 1,
+					"listing": { "maker": "Mean Well", "part": "GST280A24-C6P" }
 				},
 				{
 					"supplier": "Rapid Online",
-					"url": "https://www.rapidonline.com/mean-well-gst280a24-c6p-bench-psu-24v-dc-11-67a-280-08w-erp-compliant-05-0692"
+					"url": "https://www.rapidonline.com/mean-well-gst280a24-c6p-bench-psu-24v-dc-11-67a-280-08w-erp-compliant-05-0692",
+					"packQty": 1,
+					"listing": { "maker": "Mean Well", "part": "GST280A24-C6P" },
+					"listed": { "price": 86.28, "currency": "GBP", "checked": "2026-12-04", "note": "each, ex VAT", "stock": "backorder", "vat": "ex" }
+				},
+				{
+					"supplier": "Reichelt",
+					"url": "https://www.reichelt.com/de/en/shop/product/desktop_power_supply_280_08_w_24_v_11_67_a-171084",
+					"packQty": 1,
+					"listing": { "maker": "Mean Well", "part": "GST280A24-C6P" },
+					"listed": { "price": 94.8, "currency": "EUR", "checked": "2026-12-04", "note": "each, incl. 19% German VAT", "vat": "inc" }
 				}
 			],
-			"notes": "The biggest 24 V desktop brick Mean Well makes (the GST line stops at 280 W): a 3D printer's heaters fit it with a bed of at most about 150 W (src/cnc/checks.ts supply budget, 1.25x headroom). -V is tied to mains earth (FG) inside the brick."
+			"notes": "The biggest 24 V desktop brick Mean Well makes (the GST line stops at 280 W): a 3D printer's heaters fit it with a bed of at most about 150 W (src/cnc/checks.ts supply budget, 1.25x headroom). -V is tied to mains earth (FG) inside the brick.",
+			"maker": "Mean Well",
+			"part": "GST280A24-C6P"
+		},
+		{
+			"mpn": "MEANWELL-LRS-350-24 24V 14.6A 350W enclosed power supply",
+			"maker": "Mean Well",
+			"part": "LRS-350-24",
+			"volts": 24,
+			"amps": 14.6,
+			"tolerancePct": 1,
+			"terminals": "screw",
+			"plug": "screw terminals: +V/-V to the board's KF301 terminal; L, N and FG on the mains side",
+			"mains": "screw terminals L/N/FG: wired by the builder from a fused, switched IEC C14 inlet, FG to earth; a 115/230 VAC switch on the supply (90-132 / 180-264 VAC)",
+			"source": { "volts": { "url": "https://www.meanwell.com/Upload/PDF/LRS-350/LRS-350-SPEC.PDF", "where": "LRS-350-SPEC 2025-09-12: DC VOLTAGE 24V, RATED CURRENT 14.6A, RATED POWER 350.4W" }, "tolerancePct": { "url": "https://www.meanwell.com/Upload/PDF/LRS-350/LRS-350-SPEC.PDF", "where": "same column: VOLTAGE TOLERANCE ±1.0%; DIMENSION 215*115*30mm; INPUT VOLTAGE RANGE 90~132VAC / 180~264VAC by switch" } },
+			"buy": [
+				{
+					"supplier": "LCSC",
+					"url": "https://www.lcsc.com/product-detail/C95189.html",
+					"packQty": 1,
+					"listing": { "maker": "Mean Well", "part": "LRS-350-24" },
+					"listed": { "price": 20.33, "currency": "USD", "checked": "2026-12-04", "note": "each (USD 20.3306, one break; 405 in stock)", "vat": "ex" }
+				}
+			]
 		}
 	],
 	"steppers": [
@@ -2396,6 +2745,9 @@
 			"frameMm": 42,
 			"bodyMm": 39,
 			"shaftMm": 5,
+			"holeSpacingMm": 31,
+			"holeThreadMm": 3,
+			"pilotMm": 22,
 			"ratedA": 1.5,
 			"holdingNm": 0.45,
 			"stepDeg": 1.8,
@@ -2428,10 +2780,24 @@
 			"buy": [
 				{
 					"supplier": "StepperOnline",
-					"url": "https://www.omc-stepperonline.com/nema-17-bipolar-45ncm-63-74oz-in-1-5a-42x42x39mm-4-wires-w-1m-cable-connector-17hs15-1504s1"
+					"url": "https://www.omc-stepperonline.com/nema-17-bipolar-45ncm-63-74oz-in-1-5a-42x42x39mm-4-wires-w-1m-cable-connector-17hs15-1504s1",
+					"packQty": 1,
+					"listing": { "maker": "StepperOnline", "part": "17HS15-1504S1" }
 				}
 			],
 			"source": {
+				"holeSpacingMm": {
+					"url": "https://static.maritex.eu/file/display/5sXxpHH1SP-JwnhJEZ0lhfX-xdYKZRi3/17HS19-2004S1_Full_Datasheet.pdf",
+					"where": "StepperOnline drawing A0842 (17HS19-2004S1, the same 17HS series face; the 17HS15-1504S1 page refuses automated reads): 31±0.2 between holes"
+				},
+				"holeThreadMm": {
+					"url": "https://static.maritex.eu/file/display/5sXxpHH1SP-JwnhJEZ0lhfX-xdYKZRi3/17HS19-2004S1_Full_Datasheet.pdf",
+					"where": "same drawing: 4-M3"
+				},
+				"pilotMm": {
+					"url": "https://static.maritex.eu/file/display/5sXxpHH1SP-JwnhJEZ0lhfX-xdYKZRi3/17HS19-2004S1_Full_Datasheet.pdf",
+					"where": "same drawing: pilot boss Ø22-0.05"
+				},
 				"frameMm": {
 					"url": "https://www.omc-stepperonline.com/nema-17-bipolar-45ncm-63-74oz-in-1-5a-42x42x39mm-4-wires-w-1m-cable-connector-17hs15-1504s1",
 					"where": "Description, Physical Specification: 42 x 42 mm"
@@ -2477,7 +2843,9 @@
 					"where": "Torque Curves tab: test conditions DM320T driver, 24 V, 1.6 A peak"
 				}
 			},
-			"notes": "Stand-in for the 17HS4401S, whose StepperOnline page is gone (26 Nov 2026); StepperOnline's search lands here. Same series 17HS15-1504S-X1 (40 mm body) has the same electrical specs."
+			"notes": "Stand-in for the 17HS4401S, whose StepperOnline page is gone (26 Nov 2026); StepperOnline's search lands here. Same series 17HS15-1504S-X1 (40 mm body) has the same electrical specs.",
+			"maker": "StepperOnline",
+			"part": "17HS15-1504S1"
 		}
 	],
 	"rails": [
@@ -2550,7 +2918,9 @@
 			"buy": [
 				{
 					"supplier": "SainSmart",
-					"url": "https://www.sainsmart.com/products/genmitsu-gs-775m-20000rpm-775-cnc-spindle-motor-noise-suppression-compatible-with-3018-series"
+					"url": "https://www.sainsmart.com/products/genmitsu-gs-775m-20000rpm-775-cnc-spindle-motor-noise-suppression-compatible-with-3018-series",
+					"packQty": 1,
+					"listing": { "maker": "SainSmart", "part": "GS-775MR" }
 				}
 			],
 			"source": {
@@ -2583,7 +2953,683 @@
 					"where": "estimate: derived 75 W / 24 V = 3.1 A at rated load, no maker's current found"
 				}
 			},
-			"notes": "The maker states 24 V, 20000 rpm and ER11 only; power and current are estimates until a datasheet turns up."
+			"notes": "The maker states 24 V, 20000 rpm and ER11 only; power and current are estimates until a datasheet turns up.",
+			"maker": "SainSmart",
+			"part": "GS-775MR"
 		}
+	],
+	"machine": [
+		{
+			"mpn": "Ooznest AEP-TV-2020-S-CTS 20x20mm 20 Series T/V-Slot Aluminium Extrusion Profile - Cut To Size (silver)",
+			"kind": "extrusion",
+			"profileMm": [
+				20,
+				20
+			],
+			"slotWidthMm": 6.13,
+			"maxLengthMm": 3000,
+			"minLengthMm": 40,
+			"cutToLength": true,
+			"buy": [
+				{
+					"supplier": "Ooznest",
+					"url": "https://ooznest.co.uk/product/20x20mm-t-v-slot-aluminium-extrusion-profile-silver-cut-to-size/",
+					"packQty": 1,
+					"per": { "lengthMm": 100, "restPerMm": 0.00924 },
+					"listing": { "maker": "Ooznest", "part": "AEP-TV-2020-S-CTS" },
+					"listed": { "price": 0.92, "currency": "GBP", "checked": "2026-12-04", "note": "per 100 mm, inc VAT, by the number of pieces; a cut pays its length pro rata (the page's formula: (L - 100) x 0.0077 GBP/mm ex VAT on top of the first 100 mm)", "tiers": [{ "min": 1, "max": 9, "price": 0.92 }, { "min": 10, "max": 24, "price": 0.88 }, { "min": 25, "max": 49, "price": 0.83 }, { "min": 50, "max": 99, "price": 0.78 }, { "min": 100, "max": 249, "price": 0.74 }, { "min": 250, "max": 499, "price": 0.7 }, { "min": 500, "max": null, "price": 0.65 }], "vat": "inc" }
+				}
+			],
+			"source": {
+				"profileWidthMm": {
+					"url": "https://ooznest.co.uk/product/v-slot-linear-rail-20x20mm-cut-to-size",
+					"where": "Specifications table: \"Profile | 20×20\""
+				},
+				"slotWidthMm": {
+					"url": "https://ooznest.co.uk/product/v-slot-linear-rail-20x20mm-cut-to-size",
+					"where": "Specifications table: \"Slot Width (mm) | 6.13\""
+				},
+				"maxLengthMm": {
+					"url": "https://ooznest.co.uk/product/v-slot-linear-rail-20x20mm-cut-to-size",
+					"where": "\"Choose your Length 40 – 3000mm, Angles and Thread.\""
+				},
+				"minLengthMm": {
+					"url": "https://ooznest.co.uk/product/v-slot-linear-rail-20x20mm-cut-to-size",
+					"where": "\"Choose your Length 40 – 3000mm, Angles and Thread.\""
+				},
+				"cutToLength": {
+					"url": "https://ooznest.co.uk/product/v-slot-linear-rail-20x20mm-cut-to-size",
+					"where": "\"Enter the required total length of your extrusion in millimetres (mm).\""
+				}
+			},
+			"notes": "Profile is Ooznest's combined T/V-slot 20 series, slot 6.13 mm (fits standard 6 mm-slot M5 T-nuts). Also offers angle cuts (30-89 deg, +/-0.25 deg) and end tapping. Price per mm is not stated; the GBP 0.92 shown has no length attached. Page weight field reads \"Weight (g) | 0.46\" which is almost certainly kg/m mislabelled, so it is left out. OpenBuilds Part Store (openbuildspartstore.com) now 301-redirects to openbuilds.com, so OpenBuilds V-Slot could not be fetched. Misumi HFS5-2020 pages (uk./cz.misumi-ec.com) return 403 to automated fetch; Ratrig returned 429. Electrokit V-slot 2020 500 mm is discontinued.",
+			"maker": "Ooznest",
+			"part": "AEP-TV-2020-S-CTS"
+		},
+		{
+			"mpn": "Ooznest AEP-TV-2040-S-CTS 20x40mm 20 Series T/V-Slot Aluminium Extrusion Profile - Cut To Size (silver)",
+			"kind": "extrusion",
+			"profileMm": [
+				20,
+				40
+			],
+			"slotWidthMm": 6.13,
+			"maxLengthMm": 3000,
+			"minLengthMm": 40,
+			"cutToLength": true,
+			"buy": [
+				{
+					"supplier": "Ooznest",
+					"url": "https://ooznest.co.uk/product/20x40mm-t-v-slot-aluminium-extrusion-profile-silver-cut-to-size/",
+					"packQty": 1,
+					"per": { "lengthMm": 100, "restPerMm": 0.01524 },
+					"listing": { "maker": "Ooznest", "part": "AEP-TV-2040-S-CTS" },
+					"listed": { "price": 1.52, "currency": "GBP", "checked": "2026-12-04", "note": "per 100 mm, inc VAT, by the number of pieces; a cut pays its length pro rata (0.0127 GBP/mm ex VAT past the first 100 mm)", "tiers": [{ "min": 1, "max": 9, "price": 1.52 }, { "min": 10, "max": 24, "price": 1.45 }, { "min": 25, "max": 49, "price": 1.37 }, { "min": 50, "max": 99, "price": 1.3 }, { "min": 100, "max": 249, "price": 1.22 }, { "min": 250, "max": 499, "price": 1.14 }, { "min": 500, "max": null, "price": 1.07 }], "vat": "inc" }
+				}
+			],
+			"source": {
+				"profileWidthMm": {
+					"url": "https://ooznest.co.uk/product/v-slot-linear-rail-20x40mm-cut-to-size",
+					"where": "Specifications table: \"Profile | 20×40\""
+				},
+				"slotWidthMm": {
+					"url": "https://ooznest.co.uk/product/v-slot-linear-rail-20x40mm-cut-to-size",
+					"where": "Specifications table: \"Slot Width (mm) | 6.13\""
+				},
+				"maxLengthMm": {
+					"url": "https://ooznest.co.uk/product/v-slot-linear-rail-20x40mm-cut-to-size",
+					"where": "\"Choose your Length 40 – 3000mm, Angles and Thread.\""
+				},
+				"minLengthMm": {
+					"url": "https://ooznest.co.uk/product/v-slot-linear-rail-20x40mm-cut-to-size",
+					"where": "\"Choose your Length 40 – 3000mm, Angles and Thread.\""
+				},
+				"cutToLength": {
+					"url": "https://ooznest.co.uk/product/v-slot-linear-rail-20x40mm-cut-to-size",
+					"where": "\"The required length is the total length of the extrusion in millimetres (mm).\""
+				}
+			},
+			"notes": "Same family as the 2020 entry. Price line on the page: \"1x 20x40mm ... – Cut To Size 10000+ in Stock £1.52 (£1.52 each)\" with no length attached; the real price depends on the configured length. Weight field \"0.81\" (g) is a mislabel, omitted.",
+			"maker": "Ooznest",
+			"part": "AEP-TV-2040-S-CTS"
+		},
+		{
+			"mpn": "Ooznest CB-20-2020-C 20x20 20 Series Corner Bracket (die-cast, 2 fixing points)",
+			"kind": "corner-bracket",
+			"forProfileMm": 20,
+			"fixingPoints": 2,
+			"screwsIncluded": false,
+			"buy": [
+				{
+					"supplier": "Ooznest",
+					"url": "https://ooznest.co.uk/product/20x20-20-series-corner-bracket/",
+					"packQty": 1,
+					"listing": { "maker": "Ooznest", "part": "CB-20-2020-C" },
+					"listed": { "price": 1.14, "currency": "GBP", "checked": "2026-12-04", "note": "each, inc VAT", "tiers": [{ "min": 1, "max": 4, "price": 1.14 }, { "min": 5, "max": 9, "price": 1.08 }, { "min": 10, "max": 24, "price": 1.03 }, { "min": 25, "max": 49, "price": 0.91 }, { "min": 50, "max": 99, "price": 0.8 }, { "min": 100, "max": 249, "price": 0.68 }, { "min": 250, "max": 499, "price": 0.62 }, { "min": 500, "max": null, "price": 0.58 }], "vat": "inc" }
+				}
+			],
+			"source": {
+				"bracketSizeMm": {
+					"url": "https://ooznest.co.uk/product/90-degree-cast-corner",
+					"where": "Specifications: nominal bracket size \"20×20\", profile series \"20 Series\""
+				},
+				"fixingPoints": {
+					"url": "https://ooznest.co.uk/product/90-degree-cast-corner",
+					"where": "Specifications: number of fixing points \"2\""
+				},
+				"screwsIncluded": {
+					"url": "https://ooznest.co.uk/product/90-degree-cast-corner",
+					"where": "What's Included: bracket x1, \"Includes black plastic cover cap\"; fixings sold separately as FS-022 Fastener Set (\"we recommend 2 per corner bracket\")"
+				}
+			},
+			"notes": "Material: die-cast aluminium. Fixings not included: Ooznest recommends its FS-022 Fastener Set (GBP 0.52, 2 per bracket); the page's 'frequently bought together' lists M5x8/M5x10 button heads. Adafruit 1155 is cast aluminium, \"Comes as just one piece\", and needs \"T-nuts and 8mm long screws (10mm are too long!)\" not included; Adafruit's 20x20 system uses M4 hardware, so check hole size before pairing with M5 T-nuts. Pack qty = 1 at both (Ooznest bulk-packs larger quantities).",
+			"maker": "Ooznest",
+			"part": "CB-20-2020-C",
+			"screwThreadMm": 5
+		},
+		{
+			"mpn": "Adafruit 1155 Aluminum Extrusion Corner Brace Support (for 20x20)",
+			"kind": "corner-bracket",
+			"forProfileMm": 20,
+			"screwsIncluded": false,
+			"maker": "Adafruit",
+			"part": "1155",
+			"buy": [
+				{
+					"supplier": "Adafruit",
+					"url": "https://www.adafruit.com/product/1155",
+					"packQty": 1,
+					"listing": { "maker": "Adafruit", "part": "1155" },
+					"listed": { "price": 0.95, "currency": "USD", "checked": "2026-12-04", "note": "each", "tiers": [{ "min": 1, "max": 9, "price": 0.95 }, { "min": 10, "max": 99, "price": 0.86 }, { "min": 100, "max": null, "price": 0.76 }], "vat": "ex" }
+				}
+			],
+			"notes": "Cast aluminium corner brace for 20x20 extrusion. The page: \"Comes as just one piece, you'll also need T-nuts and 8mm long screws (10mm are too long!)\". Fixing-point count and hole size not stated (checked 4 Dec 2026).",
+			"source": { "part": { "url": "https://www.adafruit.com/product/1155", "where": "product page: 'Aluminum Extrusion Corner Brace Support (for 20x20)', sku 1155, 1-9 $0.95, 10-99 $0.86, 100+ $0.76 (4 Dec 2026)" } }
+		},
+		{
+			"mpn": "Ooznest DIN-20-M5 M5 20 Series T/V-Slot Drop In Nut (Nickel Plated)",
+			"kind": "t-nut",
+			"threadMm": 5,
+			"forProfileMm": 20,
+			"pullOutLoadN": 684,
+			"buy": [
+				{
+					"supplier": "Ooznest",
+					"url": "https://ooznest.co.uk/product/m5-20-series-drop-in-nut-t-v-slot-nickel-plated/",
+					"packQty": 1,
+					"listing": { "maker": "Ooznest", "part": "DIN-20-M5" },
+					"listed": { "price": 0.22, "currency": "GBP", "checked": "2026-12-04", "note": "each, inc VAT", "tiers": [{ "min": 1, "max": 9, "price": 0.22 }, { "min": 10, "max": 24, "price": 0.2 }, { "min": 25, "max": 49, "price": 0.18 }, { "min": 50, "max": 99, "price": 0.17 }, { "min": 100, "max": 249, "price": 0.13 }, { "min": 250, "max": 499, "price": 0.11 }, { "min": 500, "max": 999, "price": 0.08 }, { "min": 1000, "max": null, "price": 0.07 }], "vat": "inc" }
+				}
+			],
+			"source": {
+				"thread": {
+					"url": "https://ooznest.co.uk/product/m5-20-series-drop-in-nut-t-v-slot-nickel-plated",
+					"where": "Specifications: thread M5, pitch 0.8 mm"
+				},
+				"pullOutLoadN": {
+					"url": "https://ooznest.co.uk/product/m5-20-series-drop-in-nut-t-v-slot-nickel-plated",
+					"where": "Specifications: pull-out loading 684 N (no test conditions given)"
+				}
+			},
+			"notes": "Carbon steel, nickel plated, \"10000+ in Stock\". Sold singly (What's Included lists x1) with quantity breaks; image alt text says \"2 x Drop In Nut\", so confirm pack size at checkout.",
+			"maker": "Ooznest",
+			"part": "DIN-20-M5"
+		},
+		{
+			"mpn": "Ooznest DIN-20-M3 M3 20 Series T/V-Slot Drop In Nut (Nickel Plated)",
+			"kind": "t-nut",
+			"threadMm": 3,
+			"forProfileMm": 20,
+			"maker": "Ooznest",
+			"part": "DIN-20-M3",
+			"buy": [
+				{
+					"supplier": "Ooznest",
+					"url": "https://ooznest.co.uk/product/m3-20-series-drop-in-nut-t-v-slot-nickel-plated/",
+					"packQty": 1,
+					"listing": { "maker": "Ooznest", "part": "DIN-20-M3" },
+					"listed": { "price": 0.22, "currency": "GBP", "checked": "2026-12-04", "note": "each, inc VAT", "tiers": [{ "min": 1, "max": 9, "price": 0.22 }, { "min": 10, "max": 24, "price": 0.2 }, { "min": 25, "max": 49, "price": 0.18 }, { "min": 50, "max": 99, "price": 0.17 }, { "min": 100, "max": 249, "price": 0.13 }, { "min": 250, "max": 499, "price": 0.11 }, { "min": 500, "max": 999, "price": 0.08 }, { "min": 1000, "max": null, "price": 0.07 }], "vat": "inc" }
+				}
+			],
+			"notes": "Drop-in nut for 20-series T/V slot, M3, nickel-plated steel, sold singly, GTIN 5060913784720 (checked 4 Dec 2026).",
+			"source": { "part": { "url": "https://ooznest.co.uk/product/m3-20-series-drop-in-nut-t-v-slot-nickel-plated/", "where": "product page: 'M3 20 Series T/V-Slot Drop In Nut (Nickel Plated)', SKU DIN-20-M3, In Stock, 8 quantity breaks 0.22 (1-9) to 0.07 (1000+) GBP (4 Dec 2026)" } }
+		},
+		{
+			"mpn": "Olimex KP08 support pillow block bearing 8 mm shaft (BEARING-KP08)",
+			"kind": "end-support",
+			"boreMm": 8,
+			"holeSpacingMm": 42,
+			"holeDiaMm": 6.6,
+			"mountScrewMm": 5,
+			"buy": [
+				{
+					"supplier": "Olimex",
+					"url": "https://www.olimex.com/Products/Robot-CNC-Parts/Bearings/KP08/",
+					"packQty": 1,
+					"listing": { "maker": "Olimex", "part": "BEARING-KP08" },
+					"listed": { "price": 1.3, "currency": "EUR", "checked": "2026-12-04", "note": "each; the page doesn't say whether VAT is included", "tiers": [{ "min": 1, "max": 9, "price": 1.3 }, { "min": 10, "max": 49, "price": 1.17 }, { "min": 50, "max": null, "price": 1.04 }], "shipsFrom": "2027-01-04" }
+				}
+			],
+			"source": {
+				"boreMm": {
+					"url": "https://olimex.com/Products/Robot-CNC-Parts/Bearings/KP08",
+					"where": "\"Inside diameter: 8mm\""
+				},
+				"mountingHoleSpacingMm": {
+					"url": "https://olimex.com/Products/Robot-CNC-Parts/Bearings/KP08",
+					"where": "\"The 2 fixing hole spacing:42mm\""
+				},
+				"mountingHoleDiameterMm": {
+					"url": "https://olimex.com/Products/Robot-CNC-Parts/Bearings/KP08",
+					"where": "\"Fixed hole diameter:6.6mm\""
+				}
+			},
+			"notes": "Bearing insert type is NOT stated on either page (KP08 is normally a K08 insert ball bearing with set screws, but no fetched page says so). Hole diameter conflicts: Olimex says 6.6 mm; HC Maschinentechnik's unlabeled table shows A 55, B 42, C 29, D 8, d 4.50 mm (B=42 matches the hole spacing; d=4.5 is probably the hole), and a7lab lists 5 mm. Treat hole size as uncertain; design for M4/M5 with a slot. No FK/FF 8 mm supports were fetched. Kugellager-express (DE) returned 403. Mounted with two M5 screws into T-nuts (6.6 mm holes take M5 or M6; M5 matches the frame's).",
+			"maker": "Olimex",
+			"part": "BEARING-KP08"
+		},
+		{
+			"mpn": "Ooznest OTB-GT-2MR-PU-6-CTS 6mm PU GT 2MR Open Timing Belt - Cut To Size (steel reinforced)",
+			"kind": "belt-open",
+			"pitchMm": 2,
+			"widthMm": 6,
+			"maxLengthMm": 20000,
+			"cutToLength": true,
+			"buy": [
+				{
+					"supplier": "Ooznest",
+					"url": "https://ooznest.co.uk/product/6mm-pu-gt-2mr-open-timing-belt-cut-to-size/",
+					"packQty": 1,
+					"per": { "lengthMm": 1000, "restPerMm": 0.00324 },
+					"listing": { "maker": "Ooznest", "part": "OTB-GT-2MR-PU-6-CTS" },
+					"listed": { "price": 3.24, "currency": "GBP", "checked": "2026-12-04", "note": "per metre, inc VAT, by the number of pieces; a cut pays its length pro rata (0.0027 GBP/mm ex VAT past the first metre)", "tiers": [{ "min": 1, "max": 9, "price": 3.24 }, { "min": 10, "max": 24, "price": 3.08 }, { "min": 25, "max": 49, "price": 2.76 }, { "min": 50, "max": 99, "price": 2.44 }, { "min": 100, "max": 249, "price": 2.11 }, { "min": 250, "max": null, "price": 1.94 }], "vat": "inc" }
+				}
+			],
+			"source": {
+				"pitchMm": {
+					"url": "https://ooznest.co.uk/product/6mm-pu-gt-2mr-open-timing-belt-cut-to-size/",
+					"where": "Specifications: tooth profile GT 2MR, 2 mm pitch"
+				},
+				"widthMm": {
+					"url": "https://ooznest.co.uk/product/6mm-pu-gt-2mr-open-timing-belt-cut-to-size/",
+					"where": "Title \"6mm PU GT 2MR Open Timing Belt – Cut To Size\"; Specifications belt width 6 mm"
+				},
+				"maxLengthMm": {
+					"url": "https://ooznest.co.uk/product/6mm-pu-gt-2mr-open-timing-belt-cut-to-size/",
+					"where": "\"Length range 25 – 20000mm.\""
+				}
+			},
+			"notes": "No genuine Gates 2MR-6 page with a price could be fetched: gates.com and partsbuilt.com return 403, fabreeko.com 429, onetwo3d 404. 3D Printing Canada's Gates page confirms \"GATES Powergrip GT GT2-6mm Timing Belt (1 metre)\", 6 mm, 2 mm pitch, 1 m per order, but showed no price, stock or Gates part number in the fetched text. Ooznest also has a clearance glass-fibre 2GT belt by the metre (https://ooznest.co.uk/product/2gt-gates-open-timing-belt-per-metre/, max continuous 6mm length 118 m) but its 6 mm price was not shown. Ooznest PU/steel belt is NOT Gates (brand Ooznest); steel-cord PU belts are stiffer and are less common on printers than Gates glass-fibre neoprene. Phidgets belt brand not stated (working tensile strength 27 N).",
+			"maker": "Ooznest",
+			"part": "OTB-GT-2MR-PU-6-CTS"
+		},
+		{
+			"mpn": "Ooznest TBTI-GT-2MR-20-6-5 20 Teeth 6mm GT 2MR Timing Belt Toothed Idler (5mm Bore)",
+			"kind": "idler",
+			"teeth": 20,
+			"pitchMm": 2,
+			"boreMm": 5,
+			"beltWidthMm": 6,
+			"buy": [
+				{
+					"supplier": "Ooznest",
+					"url": "https://ooznest.co.uk/product/20-teeth-6mm-gt-2mr-timing-belt-toothed-idler-5mm-bore/",
+					"packQty": 1,
+					"listing": { "maker": "Ooznest", "part": "TBTI-GT-2MR-20-6-5" },
+					"listed": { "price": 6.3, "currency": "GBP", "checked": "2026-12-04", "note": "each, inc VAT", "tiers": [{ "min": 1, "max": 9, "price": 6.3 }, { "min": 10, "max": 24, "price": 5.99 }, { "min": 25, "max": 49, "price": 5.35 }, { "min": 50, "max": 99, "price": 4.73 }, { "min": 100, "max": 249, "price": 4.09 }, { "min": 250, "max": null, "price": 3.78 }], "vat": "inc" }
+				}
+			],
+			"source": {
+				"teeth": {
+					"url": "https://ooznest.co.uk/product/20-teeth-6mm-gt-2mr-timing-belt-toothed-idler-5mm-bore/",
+					"where": "Title \"20 Teeth 6mm GT 2MR Timing Belt Toothed Idler (5mm Bore)\""
+				},
+				"pitchMm": {
+					"url": "https://ooznest.co.uk/product/20-teeth-6mm-gt-2mr-timing-belt-toothed-idler-5mm-bore/",
+					"where": "Specifications: tooth profile GT 2MR, pitch 2 mm"
+				},
+				"boreMm": {
+					"url": "https://ooznest.co.uk/product/20-teeth-6mm-gt-2mr-timing-belt-toothed-idler-5mm-bore/",
+					"where": "Specifications: inside diameter 5 mm"
+				},
+				"beltWidthMm": {
+					"url": "https://ooznest.co.uk/product/20-teeth-6mm-gt-2mr-timing-belt-toothed-idler-5mm-bore/",
+					"where": "Specifications: belt width 6 mm"
+				}
+			},
+			"notes": "Toothed idler, aluminium, 220 in stock. Outer/flange diameter not on the page. A smooth 20T 6 mm 5 mm-bore idler appeared at GBP 5.94 in a 'frequently bought together' list but its own page was not fetched.",
+			"maker": "Ooznest",
+			"part": "TBTI-GT-2MR-20-6-5"
+		},
+		{
+			"mpn": "OLIMEX LINEAR-GUIDE-400MM MGN12 rail 400 mm with block",
+			"kind": "rail-length",
+			"rail": "HIWIN MGN12H",
+			"lengthMm": 400,
+			"holePitchMm": 25,
+			"endDistanceMm": 10,
+			"railScrew": "M3x8",
+			"standardLengthsMm": [
+				70,
+				95,
+				120,
+				145,
+				170,
+				195,
+				220,
+				245,
+				270,
+				320,
+				370,
+				470,
+				570,
+				695
+			],
+			"maxLengthMm": 2000,
+			"buy": [
+				{
+					"supplier": "Olimex",
+					"url": "https://www.olimex.com/Products/Robot-CNC-Parts/Linear-Guides/LINEAR-GUIDE-400MM/",
+					"packQty": 1,
+					"listing": { "maker": "Olimex", "part": "LINEAR-GUIDE-400MM" },
+					"listed": { "price": 25, "currency": "EUR", "checked": "2026-12-04", "note": "rail with one block; the page doesn't say whether VAT is included", "tiers": [{ "min": 1, "max": 9, "price": 25 }, { "min": 10, "max": 49, "price": 22.5 }, { "min": 50, "max": null, "price": 20 }], "shipsFrom": "2027-01-04" }
+				}
+			],
+			"source": {
+				"holePitchMm": {
+					"url": "https://s3.amazonaws.com/www.motionusa.com/hiwin/2025/MG Series-2025.pdf",
+					"where": "Table 2-4-15 (section 2-4-17 Standard and Maximum Lengths of Rail, printed page 85): MGNR12 Pitch (P) 25"
+				},
+				"endDistanceMm": {
+					"url": "https://s3.amazonaws.com/www.motionusa.com/hiwin/2025/MG Series-2025.pdf",
+					"where": "Table 2-4-15: MGNR12 Distance to End (Es) 10"
+				},
+				"railScrew": {
+					"url": "https://s3.amazonaws.com/www.motionusa.com/hiwin/2025/MG Series-2025.pdf",
+					"where": "MGN dimension table (PDF page 13), MGN 12 'Mounting Bolt for Rail' M3x8"
+				},
+				"standardLengthsMm": {
+					"url": "https://s3.amazonaws.com/www.motionusa.com/hiwin/2025/MG Series-2025.pdf",
+					"where": "Table 2-4-15, MGNR12 column 'Standard Length L (n)': 70(3) 95(4) 120(5) 145(6) 170(7) 195(8) 220(9) 245(10) 270(11) 320(13) 370(15) 470(19) 570(23) 695(28)"
+				},
+				"maxLengthMm": {
+					"url": "https://s3.amazonaws.com/www.motionusa.com/hiwin/2025/MG Series-2025.pdf",
+					"where": "Table 2-4-15: MGNR12 'Max. Length' 2000"
+				},
+				"lengthMm": {
+					"url": "https://www.olimex.com/Products/Robot-CNC-Parts/Linear-Guides/LINEAR-GUIDE-400MM/",
+					"where": "FEATURES: \"Length 400mm\", \"Width 12 mm\", \"Height 8 mm\", \"Block size 45 x 27 x 13 mm\", \"Fix holes M3.5 at 25 mm step\""
+				}
+			},
+			"notes": "HIWIN sells standard lengths for fast shipping and non-standard lengths cut to order: L = (n-1) x P + 2 x E (Eq. 2.4), E should be <= P/2 and >= E-min; E tolerance +/-0.5 mm. 400 mm is NOT a HIWIN standard MGN12 length (395 mm = 16 holes at E=10; 400 mm gives E=12.5, allowed as non-standard). Olimex rail is generic (page never says HIWIN or MGN12H) but its 45x27x13 block matches HIWIN MGN12H (L 45.4, W 27, H 13). Olimex says \"Fix holes M3.5\" where HIWIN specifies M3 rail bolts. Number of blocks on the Olimex unit is not stated (description: \"Linear guide with slide bearing block\", singular). No genuine-HIWIN in-stock rail with price was found; Misumi pages 403.",
+			"maker": "Olimex",
+			"part": "LINEAR-GUIDE-400MM"
+		},
+		{
+			"mpn": "E3D V6 1.75mm All-Metal HotEnd 24V",
+			"kind": "hotend",
+			"volts": 24,
+			"heaterW": 30,
+			"maxC": 300,
+			"filamentMm": 1.75,
+			"thermistor": "Semitec 104NT",
+			"buy": [
+				{
+					"supplier": "E3D",
+					"url": "https://e3d-online.com/products/v6-all-metal-hotend",
+					"packQty": 1,
+					"listed": { "price": 53.25, "currency": "GBP", "checked": "2026-11-30", "note": "kit, regular price; sold out on 30 Nov 2026" },
+					"listing": { "maker": "E3D", "part": "V6 All-Metal HotEnd 1.75mm 24V" }
+				}
+			],
+			"source": {
+				"volts": {
+					"url": "https://e3d-online.com/products/v6-all-metal-hotend",
+					"where": "Input type options \"24V Bowden\" / \"24V Direct Drive\""
+				},
+				"heaterW": {
+					"url": "https://e3d-online.com/pages/e3d-classics-support-v6-hotend",
+					"where": "Product Specifications > Electrical Specifications: \"Nominal heater power: 30W\""
+				},
+				"maxC": {
+					"url": "https://e3d-online.com/pages/e3d-classics-support-v6-hotend",
+					"where": "Summary: \"Maximum rated temperature: 300°C (upgradeable to 500°C)\"; product page \"Maximum temperature: 300ºC\""
+				},
+				"filamentMm": {
+					"url": "https://e3d-online.com/products/v6-all-metal-hotend",
+					"where": "Product title \"V6 1.75mm All-Metal HotEnd\""
+				},
+				"thermistor": {
+					"url": "https://e3d-online.com/products/thermistor-cartridge",
+					"where": "\"Cartridge type thermistors use a Semitec 104NT thermistor.\" (V6 support page component list: \"1x Thermistor cartridge\")"
+				}
+			},
+			"notes": "V6 product page is SOLD OUT (both 24V variants unavailable). Alternative: E3D Revo (Revo Six is a V6 drop-in): 40W 24V HeaterCore, \"Temperature sensor type: Thermistor, Semitec 104NT-4-R025H42G\", \"Max Printing Temperature: 300°C\", initial resistance 14.4 ohm at 23C, Molex Micro-Fit 3.0 connectors (https://e3d-online.com/pages/revo-support-40w-104nt-heatercore). Revo Six product page/price not fetched. Kit contents of the V6 not listed on the product page.",
+			"maker": "E3D",
+			"part": "V6 All-Metal HotEnd 1.75mm 24V"
+		},
+		{
+			"mpn": "Prusa MK52 magnetic heatbed 24V",
+			"kind": "heated-bed",
+			"volts": 24,
+			"amps": 6.25,
+			"watts": 150,
+			"sizeMm": [
+				254,
+				264.4
+			],
+			"maxC": 120,
+			"buy": [
+				{
+					"supplier": "Prusa Research",
+					"url": "https://www.prusa3d.com/product/magnetic-heatbed-mk52-24v-assembly/",
+					"packQty": 1,
+					"listing": { "maker": "Prusa Research", "part": "MK52 24V (assembly)" },
+					"listed": { "price": 109.99, "currency": "USD", "checked": "2026-12-04", "note": "each, Prusa's localized USD price (JSON-LD and gePricing; the $98.60 shown is its base price without VAT)" }
+				}
+			],
+			"source": {
+				"volts": {
+					"url": "https://www.prusa3d.com/de/produkt/magnetic-heatbed-mk52-24v-assembly/",
+					"where": "Technische Daten: \"Spannung: 24V\""
+				},
+				"amps": {
+					"url": "https://www.prusa3d.com/de/produkt/magnetic-heatbed-mk52-24v-assembly/",
+					"where": "Technische Daten: \"Strom: 6,25A\""
+				},
+				"watts": {
+					"url": "https://www.prusa3d.com/de/produkt/magnetic-heatbed-mk52-24v-assembly/",
+					"where": "NOT on page: computed 24 V x 6.25 A = 150 W"
+				},
+				"sizeMm": {
+					"url": "https://www.prusa3d.com/de/produkt/magnetic-heatbed-mk52-24v-assembly/",
+					"where": "Technische Daten: \"Breite: 254 mm\""
+				},
+				"maxC": {
+					"url": "https://www.prusa3d.com/de/produkt/magnetic-heatbed-mk52-24v-assembly/",
+					"where": "Technische Daten: \"Maximale Betriebstemperatur: 120°C\""
+				}
+			},
+			"notes": "Bigger than the 220x220 target (254 x 264.4 mm PCB). Thermistor is included pre-mounted (\"bereits montiert\") but its type is NOT named on the page. Wattage NOT on the page; 150 W is V x I. Includes power cable, textile sleeve, cable cover, screws/nuts. In stock, 4-7 working days prep. Closer-size alternative: Ooznest clearance silicone heater 200x200 mm 24V 6.65A 160W, max 260C, 3M adhesive (https://ooznest.co.uk/product/silicone-heated-beds-square/), but its thermistor type is not stated and the variant price is unclear (page shows GBP 22.38 for the selected variant). No Keenovo/E3D 220x220 24V bed was fetched.",
+			"maker": "Prusa Research",
+			"part": "MK52 24V (assembly)"
+		},
+		{
+			"mpn": "Semitec 104NT-4-R025H42G 100k NTC thermistor",
+			"kind": "thermistor",
+			"r25Ohm": 100000,
+			"betaK": 4267,
+			"maxC": 300,
+			"firmwareTable": "Marlin TEMP_SENSOR 5 (Semitec 104GT-2 / 104NT-4)",
+			"buy": [
+				{
+					"supplier": "DigiKey",
+					"url": "https://www.digikey.at/en/products/detail/semitec-usa-corp/104NT-4-R025H42G/16578975",
+					"packQty": 1,
+					"listing": { "maker": "Semitec", "part": "104NT-4-R025H42G" },
+					"listed": { "price": 0.81, "currency": "EUR", "checked": "2026-12-04", "note": "each, ex VAT", "tiers": [{ "min": 1, "max": 4, "price": 0.81 }, { "min": 5, "max": 9, "price": 0.71 }, { "min": 10, "max": 24, "price": 0.675 }, { "min": 25, "max": 49, "price": 0.6308 }, { "min": 50, "max": 99, "price": 0.6016 }, { "min": 100, "max": 499, "price": 0.5745 }, { "min": 500, "max": 999, "price": 0.52026 }, { "min": 1000, "max": 4999, "price": 0.50011 }, { "min": 5000, "max": null, "price": 0.45956 }], "vat": "ex" }
+				}
+			],
+			"source": {
+				"r25Ohm": {
+					"url": "https://www.digikey.at/en/products/detail/semitec-usa-corp/104NT-4-R025H42G/16578975",
+					"where": "Product attributes: Resistance @ 25°C 100k ohms"
+				},
+				"betaK": {
+					"url": "https://www.digikey.at/en/products/detail/semitec-usa-corp/104NT-4-R025H42G/16578975",
+					"where": "Product attributes: B25/85 4267K"
+				},
+				"maxC": {
+					"url": "https://www.digikey.at/en/products/detail/semitec-usa-corp/104NT-4-R025H42G/16578975",
+					"where": "Operating Temperature \"-50°C ~ 300°C\""
+				}
+			},
+			"notes": "This is NOT a beta-3950 part: Semitec 104NT/104GT have B25/85 = 4267 K. Use firmware table 'ATC Semitec 104NT-4-R025H42G' (Klipper) / Marlin type 5 (104GT-2), per https://e3d-online.com/pages/revo-support-40w-104nt-heatercore. Tolerance conflict on DigiKey: description says \"NTC THERMISTORS 100KOHM 3% GLASS\" but the attribute says ±1%; the 'H' code in the part number implies ±3%. Datasheet: https://www.semitec-global.com/uploads/2022/01/P18-NT-Thermistor.pdf (not fetched). A generic '3950' 100k thermistor from a reputable shop was not found/fetched.",
+			"maker": "Semitec",
+			"part": "104NT-4-R025H42G"
+		},
+		{
+			"mpn": "NMB 04010SS-24N-AT-00 40x40x10 24V fan",
+			"kind": "fan-axial",
+			"sizeMm": [
+				40,
+				40,
+				10
+			],
+			"volts": 24,
+			"amps": 0.046,
+			"buy": [
+				{
+					"supplier": "DigiKey",
+					"url": "https://www.digikey.at/en/products/detail/nmb-technologies-corporation/04010SS-24N-AT-00/6204931",
+					"packQty": 1,
+					"listing": { "maker": "NMB", "part": "04010SS-24N-AT-00" },
+					"listed": { "price": 6.88, "currency": "EUR", "checked": "2026-12-04", "note": "each, ex VAT", "tiers": [{ "min": 1, "max": 9, "price": 6.88 }, { "min": 10, "max": 24, "price": 5.599 }, { "min": 25, "max": 49, "price": 5.1132 }, { "min": 50, "max": 99, "price": 4.7632 }, { "min": 100, "max": 499, "price": 4.6935 }, { "min": 500, "max": null, "price": 4.42784 }], "vat": "ex" }
+				}
+			],
+			"source": {
+				"sizeMm": {
+					"url": "https://www.digikey.at/en/products/detail/nmb-technologies-corporation/04010SS-24N-AT-00/6204931",
+					"where": "\"Fan Tubeaxial 24VDC Square - 40mm L x 40mm H Sleeve 6.7 CFM\"; 10 mm depth from DigiKey short description \"FAN AXIAL 40X10MM 24VDC WIRE\""
+				},
+				"volts": {
+					"url": "https://www.digikey.at/en/products/detail/nmb-technologies-corporation/04010SS-24N-AT-00/6204931",
+					"where": "Voltage - Rated \"24VDC\""
+				},
+				"amps": {
+					"url": "https://www.digikey.at/en/products/detail/nmb-technologies-corporation/04010SS-24N-AT-00/6204931",
+					"where": "Current - Rated \"0.046A\""
+				}
+			},
+			"notes": "Hotend heatsink fan. NMB 4010: sleeve bearing, 3-wire leads with tach, static pressure 47.3 Pa; datasheet https://mm.digikey.com/Volume0/opasdata/d220001/medias/docus/2316/04010SS_Sleeve.pdf. Mechatronics blower: ball bearing, 2-wire leads, datasheet https://www.mechatronics.com/pdf/B5015.pdf. The blower body is 51x51 mm, not the hobby '5015' 50x50 footprint, so a printed duct for a generic 5015 may not fit; check the datasheet outline. Sunon/GDStime/Delta 24V parts were not found on fetchable distributor pages (Sunon 40x10 parts on DigiKey are 5V; LCSC page for a Sunon 24V 4010 returned 'Part not found').",
+			"maker": "NMB",
+			"part": "04010SS-24N-AT-00"
+		},
+		{
+			"mpn": "Mechatronics B5015E24B-BSR 51x51x15 24V blower",
+			"kind": "fan-blower",
+			"sizeMm": [
+				51,
+				51,
+				15.7
+			],
+			"volts": 24,
+			"amps": 0.18,
+			"buy": [
+				{
+					"supplier": "DigiKey",
+					"url": "https://www.digikey.fi/en/products/detail/mechatronics-fan-group/B5015E24B-BSR/5209731",
+					"packQty": 1,
+					"listing": { "maker": "Mechatronics", "part": "B5015E24B-BSR" },
+					"listed": { "price": 10.74, "currency": "EUR", "checked": "2026-12-04", "note": "each, ex VAT", "tiers": [{ "min": 1, "max": 9, "price": 10.74 }, { "min": 10, "max": 24, "price": 8.861 }, { "min": 25, "max": 49, "price": 8.138 }, { "min": 50, "max": 99, "price": 7.6134 }, { "min": 100, "max": 299, "price": 7.1136 }, { "min": 300, "max": null, "price": 6.46247 }], "vat": "ex" }
+				}
+			],
+			"source": {
+				"sizeMm": {
+					"url": "https://www.digikey.fi/en/products/detail/mechatronics-fan-group/B5015E24B-BSR/5209731",
+					"where": "\"Square/Rounded - 51mm L x 51mm H\"; Width \"15.70mm\""
+				},
+				"volts": {
+					"url": "https://www.digikey.fi/en/products/detail/mechatronics-fan-group/B5015E24B-BSR/5209731",
+					"where": "Voltage - Rated \"24VDC\""
+				},
+				"amps": {
+					"url": "https://www.digikey.fi/en/products/detail/mechatronics-fan-group/B5015E24B-BSR/5209731",
+					"where": "Current - Rated \"0.180A\""
+				}
+			},
+			"notes": "Part-cooling blower. NMB 4010: sleeve bearing, 3-wire leads with tach, static pressure 47.3 Pa; datasheet https://mm.digikey.com/Volume0/opasdata/d220001/medias/docus/2316/04010SS_Sleeve.pdf. Mechatronics blower: ball bearing, 2-wire leads, datasheet https://www.mechatronics.com/pdf/B5015.pdf. The blower body is 51x51 mm, not the hobby '5015' 50x50 footprint, so a printed duct for a generic 5015 may not fit; check the datasheet outline. Sunon/GDStime/Delta 24V parts were not found on fetchable distributor pages (Sunon 40x10 parts on DigiKey are 5V; LCSC page for a Sunon 24V 4010 returned 'Part not found').",
+			"maker": "Mechatronics",
+			"part": "B5015E24B-BSR"
+		},
+		{
+			"mpn": "E3D Revo Six 24V 40W",
+			"kind": "hotend",
+			"volts": 24,
+			"heaterW": 40,
+			"maxC": 300,
+			"filamentMm": 1.75,
+			"thermistor": "Semitec 104NT-4-R025H42G",
+			"buy": [
+				{
+					"supplier": "3DJake",
+					"url": "https://www.3djake.com/e3d/revo-six-1",
+					"packQty": 1,
+					"listing": { "maker": "E3D", "part": "Revo Six 24V 40W" },
+					"listed": { "price": 107.99, "currency": "EUR", "checked": "2026-12-04", "note": "each, the Starter kit (0.4 and 0.6 mm nozzles, 40 W HeaterCore), incl. Austrian VAT", "vat": "inc" }
+				},
+				{
+					"supplier": "E3D",
+					"url": "https://e3d-online.com/products/revo-six",
+					"packQty": 1,
+					"listing": { "maker": "E3D", "part": "Revo Six 24V 40W" }
+				}
+			],
+			"source": {
+				"volts": {
+					"url": "https://e3d-online.com/pages/revo-support-40w-104nt-heatercore",
+					"where": "40W 24V HeaterCore"
+				},
+				"heaterW": {
+					"url": "https://e3d-online.com/pages/revo-support-40w-104nt-heatercore",
+					"where": "40W 24V HeaterCore"
+				},
+				"maxC": {
+					"url": "https://e3d-online.com/pages/revo-support-40w-104nt-heatercore",
+					"where": "\"Max Printing Temperature: 300°C\""
+				},
+				"thermistor": {
+					"url": "https://e3d-online.com/pages/revo-support-40w-104nt-heatercore",
+					"where": "\"Temperature sensor type: Thermistor, Semitec 104NT-4-R025H42G\""
+				},
+				"filamentMm": {
+					"url": "https://e3d-online.com/products/revo-six",
+					"where": "product page (Revo Six, a V6 drop-in for 1.75 mm filament), fetched 30 Nov 2026"
+				}
+			},
+			"notes": "A V6 drop-in: Revo nozzles (not V6's) and a HeaterCore on a Molex Micro-Fit 3.0 plug; its thermistor is the same Semitec 104NT-4 (Marlin table 5). The product page publishes no price or stock data (checked 30 Nov 2026).",
+			"maker": "E3D",
+			"part": "Revo Six 24V 40W"
+		},
+		{
+			"mpn": "Bondtech BMG Extruder 1.75mm",
+			"kind": "extruder-drive",
+			"filamentMm": 1.75,
+			"motor": "NEMA 17",
+			"motorShaftMm": 5,
+			"gearRatio": 3,
+			"maker": "Bondtech",
+			"part": "BMG Extruder 1.75mm",
+			"buy": [
+				{
+					"supplier": "MatterHackers",
+					"url": "https://www.matterhackers.com/store/l/bondtech-bmg-extruder/sk/M88WAUL2",
+					"packQty": 1,
+					"listing": { "maker": "Bondtech", "part": "BMG Extruder 1.75mm" },
+					"listed": { "price": 80, "currency": "USD", "checked": "2026-12-04", "note": "each; no motor included (inferred from the listing)", "vat": "ex" }
+				}
+			],
+			"notes": "Dual-drive geared extruder, 3:1, for a NEMA 17 with a 5 mm shaft, 1.75 mm filament, 75 g, 415 E-steps/mm (the listing). MatterHackers' SKU M88WAUL2; Bondtech's own part number isn't on the page (checked 4 Dec 2026).",
+			"source": { "part": { "url": "https://www.matterhackers.com/store/l/bondtech-bmg-extruder/sk/M88WAUL2", "where": "product page: 'Bondtech BMG Extruder - 1.75mm', $80.00, InStock; 'Filament Diameter: 1.75mm Compatible Motor: Nema 17 ... Shaft Diameter: 5mm Gear Ratio: 3:1' (4 Dec 2026)" } }
+		}
+	],
+	"mains": [
+		{
+			"mpn": "IEC C14 inlet, switched, 5x20 mm fuse holder",
+			"kind": "iec-inlet-fused-switched",
+			"standard": "IEC 60320 C14 panel inlet with a 2-pole switch and a 5x20 mm fuse holder, 10 A 250 V",
+			"buy": [],
+			"note": "No readable listing (4 Dec 2026): Schurter DD11.0111.1111 class; DigiKey, Mouser, RS, Bürklin refused automated reads; LCSC's Delta 10C2 page doesn't confirm the switch and fuse holder"
+		},
+		{
+			"mpn": "LITTELFUSE-0218004.MXP 5x20 mm T4A 250 V fuse",
+			"kind": "fuse-5x20-t",
+			"maker": "Littelfuse",
+			"part": "0218004.MXP",
+			"buy": [
+				{
+					"supplier": "LCSC",
+					"url": "https://www.lcsc.com/product-detail/C142750.html",
+					"packQty": 5,
+					"listing": { "maker": "Littelfuse", "part": "0218004.MXP" },
+					"listed": { "price": 0.92, "currency": "USD", "checked": "2026-12-04", "note": "per 5 (the minimum order; USD 0.1847 each at 5-49), 760 in stock", "vat": "ex" }
+				}
+			]
+		},
+		{
+			"mpn": "M4 ring terminal 1.5-2.5 mm²",
+			"kind": "ring-terminal-m4",
+			"standard": "insulated ring terminal, M4 stud, 1.5-2.5 mm² (16-14 AWG)",
+			"buy": [],
+			"note": "No readable listing naming an M4 ring for 1.5-2.5 mm² (4 Dec 2026): LCSC's TE blue rings are 5 mm (#10) studs"
+		}
+	],
+	"thermalCutoffs": [
+		{"mpn": "Cantherm SDF DF100S", "tripC": 100, "holdC": 78, "ratedA": 10, "ratedAcV": 250, "ratedDcV": null, "bodyMm": [10.5, 4.0], "source": {"trip": {"url": "https://datasheet.lcsc.com/datasheet/pdf/830bf4ff30e2c7126668d71e1be210ab.pdf?productCode=C17479167", "where": "Cantherm SDF datasheet (2016/June) p.3 table: DF100S Tf 100 °C, Th 78 °C; Tf tolerance +0/-5 °C"}, "rating": {"url": "https://datasheet.lcsc.com/datasheet/pdf/830bf4ff30e2c7126668d71e1be210ab.pdf?productCode=C17479167", "where": "p.3 Rated Voltage & Current Max.: UL/cUL 250V/10A, VDE 250V/15A; no DC rating given"}, "lcsc": {"url": "https://www.lcsc.com/product-detail/C17423043.html", "where": "LCSC C17423043: SDF DF100S, 10A"}}, "buy": [{"supplier": "LCSC", "url": "https://www.lcsc.com/product-detail/C17423043.html"}]},
+		{"mpn": "Cantherm SDF DF119S", "tripC": 119, "holdC": 95, "ratedA": 10, "ratedAcV": 250, "ratedDcV": null, "bodyMm": [10.5, 4.0], "source": {"trip": {"url": "https://datasheet.lcsc.com/datasheet/pdf/830bf4ff30e2c7126668d71e1be210ab.pdf?productCode=C17479167", "where": "Cantherm SDF datasheet (2016/June) p.3 table: DF119S Tf 119 °C, Th 95 °C; Tf tolerance +0/-5 °C"}, "rating": {"url": "https://datasheet.lcsc.com/datasheet/pdf/830bf4ff30e2c7126668d71e1be210ab.pdf?productCode=C17479167", "where": "p.3 Rated Voltage & Current Max.: UL/cUL 250V/10A, VDE 250V/15A; no DC rating given"}, "lcsc": {"url": "https://www.lcsc.com/product-detail/C17680384.html", "where": "LCSC C17680384: SDF DF119S, 10A"}}, "buy": [{"supplier": "LCSC", "url": "https://www.lcsc.com/product-detail/C17680384.html"}]},
+		{"mpn": "Cantherm SDF DF128S", "tripC": 128, "holdC": 106, "ratedA": 10, "ratedAcV": 250, "ratedDcV": null, "bodyMm": [10.5, 4.0], "source": {"trip": {"url": "https://datasheet.lcsc.com/datasheet/pdf/830bf4ff30e2c7126668d71e1be210ab.pdf?productCode=C17479167", "where": "Cantherm SDF datasheet (2016/June) p.3 table: DF128S Tf 128 °C, Th 106 °C; Tf tolerance +0/-5 °C"}, "rating": {"url": "https://datasheet.lcsc.com/datasheet/pdf/830bf4ff30e2c7126668d71e1be210ab.pdf?productCode=C17479167", "where": "p.3 Rated Voltage & Current Max.: UL/cUL 250V/10A, VDE 250V/15A; no DC rating given"}, "lcsc": {"url": "https://www.lcsc.com/product-detail/C17314340.html", "where": "LCSC C17314340: SDF DF128S, 10A"}}, "buy": [{"supplier": "LCSC", "url": "https://www.lcsc.com/product-detail/C17314340.html"}]},
+		{"mpn": "Cantherm SDF DF144S", "tripC": 144, "holdC": 120, "ratedA": 15, "ratedAcV": 250, "ratedDcV": null, "bodyMm": [10.5, 4.0], "source": {"trip": {"url": "https://datasheet.lcsc.com/datasheet/pdf/830bf4ff30e2c7126668d71e1be210ab.pdf?productCode=C17479167", "where": "Cantherm SDF datasheet (2016/June) p.3 table: DF144S Tf 144 °C, Th 120 °C; Tf tolerance +0/-5 °C"}, "rating": {"url": "https://datasheet.lcsc.com/datasheet/pdf/830bf4ff30e2c7126668d71e1be210ab.pdf?productCode=C17479167", "where": "p.3 Rated Voltage & Current Max.: UL/cUL 250V/10A, VDE 250V/15A; no DC rating given"}, "lcsc": {"url": "https://www.lcsc.com/product-detail/C17244985.html", "where": "LCSC C17244985: SDF DF144S, 15A"}}, "buy": [{"supplier": "LCSC", "url": "https://www.lcsc.com/product-detail/C17244985.html"}]},
+		{"mpn": "Cantherm SDF DF152S", "tripC": 152, "holdC": 128, "ratedA": 15, "ratedAcV": 250, "ratedDcV": null, "bodyMm": [10.5, 4.0], "source": {"trip": {"url": "https://datasheet.lcsc.com/datasheet/pdf/830bf4ff30e2c7126668d71e1be210ab.pdf?productCode=C17479167", "where": "Cantherm SDF datasheet (2016/June) p.3 table: DF152S Tf 152 °C, Th 128 °C; Tf tolerance +0/-5 °C"}, "rating": {"url": "https://datasheet.lcsc.com/datasheet/pdf/830bf4ff30e2c7126668d71e1be210ab.pdf?productCode=C17479167", "where": "p.3 Rated Voltage & Current Max.: UL/cUL 250V/10A, VDE 250V/15A; no DC rating given"}, "lcsc": {"url": "https://www.lcsc.com/product-detail/C17479167.html", "where": "LCSC C17479167: SDF DF152S, 15A"}}, "buy": [{"supplier": "LCSC", "url": "https://www.lcsc.com/product-detail/C17479167.html"}]},
+		{"mpn": "SETfuse U2 115C", "tripC": 115, "holdC": 85, "ratedA": 10, "ratedAcV": 250, "ratedDcV": 60, "bodyMm": [14.0, 4.0], "source": {"trip": {"url": "https://datasheet.lcsc.com/datasheet/pdf/ab4d856e04c803394f0fa0c3352e8418.pdf?productCode=C3032541", "where": "SETsafe spec SET-1001-U-B004 v1.0 p.1 and §6 table: Tf 115 °C, Th 85 °C, Tm 200 °C; Tf tolerance +0/-10 °C (§2.3)"}, "rating": {"url": "https://datasheet.lcsc.com/datasheet/pdf/ab4d856e04c803394f0fa0c3352e8418.pdf?productCode=C3032541", "where": "p.1, §6: 10 A, AC 250 V, DC 60 V (TUV, CCC)"}, "lcsc": {"url": "https://www.lcsc.com/product-detail/C3032541.html", "where": "LCSC C3032541: SETfuse U2 115 °C"}}, "buy": [{"supplier": "LCSC", "url": "https://www.lcsc.com/product-detail/C3032541.html"}]}
 	]
 }

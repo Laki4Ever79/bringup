@@ -156,3 +156,14 @@ test("a board that fails on a capacitor trace past its bound tells the architect
 	const msg = t.turns(t.architect.getId()).find((m) => m.includes("5.84mm"))!
 	assert.match(msg, /ran past its length bound in every layout at this size: the board is too tight around that part\. Grow the outline one step/)
 })
+
+test("a heater-stack board Freerouting couldn't finish: the architect takes the size the build names, not 2 mm", async () => {
+	const t = await drafted()
+	const err = "Freerouting's layout of the heater stack (BED_N, VMOT) could not route at 83×67 mm: 165 connected pins, 2.97 per cm², over the 2.1 a 4-layer board routes in time; next size 99×80 mm\nFreerouting's layout: Freerouting failed: timed out after 900000 ms"
+	t.fail("board", t.state.contract.revision, err)
+	await waitFor(() => t.state.contract.get("outline")!.widthMm === 99)
+	const o = t.state.contract.get("outline")!
+	assert.equal(o.heightMm, 80)
+	assert.equal(o.sizeReason?.kind, "routing")
+	assert.match(t.turns(t.architect.getId()).find((m) => m.includes("next size"))!, /the autorouter running out of room/)
+})

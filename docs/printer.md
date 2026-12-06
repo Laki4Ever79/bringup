@@ -16,9 +16,13 @@ printer's checks (gap 9, `src/cnc/print-checks.ts`, this change). Open, with own
   checks find the heaters' parts by role: `heater-hotend`, `heater-bed` (a logic-level N-MOSFET each) and
   `bed-power-plug` (`PRINTER_ROLES` in src/cnc/print-checks.ts). Until they exist the printer mock shows three
   print-heater violations naming those roles.
-- Firmware (gap 11): waits on the user's yes to clone Marlin. Its Configuration.h writes THERMAL_PROTECTION_HOTENDS and
-  THERMAL_PROTECTION_BED from `cnc.safety.thermalRunaway`, and EXTRUDER_AUTO_FAN_TEMPERATURE from
-  `cnc.safety.hotendFanOnAboveC`. Licence (audit item L1): a Marlin binary we serve needs its source alongside, so the
+- Firmware (gap 11): done (cad, 3 Dec 2026). Marlin 2.1.3 (`npx bringup-mcp setup marlin`, a shallow clone at the
+  tag) builds for the F411 as BOARD_BLACKPILL_CUSTOM with a generated pins file, in environment `bringup_printer`
+  (blackpill_f411ce; the stepper ISR on TIM9, the temperatures on TIM10, the drivers' serial on TIM11, as the F411 has
+  no TIM6/7/14; M500 in the last flash sector). First build, the printer mock's contract with lead-4's heater and fan
+  pins: RAM 19.1%, flash 18.4% (96,688 of 524,288 bytes), 34 s with the STM32 platform already installed. Its
+  Configuration.h writes THERMAL_PROTECTION_HOTENDS and THERMAL_PROTECTION_BED from `cnc.safety.thermalRunaway`, and
+  EXTRUDER_AUTO_FAN_TEMPERATURE from `cnc.safety.hotendFanOnAboveC`. Licence (audit item L1): a Marlin binary we serve needs its source alongside, so the
   gallery pack keeps `firmwareBinaries: false` for the printer.
 - cad: the simulation and the frame (gaps 12-13).
 - The gallery card and the home page (gap 14), after the simulated print.
@@ -39,12 +43,35 @@ printer's checks (gap 9, `src/cnc/print-checks.ts`, this change). Open, with own
   first. It also reuses the CNC's firmware path: a configuration generated from the pin map (Configuration.h and pins
   like grblHAL's map.h), the machinefw build kind, and a Renode run.
 - **A 24 V bed, nothing on mains.** A 180 × 180 mm bed at 24 V: 150 W, 6.25 A (the biggest desktop brick sets it; see the Log, 30 Nov).
-  That needs a MOSFET, copper and a connector sized for it, but no mains wiring, thermal fuse or SSR on a hobbyist's
-  board. A mains bed is out of scope, and the check refuses one.
+  That needs a MOSFET, copper and a connector sized for it, but no mains wiring or SSR on a hobbyist's board. A mains bed
+  is out of scope, and the check refuses one.
+- **A thermal cutoff on the bed (the user's decision, 4 Dec 2026; this page said "no thermal fuse, by choice" before).**
+  The firmware's thermal-runaway protection and the MCU's heater enable (PS_ON) can't stop a bed whose MOSFET failed
+  short if the firmware itself is gone, so the bed carries a one-shot thermal cutoff (TCO): off the board, bonded to the
+  bed's underside, in series with the e-stop button's normally-closed loop (not a bed lead: the loop carries milliamps,
+  where an AC-rated TCO breaking the bed's 6 A of DC can arc and stay shut; lead-2, 4 Dec 2026), so an overheated bed
+  opens the heaters' and the motors' supply even if the bed's MOSFET failed short. Its trip temperature is picked from the bed's top temperature plus a
+  margin (no catalog TCO in range: the printer's check refuses the design), and it is a line in the parts list with that
+  wiring note. On the board, a one-time 10 A fuse sits between the heaters' switched supply and the bed's plug (Littelfuse
+  0451010.MRL, rated 125 V DC: it breaks a shorted bed's current).
+- **Safety review fixes (lead-6, 4 Dec 2026, BRI-118).** The heater and spindle gate drivers' inputs are pulled down (no
+  heater on while the MCU is in reset, its bootloader or being flashed); the MCU opens the heaters' supply on kill (an
+  AO3400A in the heaters' supply switch's gate loop on HEAT_EN, its source on ground, with a second AO3400A stacked above it
+  whose gate comes from the e-stop-switched motor rail, so the e-stop still opens the heaters' supply and no gate sees more
+  than its 12 V, P6; Marlin's PSU_CONTROL); each thermistor gets its own
+  Marlin type (a 100k B3950 is type 11) and an unknown sensor is refused; the heaters' top temperatures are bounded
+  (hotend 150-300 °C, bed 40-120 °C); the hotend's plug is checked against its current rating.
+- **What the e-stop path now relies on (lead-6's re-read, 4 Dec 2026).** The button's hardware hold on the heaters goes
+  through the motors' switch Q2: with Q2 failed short only the firmware path is left (ESTOP_TRIP to Marlin's kill, Q8
+  off). The heaters' switch opens once VMOT_SW has decayed, which with idle drivers and no bleed resistor may take about a
+  second (an estimate); the firmware path is immediate. **Build note:** the e-stop loop runs out to the bed's thermal
+  cutoff, and a loop wire shorted to the frame bypasses both the cutoff and the button without a sign: route it away from
+  the frame and its moving parts, and before the first heat-up test the button and the loop (heaters' supply off when
+  pressed).
 - **The STM32F411 (catalog/mcu/stm32f411ceu6.json), the CNC's MCU.** A printer needs about 22 GPIOs: 4 × STEP/DIR, the
   drivers' enable and UART, 3 limits/probe, 2 heater PWMs, 2 thermistor ADCs, 2 fans, the LED, and the runout sensor. The
   F411's 48-pin package has enough, and its Renode path (the STM32F412 model) is proven. Fallback: the STM32F446RET6 (64
-  pins). Whether Marlin has an F411 board env, or needs one written like grblHAL's, is to confirm on the clone.
+  pins). Marlin has no F411 board env: Bringup adds its own (`bringup_printer`, above).
 
 ## What the CNC kind already gives (reused, not rebuilt)
 
@@ -139,3 +166,19 @@ Each failure on the way, with its general fix.
   Warnings wake nobody. The bed's watts agree on 150 W everywhere (the test printer said 180). For lead-4: the AO4468 fails
   as the bed's switch (6.25 A over 5.95 A, and ~141 °C junction), and passes for the hotend only behind a 5 V gate driver.
   Note for gap 10 (lead-4): the bed's copper is the board's own track-width check, sized for 6.25 A, not this change's.
+- 4 Dec (BRI-141 phase 2b): the hotend's 40 W came from the design table, not from the brief. `cnc.hotend.watts` is now
+  the most the hotend may draw (the brick and the MOSFET are sized for it); the parts list takes the cheapest hotend
+  meeting the volts and top temperature, so the E3D V6 (30 W, $69.13 listed) instead of the Revo Six (40 W, $116.92),
+  its why saying "slower heat-up than 40 W". A design that states `heatUpS` (seconds to the print temperature) or
+  `flowMm3S` gets a floor from `hotendMinWatts` (an estimate: ~12 J/K, ~8 W loss, ~0.4 W per mm³/s), e.g. 215 °C in
+  90 s needs ≥ 34 W, so the Revo.
+- 4 Dec (BRI-141 phase 2b, the user's "Offer both"): `cnc.input.kind` is `"dc-brick"` (the default, no mains wiring)
+  or `"enclosed-psu"`: Mean Well's LRS-350-24 (24 V 14.6 A, ±1.0 %, 215 x 115 x 30 mm, a 115/230 VAC switch; its spec
+  of 2025-09-12) on the board's KF301-5.0-2P screw terminal (17 A), with a fused, switched IEC C14 inlet, two T4A fuses
+  and two earth ring lugs in the parts list and the guide's mains steps, MAINS_SAFETY on its line. The cost check holds
+  it (supply-choice, to the mechanics agent) unless the brief names mains wiring or the cheapest build, or a budget
+  needs the saving. Listed 4 Dec: the supply $20.33 at LCSC against the brick's $102.64; the inlet and the M4 earth lug
+  have no readable listing yet, so the saving isn't computed (and over-budget can't offer it) until they do. The KF301's
+  hole and pad sizes are an estimate (check the drawing before ordering); it routed once on 4 Dec: the CNC fixture with
+  J2 a KF301 at 82 x 67 mm, 4 layers, DRC 0 errors 0 unconnected (1721 s). A design whose input isn't the screw terminal
+  gets supply-terminal (to the parts agent, which the scripted one answers by swapping J2).

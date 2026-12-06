@@ -2,13 +2,13 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symli
 import { recordRoutingFailure, ROUTING_FAILURE } from "../contract/space.ts"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { boardParts, noCopperUnder, capPaths, circuitFromContract, debugPort, layoutBoard, testPoints, LDO_FROM_USB_MM, moduleBlocked, moduleFreedAlongEdges, placeParts, planeRails, boardLayers, forgetLayerShortfall, recordLayerShortfall, routedWidths, DEFAULT_TRACE_MM, unreachableCaps, wideTracks, type PlacementOptions } from "../codegen/circuit.ts"
+import { boardParts, noCopperUnder, capPaths, circuitFromContract, debugPort, layoutBoard, testPoints, LDO_FROM_USB_MM, moduleBlocked, moduleFreedAlongEdges, placeParts, planeRails, boardLayers, heaterStack, stackRetrySize, STACK_ROUTED_PINS_PER_CM2, HEATER_STACK, forgetLayerShortfall, recordLayerShortfall, routedWidths, DEFAULT_TRACE_MM, unreachableCaps, wideTracks, type PlacementOptions } from "../codegen/circuit.ts"
 import { connectorClashes, pinPartsMissing, pinsWithoutMcu, WAITING_ON_CONTRACT, type BoardArtifact } from "../contract/consistency.ts"
 import type { ContractSnapshot } from "../contract/types.ts"
 import { holesFromCircuitJson, netsFromCircuitJson, partsFromCircuitJson, placementsFromCircuitJson } from "./board-nets.ts"
 import { kicadCli, toolPath, type Env } from "./env.ts"
 import { FAB_RULES, runDrc, BODY_KEEPOUT, type BodyCopper, type DrcSummary } from "./drc.ts"
-import { bodyKeepouts, freeroute, freeroutingAvailable, FREEROUTING_MISSING } from "./freerouting.ts"
+import { bodyKeepouts, freeroute, freeroutingAvailable, FREEROUTING_MISSING, heaterStackNeedsFreerouting, KICAD_JOINED, kicadJoinedRefused } from "./freerouting.ts"
 import { narrowNets, netCopper } from "./track-widths.ts"
 import { bodyBox, keepoutBoxes, nudgeVias, viasInPads, type Box } from "./via-edge.ts"
 import { alternatePinLabels, hideReferences, pinLabelsToFab, raiseSilkText } from "./silk.ts"
@@ -92,7 +92,7 @@ async function buildBoardTimed(env: Env, dir: string, s: ContractSnapshot, revis
 				throw new Error(`${message}\non 4 layers the board failed to route: ${four.drc!.unconnected} connection(s) left unconnected`)
 			}
 		}
-		if (o && sizeFailure(message)) recordRoutingFailure(s, o.widthMm, o.heightMm)
+		if (o && (sizeFailure(message) || message.startsWith(TWO_LAYER_TIMEOUT))) recordRoutingFailure(s, o.widthMm, o.heightMm)
 		throw error
 	}
 	// A 4-layer try that fails keeps the 2-layer board (its findings stand): for rails short on copper only. A board with
@@ -141,7 +141,13 @@ export function unrouted(s: ContractSnapshot, left: number, four: unknown): Erro
 // Freerouting to route it. There the 4-layer retry has tscircuit's same bound and the same placement, and it never
 // built (14 of 14 retries over six mock and real rover runs, 85 s each, 27 Nov 2026). With Freerouting it does: the
 // CNC's bound failures route there on 4 layers.
+// A 2-layer board Freerouting couldn't finish within its time: tscircuit's layouts don't route what Freerouting couldn't,
+// so the build goes straight to 4 layers (BRI-108). cnc3-real in the printer-safety board-pass (4 Dec 2026): its 2-layer
+// Freerouting try timed out at 900 s, four tscircuit layouts failed after it ("over 50 traces remaining"), and only then
+// did 4 layers route it clean in 212 s: 1276 s where 401 s had been. Worded as a routing failure ("could not route").
+export const TWO_LAYER_TIMEOUT = "Freerouting timed out on 2 layers: the board could not route in time"
 export function retryOnFour(message: string, freerouting: boolean): boolean {
+	if (message.startsWith(TWO_LAYER_TIMEOUT)) return freerouting
 	// Every layout failed only on vias the router dropped on pads, none slid clear (no Freerouting to route it either,
 	// the free tier): on 4 layers the router has other ways round, and the board doesn't grow (lead-4, 29 Nov 2026).
 	if (onlyViaOnPad(errorLinesOf(message))) return true
@@ -161,6 +167,9 @@ async function buildBoardAt(env: Env, dir: string, s: ContractSnapshot, revision
 	const missing = pinPartsMissing(s)
 	if (missing.length > 0) throw new Error(`waiting on the contract: ${missing.map((m) => `${m.signal} goes to ${m.ref}.${m.pin}`).join(", ")}, but there is no part ${[...new Set(missing.map((m) => m.ref))].join(", ")} yet; the board is built once it is there`)
 	if (!env.tsci) throw new Error("tscircuit build failed: tsci is not installed (tools/node)")
+	// A printer's heater stack (heaterStack, 4 layers) is laid only on the Freerouting path: without the jar, no board.
+	const stack = heaterStack(s).map((h) => h.net)
+	if (stack.length && !freeroutingAvailable(env.root)) throw new Error(heaterStackNeedsFreerouting(stack))
 	// tscircuit treats the nearest package.json as its project: inside this repo it would look for
 	// react in our node_modules and write to the repo's dist/. Build outside any project, then copy.
 	// tscircuit's autorouter occasionally drops a via onto a pad for one particular geometry; nudging the
@@ -260,7 +269,7 @@ async function buildBoardAt(env: Env, dir: string, s: ContractSnapshot, revision
 				mkdirSync(dir, { recursive: true })
 				writeFileSync(join(dir, `layout-${tried}-freerouting.log`), String(error instanceof Error ? error.message : error))
 				// What it was given and what it routed, to see which connections it left (board.dsn, board.ses, its output).
-				for (const f of ["board.dsn", "board.ses", "freerouting.log"]) if (existsSync(join(work, f))) cpSync(join(work, f), join(dir, `layout-${tried}-${f}`))
+				for (const f of ["board.dsn", "board.ses", "freerouting.log", "board-plane.dsn", "board-plane.ses", "dsn.log", "dsn-plane.log", "freerouting-pass-tracks.log", "freerouting-pass-plane.log", "ses.log", "pre-ses.kicad_pcb"]) if (existsSync(join(work, f))) cpSync(join(work, f), join(dir, `layout-${tried}-${f}`))
 				freeroutingError = error instanceof Error ? error.message.replaceAll(out, dir) : String(error)
 			} finally {
 				rmSync(work, { recursive: true, force: true })
@@ -272,13 +281,29 @@ async function buildBoardAt(env: Env, dir: string, s: ContractSnapshot, revision
 	// A net wider than a track reaching a pin (a servo rail's 2.4 mm) routes at width only in Freerouting, which necks it
 	// down at the pins: such a board goes there first too.
 	timing.add("plan layouts", clock() - tPlan)
-	if ((routerOrder() === "freerouting-first" || wideTracks(s).length) && fitting.length) await viaFreerouting([fitting[0]], routerOrder() === "freerouting-first" ? "freerouting first (BRINGUP_ROUTER)" : `a net wider than a track: ${wideTracks(s).map(([n]) => n).join(", ")}`)
+	if ((routerOrder() === "freerouting-first" || wideTracks(s).length || stack.length) && fitting.length) await viaFreerouting([fitting[0]], routerOrder() === "freerouting-first" ? "freerouting first (BRINGUP_ROUTER)" : stack.length ? `the heater stack, laid only by Freerouting: ${heaterStack(s).map((h) => `${h.net} ${h.amps} A on a ${h.widthMm} mm B.Cu corridor over In2, vias every ${HEATER_STACK.viaPitchMm} mm along it and ${h.vias} at its drain pads`).join("; ")}` : `a net wider than a track: ${wideTracks(s).map(([n]) => n).join(", ")}`)
+	if (!best && !stack.length && freeroutingError && /timed out/.test(freeroutingError) && boardLayers(s).layers === 2) throw new Error(`${TWO_LAYER_TIMEOUT} (${freeroutingError})`)
+	// The heater stack's board is Freerouting's or none: a tscircuit layout would carry the heater current without it.
+	// Unrouted at this size (Freerouting's 900 s cap, or connections left): a routing failure like any other, recorded so the
+	// size search and the architect move on, with the next size from the board's pin density (stackRetrySize). Read as
+	// a plain build failure, nothing grew the board and printer mocks 1 and 2 stalled at r12 (4 Dec 2026).
+	if (stack.length && !best) {
+		const o = s.values.outline
+		const next = o && freeroutingError && /timed out|unrouted/.test(freeroutingError) ? stackRetrySize(s) : null
+		if (o && next) {
+			recordRoutingFailure(s, o.widthMm, o.heightMm)
+			throw withFreerouting(new Error(`Freerouting's layout of the heater stack (${stack.join(", ")}) could not route at ${o.widthMm}×${o.heightMm} mm: ${next.why}; next size ${next.widthMm}×${next.heightMm} mm`))
+		}
+		// Sparse enough and still unrouted: something on the board blocks those connections, which a bigger board keeps.
+		if (o && freeroutingError && /timed out|unrouted/.test(freeroutingError)) throw withFreerouting(new Error(`Freerouting's layout of the heater stack (${stack.join(", ")}) didn't finish at ${o.widthMm}×${o.heightMm} mm, though its pin density is under the ${STACK_ROUTED_PINS_PER_CM2} per cm² a 4-layer board routes in time: a larger board won't help`))
+		throw withFreerouting(new Error(`Freerouting's layout of the heater stack (${stack.join(", ")}) didn't build`))
+	}
 	// Every layout out of reach: Freerouting alone, on the nearest one.
 	if (reachError) {
 		await viaFreerouting(fitting, `every layout leaves a pin capacitor out of reach: ${unreachableCaps(s, fitting[0])[0] ?? ""}`)
 		if (!best) throw withFreerouting(reachError)
 	}
-	for (const placement of reachError ? [] : withPort ? [...fitting, ...fitting.map((p) => ({ ...p, debugPort: false as const }))] : fitting) {
+	for (const placement of reachError || stack.length ? [] : withPort ? [...fitting, ...fitting.map((p) => ({ ...p, debugPort: false as const }))] : fitting) {
 		if (best && best.errors === 0) break
 		// A couple of tscircuit layouts not clean (built with DRC errors, or failed): Freerouting routes the best one's
 		// placement (the first when none built), before more layouts are tried. Measured
@@ -450,7 +475,7 @@ async function buildIn(env: Env, work: string, s: ContractSnapshot, revision: nu
 	if (Object.keys(sizes).length && existsSync(kicadPcb)) await timing.time("body keepouts", () => bodyKeepouts(env.root, work, "dist/board/kicad/board.kicad_pcb", sizes))
 	// Placed only: Freerouting routes it (src/tools/freerouting.ts).
 	if (placement.routingDisabled && build.code === 0 && existsSync(circuitPath)) {
-		const why = await timing.time("freerouting", () => freeroute(env.root, work, "dist/board/kicad/board.kicad_pcb", new Map([...routedWidths(s, true)].filter(([n]) => !planeRails(s).includes(n))), boardLayers(s).layers === 4))
+		const why = await timing.time("freerouting", () => freeroute(env.root, work, "dist/board/kicad/board.kicad_pcb", new Map([...routedWidths(s, true)].filter(([n]) => !planeRails(s).includes(n))), boardLayers(s).layers === 4, heaterStack(s).map((h) => ({ ...h, viaPitchMm: HEATER_STACK.viaPitchMm }))))
 		if (existsSync(join(work, "freerouting.log"))) for (const [k, t] of freeroutingPhases(readFileSync(join(work, "freerouting.log"), "utf8"))) timing.add(k, t.ms, t.n)
 		if (why) {
 			writeFileSync(join(dir, "build.log"), build.stdout + "\n" + build.stderr)
@@ -527,6 +552,16 @@ async function buildIn(env: Env, work: string, s: ContractSnapshot, revision: nu
 		drc = waiveBodyCopper(drc, (s.values.parts ?? []).filter((p) => p.ref in sizes).map((p) => ({ ref: p.ref, mpn: p.mpn ?? "", ...(p.role ? { role: p.role } : {}) })))
 		// Beside drc.json, for run_summary (it reads the board's folder).
 		if (drc.bodyCopper) writeFileSync(join(work, "body-copper.json"), JSON.stringify(drc.bodyCopper))
+	}
+	// Freerouting's unrouted count overruled by KiCad's (freerouting.ts KICAD_JOINED): it stands only with the DRC clean of
+	// shorts, clearance errors and unconnected items; otherwise the layout fails with Freerouting's reason, as before.
+	const joined = join(work, KICAD_JOINED)
+	if (existsSync(joined)) {
+		const refused = kicadJoinedRefused(drc)
+		if (refused) {
+			writeFileSync(join(dir, "build.log"), build.stdout + "\n" + build.stderr)
+			throw new Error(`tscircuit build failed (exit 1):\nFreerouting: ${readFileSync(joined, "utf8")} (${refused})`)
+		}
 	}
 	// A build tscircuit refused only for a via on a pad counts when the via fix-ups left it clean; with any DRC error left
 	// it fails as tscircuit said, as before: kept as the best board so far, its placement steered Freerouting away from

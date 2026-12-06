@@ -62,7 +62,9 @@ export function resolveProvider(env: Env = process.env): Provider | null {
 // What is missing for the chosen provider, in words a user can act on; null when it can run.
 export function providerProblem(env: Env = process.env): string | null {
 	const named = (env.BRINGUP_AI ?? env.BRINGUP_PROVIDER)?.trim()
-	if (named && !PROVIDERS[named]) return `BRINGUP_AI=${named} is not a provider ${PRODUCT} knows: use one of ${Object.keys(PROVIDERS).join(", ")}`
+	// The value is said back only when it looks like an id (K1): a key pasted into BRINGUP_AI would otherwise reach
+	// Studio in a refusal, the MCP server's answers, doctor and ask.
+	if (named && !PROVIDERS[named]) return `BRINGUP_AI${/^[a-z][a-z-]{0,23}$/.test(named) ? `=${named}` : " (its value isn't shown: it doesn't look like a provider name)"} is not a provider ${PRODUCT} knows: use one of ${Object.keys(PROVIDERS).join(", ")}`
 	const p = resolveProvider(env)
 	if (!p) return `no AI is configured: set BRINGUP_AI to one of ${Object.keys(PROVIDERS).join(", ")} and that provider's key (for example OPENAI_API_KEY, ANTHROPIC_API_KEY, GEMINI_API_KEY or OPENROUTER_API_KEY), or run a local model with BRINGUP_AI=ollama`
 	if (p.keyVar && !p.local && !set(env[p.keyVar])) return `${p.label} needs ${p.keyVar}${p.signup ? ` (get one at ${p.signup})` : ""}`

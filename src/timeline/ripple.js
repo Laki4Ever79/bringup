@@ -224,6 +224,8 @@ export function mergeRipples(live, file, t0) {
 		if (!f) return r
 		const out = { ...r, atMs: abs(f.atMs) ?? r.atMs, fieldsChanged: f.fieldsChanged ?? r.fieldsChanged, woke: f.woke ?? r.woke, checked: f.checked ?? r.checked, stayedIdle: f.stayedIdle ?? r.stayedIdle, violationsPeak: f.violationsPeak ?? r.violationsPeak, reviewFollowUps: f.reviewFollowUps ?? r.reviewFollowUps }
 		// The file has no "reading": a live reader stays one until the file says it woke.
+		// The bought parts before → after (BRI-141), as the run wrote it.
+		if (f.cost) out.cost = f.cost
 		out.reading = typeof f.consistentAtMs === "number" ? [] : r.reading.filter((k) => !(f.woke ?? []).includes(k))
 		out.checked = out.checked.filter((k) => !out.reading.includes(k))
 		if (typeof f.consistentAtMs === "number") Object.assign(out, { consistentAtMs: abs(f.consistentAtMs), durationMs: f.durationMs, state: "consistent", working: [] })

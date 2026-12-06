@@ -10,6 +10,7 @@ import { renodePath } from "./renode.ts"
 import { QEMU_BINS } from "./qemu.ts"
 import { popplerAvailable } from "../learn/docs.ts"
 import { imagePresent, mountDirs, toolchainImage, writeShims } from "./toolchain.ts"
+import { envPath } from "../env/paths.ts"
 
 export const KICAD_IMAGE = "kicad/kicad:10.0"
 
@@ -45,7 +46,7 @@ const WIN = process.platform === "win32"
 export const BIN = { tsci: WIN ? "tsci.cmd" : "tsci" } as const
 export const VENV = { python: WIN ? ".venv/Scripts/python.exe" : ".venv/bin/python", pio: WIN ? ".venv/Scripts/pio.exe" : ".venv/bin/pio" } as const
 
-export const bringupHome = (): string => process.env.BRINGUP_HOME ?? join(homedir(), ".bringup")
+export const bringupHome = (): string => envPath("BRINGUP_HOME") ?? join(homedir(), ".bringup")
 // A tool's path in the repo, else in the tools home; null when neither has it.
 export function toolAt(root: string, rel: string): string | null {
 	for (const base of [root, bringupHome()]) if (existsSync(join(base, rel))) return join(base, rel)

@@ -9,12 +9,17 @@ import { spawn } from "node:child_process"
 import { homedir, hostname } from "node:os"
 import { dirname, join } from "node:path"
 import { printable } from "./safe-text.ts"
+import { envPath } from "../env/paths.ts"
 
 // Studio's address. No public domain is settled yet (26 Nov 2026), so there is no default: a guessed domain could send
 // someone's pairing to a server that isn't ours. BRINGUP_STUDIO_URL or `bringup login --url` names it.
+// Said on every door that links a machine (connect, login, the MCP's studio_login), before the address to approve at
+// (lead-2, 3 Dec 2026), and again once per machine on the first sync on Free (client.ts): its designs are public.
+export const PUBLIC_NOTICE = `Your designs on ${STUDIO} Free are public: anyone can see their files, 3D and simulation. Your brief, change requests and agent logs stay private; the design's title (which you can edit) is public. Someone you send a share link sees the design as a teammate would. Go Private to keep a design private.`
+
 export const STUDIO_URL: string | null = process.env.BRINGUP_STUDIO_URL ?? null
 
-export const tokenPath = (): string => process.env.BRINGUP_STUDIO_TOKEN_FILE ?? join(homedir(), ".bringup", "studio.json")
+export const tokenPath = (): string => envPath("BRINGUP_STUDIO_TOKEN_FILE") ?? join(homedir(), ".bringup", "studio.json")
 
 export interface StudioToken {
 	url: string
@@ -41,7 +46,7 @@ export const clampPoll = (v: unknown): number => (typeof v === "number" && Numbe
 export const safeAccount = (v: unknown): string | null => (v === undefined || v === null ? "" : printable(v, ACCOUNT_MAX))
 
 // A body read with a byte cap: the declared length first, then a counter while reading. Throws past max.
-async function cappedJson(res: Response, max: number, what: string): Promise<Record<string, unknown>> {
+export async function cappedJson(res: Response, max: number, what: string): Promise<Record<string, unknown>> {
 	const declared = Number(res.headers.get("content-length"))
 	const tooBig = () => new Error(`${what}'s answer is over ${Math.round(max / 1024)} KB, more than a pairing needs: refused`)
 	if (Number.isFinite(declared) && declared > max) {
@@ -145,6 +150,8 @@ export async function login(url: string, open: (u: string) => void, opts: { fetc
 	const code = typeof p.userCode === "string" && /^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(p.userCode) ? p.userCode : null
 	if (!code || typeof p.deviceCode !== "string" || !DEVICE_CODE_SHAPE.test(p.deviceCode)) throw new Error(`${STUDIO} at ${base} answered a pairing this version doesn't understand`)
 	const verify = approvalUrl(base, code)
+	// Before the address to approve at: what linking means on Free.
+	say(PUBLIC_NOTICE)
 	say(`Open ${verify ?? `${base}/pair`} and enter the code ${code} to connect this machine to ${STUDIO}.`)
 	if (verify) open(verify)
 	else say(`(Not opened by itself: ${base} isn't https. Open it yourself only if you trust it.)`)

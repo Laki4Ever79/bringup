@@ -1,0 +1,46 @@
+{
+	"_about": "DELI DLL-5566-4A Mini-Fit style (4.2 mm) 2x2 vertical header (LCSC C22365700), through hole: the printer's heated-bed plug, two contacts a side. Millimetres, top view, origin at the centre of the four pins, y up. Source: the maker's drawing DL42003 (DLL-5566)-A rev A (datasheet.lcsc.com/datasheet/pdf/0cdeea283c76abe596cbc0c4acf3f98e.pdf, page 10), PCB LAYOUT: \u00d81.4 \u00b10.05 holes at 4.2 \u00b10.1 pitch, the two rows 5.5 \u00b10.1 apart; pads 2.2 mm (a 0.4 mm ring), as dll5566-6a.json. Pins 1-2 one row, 3-4 the other. Body from the same page's table: A = 4.2, B = 9.6 mm for 4 circuits, 9.8 \u00b10.4 mm deep, centred on the pins; no peg holes. The same tight pin-in-hole fit as the 2x3 (pin tail 1.14 x 0.7 mm).",
+	"pads": [
+		{
+			"pin": 1,
+			"maker": "1",
+			"shape": "circle",
+			"x": -2.1,
+			"y": 2.75,
+			"outer": 2.2,
+			"hole": 1.4
+		},
+		{
+			"pin": 2,
+			"maker": "2",
+			"shape": "circle",
+			"x": 2.1,
+			"y": 2.75,
+			"outer": 2.2,
+			"hole": 1.4
+		},
+		{
+			"pin": 3,
+			"maker": "3",
+			"shape": "circle",
+			"x": -2.1,
+			"y": -2.75,
+			"outer": 2.2,
+			"hole": 1.4
+		},
+		{
+			"pin": 4,
+			"maker": "4",
+			"shape": "circle",
+			"x": 2.1,
+			"y": -2.75,
+			"outer": 2.2,
+			"hole": 1.4
+		}
+	],
+	"holes": [],
+	"body": {
+		"w": 9.6,
+		"h": 9.8
+	}
+}

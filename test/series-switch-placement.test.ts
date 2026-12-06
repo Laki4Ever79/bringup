@@ -5,7 +5,7 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
-import { forgetLayerShortfall, layoutBoard, powerPlaneRegions, recordLayerShortfall, supplyWidths } from "../src/codegen/circuit.ts"
+import { boardLayers, forgetLayerShortfall, layoutBoard, powerPlaneRegions, recordLayerShortfall, supplyWidths } from "../src/codegen/circuit.ts"
 
 const run3 = () => {
 	const s = JSON.parse(readFileSync(new URL("./fixtures/cnc3-real-rev28.json", import.meta.url), "utf8"))
@@ -44,18 +44,40 @@ test("the printer's switched motor rail is one region of the power layer at any 
 
 // The build tries 2 layers first and measures the need for 4 outside the contract (recordLayerShortfall): the layout made
 // on 2 layers (no power layer, nothing to check) was cached and reused for the 4-layer build, so the printer's island
-// came back in all three real builds. The measured layer count is part of the layout's cache key.
+// came back in all three real builds. The measured layer count is part of the layout's cache key. A printer with a heater
+// stack is on 4 layers from its estimate since 3 Dec 2026 (boardLayers), so the CNC, estimated at 2, shows it now.
 test("a layout made before the board was measured to need 4 layers isn't reused for the 4-layer build", () => {
-	const s0 = JSON.parse(readFileSync(new URL("./fixtures/printer-mock-rev11.json", import.meta.url), "utf8"))
-	const s = { ...s0, values: { ...s0.values, outline: { ...s0.values.outline, widthMm: 100, heightMm: 80, layers: undefined } } }
-	const onTwo = layoutBoard(s).parts.find((p) => p.ref === "Q2")!
+	const p0 = JSON.parse(readFileSync(new URL("./fixtures/printer-mock-rev11.json", import.meta.url), "utf8"))
+	const printer = { ...p0, values: { ...p0.values, outline: { ...p0.values.outline, widthMm: 100, heightMm: 80, layers: undefined } } }
+	assert.equal(boardLayers(printer).layers, 4, "the printer's heater stack puts it on 4 layers before any build")
+	const s0 = JSON.parse(readFileSync(new URL("./fixtures/cnc-81x66.json", import.meta.url), "utf8"))
+	const s = { ...s0, values: { ...s0.values, outline: { ...s0.values.outline, layers: undefined } } }
+	assert.equal(boardLayers(s).layers, 2)
+	// The whole layout, not one part: which parts move depends on the board (Q2 stayed put once the spindle driver's input
+	// got its pull-down, 4 Dec 2026).
+	const at = (l: ReturnType<typeof layoutBoard>) => l.parts.map((p) => `${p.ref}@${p.x},${p.y}`).join(" ")
+	const onTwo = at(layoutBoard(s))
 	recordLayerShortfall(s, "the board didn't route on 2 layers (test)")
 	try {
-		const onFour = layoutBoard(s).parts.find((p) => p.ref === "Q2")!
-		assert.notDeepEqual([onFour.x, onFour.y], [onTwo.x, onTwo.y], "re-laid out once measured")
+		assert.notEqual(at(layoutBoard(s)), onTwo, "re-laid out once measured")
 		const regions = powerPlaneRegions(s)
 		for (const net of ["VMOT", "VMOT_SW"]) assert.equal(regions.filter((r) => r.net === net).length, 1, net)
 	} finally {
 		forgetLayerShortfall(s)
 	}
+})
+
+test("printer mock 3 at 100×80: the e-stop's way out kept clear of the heater switch's parts, every power rail whole on In2", async () => {
+	// The brick's J2 in a corner: the heater switch Q7 with its fuse and plugs, and the buck U8 behind them, landed beside the
+	// e-stop Q2's drain, and VMOT_SW was an island of In2 in every layout of printer mock 3 (4 Dec 2026).
+	const { layoutBoard, powerPlaneRegions } = await import("../src/codegen/circuit.ts")
+	const s = JSON.parse(readFileSync(new URL("./fixtures/printer-mock3-rev11.json", import.meta.url), "utf8"))
+	const l = layoutBoard(s)
+	const regions = powerPlaneRegions(s, new Map(l.parts.map((b) => [b.ref, b])), l.antennaZone ?? null)
+	for (const net of ["VMOT", "VMOT_SW", "BED_P", "BED_N", "VHEAT_SW", "HOTEND_N"]) assert.equal(regions.filter((r) => r.net === net).length, 1, net)
+	assert.ok(!l.parts.some((b) => b.ref.startsWith("~")), "no keep box left among the parts")
+	// The keep box comes out of the middle of the placed list: the placer's fit index is rebuilt, or the parts placed after
+	// it overlap (printer mock 4, 4 Dec 2026: D8 on Q3, Q4 on JX2, 18 box overlaps).
+	const over = l.parts.flatMap((a, i) => l.parts.slice(i + 1).filter((b) => Math.abs(a.x - b.x) < (a.w + b.w) / 2 - 0.01 && Math.abs(a.y - b.y) < (a.h + b.h) / 2 - 0.01).map((b) => `${a.ref}/${b.ref}`))
+	assert.deepEqual(over, [])
 })

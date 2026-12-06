@@ -42,7 +42,19 @@ export interface Ripple {
 	// Proposals the contract or change control refused while the request was being met, each with its reason: a request
 	// that changed nothing says why ("the chassis can't change size that way: ... at most 96 mm wide").
 	refused: { field: string; by: string; reason: string }[]
+	// The design's bought parts before the request and once it was met (BRI-141 phase 3): the cost field's totals as code
+	// priced them (contract.changed for "cost" carries the priced value). Absent on a design with no cost field.
+	// Each side's unpriced lines ("item: mpn"): a difference is only given when both sides leave the same lines unpriced.
+	cost?: { beforeUsd: number | null; afterUsd: number | null; beforeUnpriced: string[]; afterUnpriced: string[] }
 }
+
+// The priced total a cost change carried (src/tools/cost.ts Cost.totalUsd) and its unpriced lines, or undefined for any
+// other event.
+type CostPoint = { usd: number | null; unpriced: string[] }
+const costTotal = (e: TraceEvent): CostPoint | undefined =>
+	e.type === "contract.changed" && e.payload?.field === "cost"
+		? { usd: e.payload.after?.totalUsd ?? null, unpriced: ((e.payload.after?.unpriced ?? []) as { item: string; mpn: string }[]).map((u) => `${u.item}: ${u.mpn}`).sort() }
+		: undefined
 
 // Every build, a robot's chassis and simulated drive included (docs/mechanics.md).
 const KINDS: ArtifactKind[] = ALL_KINDS
@@ -149,7 +161,11 @@ export function changeRipples(trace: TraceEvent[]): Ripple[] {
 		const participants = RIPPLE_PARTICIPANTS.filter((p) => shown.has(p))
 		// Each distinct refusal once (an agent retrying the same value is refused the same way).
 		const refused = [...new Map(own.filter((e) => e.type === "change.refused").map((e) => [`${e.payload.field}|${e.payload.reason}`, { field: String(e.payload.field), by: String(e.payload.by), reason: String(e.payload.reason) }])).values()]
-		return { ...ripple(own, trace[start], startMs, (lastCheck ? blockingCount(lastCheck.payload.violations) : 1) === 0, written, participants), reviewFollowUps: { fieldsChanged: followFields, rounds }, refused }
+		const lastCost = (es: TraceEvent[]) => es.map(costTotal).findLast((t) => t !== undefined)
+		const beforeUsd = lastCost(trace.slice(0, start)), afterUsd = lastCost(own)
+		const a = afterUsd ?? beforeUsd
+		const cost = beforeUsd === undefined && afterUsd === undefined ? {} : { cost: { beforeUsd: beforeUsd?.usd ?? null, afterUsd: a?.usd ?? null, beforeUnpriced: beforeUsd?.unpriced ?? [], afterUnpriced: a?.unpriced ?? [] } }
+		return { ...ripple(own, trace[start], startMs, (lastCheck ? blockingCount(lastCheck.payload.violations) : 1) === 0, written, participants), reviewFollowUps: { fieldsChanged: followFields, rounds }, refused, ...cost }
 	})
 }
 

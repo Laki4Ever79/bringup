@@ -313,8 +313,8 @@ async function verifyField(field: FieldName, value: unknown, ctx: VerifyContext,
 				// The rebuilt artifact against the edited contract, compared with today's artifact against today's contract.
 				const only = { [kind]: r.artifact } as Artifacts
 				const was = (ctx.artifacts as Record<string, unknown>)[kind] ? ({ [kind]: (ctx.artifacts as Record<string, unknown>)[kind] } as Artifacts) : {}
-				const before = new Set(blocking(checkConsistency(ctx.snapshot, was, ctx.brief)).map(key))
-				for (const v of blocking(checkConsistency(edited, only, ctx.brief))) if (!before.has(key(v)) && !broke.some((b) => key(b) === key(v))) broke.push({ kind: v.kind, message: v.message, fields: v.fields })
+				const before = new Set(blocking(checkConsistency(ctx.snapshot, was, ctx.brief, { whatIf: true })).map(key))
+				for (const v of blocking(checkConsistency(edited, only, ctx.brief, { whatIf: true }))) if (!before.has(key(v)) && !broke.some((b) => key(b) === key(v))) broke.push({ kind: v.kind, message: v.message, fields: v.fields })
 			}
 		} catch (error) {
 			const message = error instanceof Error ? error.message : String(error)

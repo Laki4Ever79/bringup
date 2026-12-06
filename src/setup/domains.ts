@@ -10,18 +10,18 @@ import { gitArgs } from "../runner/git.ts"
 import { PRODUCT } from "../brand/names.js"
 import { spawn } from "node:child_process"
 import { createHash } from "node:crypto"
-import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs"
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { BIN, VENV, bringupHome, fluidncPioHome } from "../tools/env.ts"
 import { QEMU_BINS } from "../tools/qemu.ts"
 
-export type Domain = "board" | "case" | "firmware" | "sim" | "grblhal" | "fluidnc"
+export type Domain = "board" | "case" | "firmware" | "sim" | "grblhal" | "fluidnc" | "marlin"
 // The domains every kind of design can use: what "all" installs. A CNC's packs are pulled only for a CNC of that
 // firmware, or by name (the user, 27 Nov 2026: "only what they need. Like if they want to build CNCs, only they pull
 // needed deps"; FluidNC's alone is 2.9 GB).
 export const GENERAL_DOMAINS: Domain[] = ["board", "case", "firmware", "sim"]
-export const CNC_DOMAINS: Domain[] = ["grblhal", "fluidnc"]
+export const CNC_DOMAINS: Domain[] = ["grblhal", "fluidnc", "marlin"]
 export interface DomainInfo {
 	what: string
 	sizeMb: number
@@ -50,6 +50,10 @@ export const DOMAINS: Record<Domain, DomainInfo> = {
 	// A CNC on FluidNC: FluidNC at a pinned commit (22 MB) and its own pinned ESP32 platform (pioarduino 55.03.39), which
 	// `pio pkg install -e wifi` fetches into its own PlatformIO home, tools/pio-fluidnc (env.ts fluidncPioHome): about 2.9
 	// GB, about 3 min (measured 27 Nov 2026 in ~/.platformio).
+	// A 3D printer on Marlin (src/tools/marlin-build.ts, machine-fw.ts): Marlin 2.1.3, a shallow clone of its tag (113 MB
+	// of sources, 42 MB of history; measured 3 Dec 2026). The first build fetches the STM32 platform and compiler Marlin
+	// pins (ststm32 17.1.0, GCC 12.3): about 1 GB (an estimate). The clone's seconds are an estimate.
+	marlin: { what: "Marlin 2.1.3, pinned (a 3D printer's own firmware)", sizeMb: 155, seconds: 30, gives: "a printer's Marlin built from its pin map and its machine (Configuration.h from the contract)", needs: "the firmware domain first (npx bringup-mcp setup firmware)" },
 	fluidnc: { what: "FluidNC, pinned, and its ESP32 platform (pioarduino 55.03.39)", sizeMb: 2900, seconds: 180 /* measured on a dev laptop */, gives: "a FluidNC CNC's own firmware with the board's config.yaml in its flash image", needs: "the firmware domain first (npx bringup-mcp setup firmware)" },
 }
 
@@ -188,6 +192,9 @@ async function installQemu(home: string, d: Required<InstallDeps>): Promise<void
 export const CNC_SOURCES = {
 	grblhal: { url: "https://github.com/grblHAL/STM32F4xx.git", sha: "b0cd1bbc471e0223d711570f35e7e718cef1f308", dir: "tools/grblhal-STM32F4xx", uses: "Src/driver.c", submodules: true },
 	fluidnc: { url: "https://github.com/bdring/FluidNC.git", sha: "5b8fbfd0780979463f972c4fca39275795be96e5", dir: "tools/FluidNC", uses: "FluidNC/src/Main.cpp", submodules: false },
+	// GPLv3: cloned into the tools home only, never into this repo (docs/printer.md). Its tag 2.1.3, shallow: the full
+	// history is several hundred MB.
+	marlin: { url: "https://github.com/MarlinFirmware/Marlin.git", sha: "1f3bcf236341b088251353026ab3757dd101e4d4", dir: "tools/Marlin", uses: "Marlin/src/MarlinCore.cpp", submodules: false, tag: "2.1.3" },
 } as const
 // Renode's portable build, the version setup.ts pins (Linux only: there is no portable build for macOS or Windows), by
 // its sha256 (downloaded once to read it, 29 Nov 2026: 63 MB).
@@ -198,13 +205,15 @@ export const RENODE_BIN = "tools/renode/renode_1.17.0-portable/renode"
 // A pinned clone into the tools home: cloned beside, checked out at the sha, HEAD checked with git alone (no shell: no
 // bash on most Windows machines, and a quote in the home path can't break it), then moved in. The temporary folder goes
 // on every way out.
-async function pinnedClone(home: string, src: (typeof CNC_SOURCES)[keyof typeof CNC_SOURCES], d: Required<InstallDeps>): Promise<void> {
+async function pinnedClone(home: string, src: { url: string; sha: string; dir: string; submodules: boolean; tag?: string }, d: Required<InstallDeps>): Promise<void> {
 	const dest = join(home, src.dir)
 	const tmp = `${dest}.installing`
 	rmSync(tmp, { recursive: true, force: true })
 	mkdirSync(join(home, "tools"), { recursive: true })
 	try {
-		if ((await d.exec("git", gitArgs(["clone", "-q", src.url, tmp], { fetch: true }))) !== 0) throw new Error(`couldn't clone ${src.url} (git, and the network to GitHub, are needed)`)
+		// A source with a tag is cloned at it alone (--depth 1): the sha check below still holds it to the pinned commit.
+		const clone = src.tag ? ["clone", "-q", "--depth", "1", "--branch", src.tag, src.url, tmp] : ["clone", "-q", src.url, tmp]
+		if ((await d.exec("git", gitArgs(clone, { fetch: true }))) !== 0) throw new Error(`couldn't clone ${src.url} (git, and the network to GitHub, are needed)`)
 		if ((await d.exec("git", gitArgs(["-C", tmp, "checkout", "-q", src.sha]))) !== 0) throw new Error(`${src.url} has no commit ${src.sha}: nothing installed`)
 		// HEAD is the sha exactly when each is an ancestor of the other.
 		const isPinned = (await d.exec("git", gitArgs(["-C", tmp, "rev-parse", "--verify", "-q", `${src.sha}^{commit}`]))) === 0 && (await d.exec("git", gitArgs(["-C", tmp, "merge-base", "--is-ancestor", "HEAD", src.sha]))) === 0 && (await d.exec("git", gitArgs(["-C", tmp, "merge-base", "--is-ancestor", src.sha, "HEAD"]))) === 0
@@ -234,7 +243,7 @@ export async function installDomain(domain: Domain, deps: InstallDeps = {}): Pro
 		if (code !== 0 || !existsSync(join(dir, "node_modules", ".bin", BIN.tsci))) throw new Error(`board tools didn't install (npm ci exited ${code})`)
 		return { installed: true, note: `board tools in ${dir}` }
 	}
-	if (domain === "grblhal" || domain === "fluidnc") {
+	if (domain === "grblhal" || domain === "fluidnc" || domain === "marlin") {
 		const src = CNC_SOURCES[domain]
 		const pio = join(home, VENV.pio)
 		if (!existsSync(pio)) throw new Error(`${domain} needs the firmware domain first: npx bringup-mcp setup firmware`)
@@ -242,8 +251,9 @@ export async function installDomain(domain: Domain, deps: InstallDeps = {}): Pro
 		if (have) return { installed: false, note: `${domain} already installed` }
 		d.log(`${domain}: ${DOMAINS[domain].what} into ${join(home, src.dir)}`)
 		if (!existsSync(join(home, src.dir, src.uses))) await pinnedClone(home, src, d)
+		if (domain === "marlin") return { installed: true, note: `Marlin 2.1.3 in ${join(home, src.dir)} (GPLv3, local only)` }
 		if (domain === "fluidnc") {
-			if ((await d.exec(pio, ["pkg", "install", "-e", "wifi"], { cwd: join(home, src.dir), env: { PLATFORMIO_CORE_DIR: fluidncPioHome(join(home, "tools")) } })) !== 0) throw new Error("FluidNC's ESP32 platform didn't install (pio pkg install -e wifi)")
+			if ((await d.exec(pio, ["pkg", "install", "-e", "wifi"], { cwd: join(home, src.dir), env: { PLATFORMIO_CORE_DIR: fluidncPioHome(existsSync(join(home, "tools")) ? realpathSync(join(home, "tools")) : join(home, "tools")) } })) !== 0) throw new Error("FluidNC's ESP32 platform didn't install (pio pkg install -e wifi)")
 			return { installed: true, note: `FluidNC and its platform in ${join(home, src.dir)}` }
 		}
 		if (process.platform !== "linux") return { installed: true, note: `grblHAL in ${join(home, src.dir)}; the simulated machine needs Linux (Renode's portable build is Linux only), so it isn't installed here` }
@@ -299,6 +309,7 @@ const SHORT: Record<Domain, string> = {
 	sim: "a robot's firmware in QEMU driving its MuJoCo model",
 	grblhal: "a grblHAL CNC's own firmware, and its machine simulated (Linux)",
 	fluidnc: "a FluidNC CNC's own firmware with its config in flash",
+	marlin: "a 3D printer's own Marlin firmware",
 }
 export function setupListing(home = bringupHome()): string {
 	const have = new Set(installedDomains(home))
@@ -318,9 +329,9 @@ export function setupListing(home = bringupHome()): string {
 			: "Everything is installed.",
 		"Without a domain's tools, designs still run: those parts are stubbed and the run's summary says which command builds them.",
 		"",
-		"For CNC machines only (not in \"all\"; each needs firmware first, and is pulled for a CNC on that firmware):",
+		"For CNC machines and 3D printers only (not in \"all\"; each needs firmware first, and is pulled for a machine on that firmware):",
 		...CNC_DOMAINS.map(row),
-		`           (install one by name: npx bringup-mcp setup grblhal | fluidnc${process.platform === "linux" ? "" : "; grblHAL's simulated machine needs Linux"})`,
+		`           (install one by name: npx bringup-mcp setup grblhal | fluidnc | marlin${process.platform === "linux" ? "" : "; grblHAL's simulated machine needs Linux"})`,
 	].join("\n")
 }
 
@@ -372,5 +383,7 @@ export function installedDomains(home = bringupHome()): Domain[] {
 	const g = CNC_SOURCES.grblhal, f = CNC_SOURCES.fluidnc
 	if (existsSync(join(home, g.dir, "platformio.ini")) && existsSync(join(home, g.dir, g.uses)) && (process.platform !== "linux" || existsSync(join(home, RENODE_BIN)))) out.push("grblhal")
 	if (existsSync(join(home, f.dir, "platformio.ini")) && existsSync(join(home, f.dir, f.uses)) && fluidncPlatformInstalled(home)) out.push("fluidnc")
+	const mr = CNC_SOURCES.marlin
+	if (existsSync(join(home, mr.dir, "platformio.ini")) && existsSync(join(home, mr.dir, mr.uses))) out.push("marlin")
 	return out
 }

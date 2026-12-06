@@ -6,6 +6,7 @@
 //   ros/       an arm's URDF and ros2_control controllers (src/ros/urdf.ts armUrdf), with its printed links' masses
 //   firmware/  the built firmware and how to flash it
 //   assembly.md, bringup.md (bench bring-up), README.md (totals and what's missing)
+import { MAINS_SAFETY } from "../cnc/parts-list.ts"
 import { PRODUCT } from "../brand/names.js"
 import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs"
 import { basename, dirname, join, resolve } from "node:path"
@@ -18,31 +19,19 @@ import { buildChassis } from "../tools/chassis.ts"
 import { buildFirmware } from "../tools/firmware.ts"
 import { loadCatalog, lookupLcsc } from "../tools/parts-search.ts"
 import { jlcSwaps, type JlcClass } from "./jlc-swaps.ts"
-import { checkRobotParts, money, robotPartLines, robotPartNotes } from "../tools/robot-parts.ts"
+import { checkRobotParts, money, priceCheckText, robotPartLines, robotPartNotes, USD_PER } from "../tools/robot-parts.ts"
+import { disclosureFor, loadAffiliateTags, tagged, type AffiliateTags, mdUrl } from "../tools/affiliate.ts"
 import { writeBench } from "../report.ts"
 import { armPictures, assemblyPictures, casePictures } from "./assembly-pictures.ts"
 import { buildEnclosure, enclosureSpec } from "../tools/enclosure.ts"
 import { armBuildChecks, armWithLinks, buildArm, type ArmArtifact } from "../tools/arm.ts"
+import { buildCncPrinted } from "../tools/cnc-printed.ts"
+import { loadMechCatalog } from "../mechanics/catalog.ts"
 import { armControllersYaml, armUrdf } from "../ros/urdf.ts"
 import { defaultCheckCatalog } from "../mechanics/checks.ts"
 
-// JLCPCB's published price rules (economic PCBA), for a labelled estimate of the order: https://jlcpcb.com/help/article/pcb-assembly-price
-// (setup $8.18, stencil $1.53, $0.0016 a solder joint, $3.07 feeder loading per extended part; basic and preferred parts
-// load free) and the bare board offer (https://jlcpcb.com/blog/free-assembly-1-6-layer-pcb-discount-8-20-layer-pcba: $2
-// for 5 two-layer boards up to 100 x 100 mm). Checked 16 Nov 2026; JLC's quote at upload is the real number.
-export const JLC = { pcb5Usd: 2, pcbMaxMm: 100, setupUsd: 8.18, stencilUsd: 1.53, jointUsd: 0.0016, extendedUsd: 3.07, assembled: 2 }
-export interface JlcEstimate { pcbUsd: number | null; setupUsd: number; stencilUsd: number; joints: number; jointsUsd: number; extended: string[]; extendedUsd: number; partsUsd: number | null; totalUsd: number | null }
-// A 4-layer board (circuit.ts boardLayers): JLCPCB publishes no fixed price for 5 four-layer boards (its ad's "1-4 layer,
-// 100 x 100 mm, 5 pcs, from $2" is a headline promotion, not a quote; https://jlcpcb.com/ads/pcb-manufacturer-comparison,
-// checked 26 Nov 2026), so the estimate leaves the bare boards to JLC's quote rather than guess a figure.
-export function jlcEstimate(board: { widthMm: number; heightMm: number; layers?: 2 | 4 }, joints: number, extended: string[], partsPerBoardUsd: number | null): JlcEstimate {
-	const pcbUsd = board.layers !== 4 && board.widthMm <= JLC.pcbMaxMm && board.heightMm <= JLC.pcbMaxMm ? JLC.pcb5Usd : null
-	const jointsUsd = Math.round(joints * JLC.assembled * JLC.jointUsd * 100) / 100
-	const extendedUsd = Math.round(extended.length * JLC.extendedUsd * 100) / 100
-	const partsUsd = partsPerBoardUsd === null ? null : Math.round(partsPerBoardUsd * JLC.assembled * 100) / 100
-	const totalUsd = pcbUsd === null || partsUsd === null ? null : Math.round((pcbUsd + JLC.setupUsd + JLC.stencilUsd + jointsUsd + extendedUsd + partsUsd) * 100) / 100
-	return { pcbUsd, setupUsd: JLC.setupUsd, stencilUsd: JLC.stencilUsd, joints, jointsUsd, extended, extendedUsd, partsUsd, totalUsd }
-}
+export { JLC, jlcEstimate, type JlcEstimate } from "./jlc.ts"
+import { csvRows, JLC, jlcEstimate, type JlcEstimate } from "./jlc.ts"
 
 export interface PackageResult {
 	dir: string
@@ -62,7 +51,6 @@ export interface PackageResult {
 	pictures?: { files: string[]; note: string | null }
 }
 
-const csvRows = (path: string) => readFileSync(path, "utf8").trim().split(/\r?\n/).slice(1).map((l) => l.match(/("([^"]|"")*"|[^,]*)(,|$)/g)!.map((c) => c.replace(/,$/, "").replace(/^"|"$/g, "").replace(/""/g, '"')))
 const usd = (n: number | null) => (n === null ? "?" : `$${n.toFixed(2)}`)
 
 export async function buildPackage(env: Env, s: ContractSnapshot, outDir: string, opts: { root: string; python: string; pio: string; log?: (m: string) => void; runDir?: string; scripted?: boolean }): Promise<PackageResult> {
@@ -130,7 +118,7 @@ export async function buildPackage(env: Env, s: ContractSnapshot, outDir: string
 		if (typeof live.basic === "boolean") classes.set(c.lcsc, { basic: live.basic, preferred: live.preferred === true })
 	}
 	const cheaper = jlcSwaps(s, (lcsc) => classes.get(lcsc) ?? null, { root: opts.root, feeUsd: JLC.extendedUsd })
-	const robot = s.values.mechanics || s.values.arm ? await checkRobotParts(robotPartLines(s), { live: true }) : null
+	const robot = s.values.mechanics || s.values.arm || s.values.cnc ? await checkRobotParts(robotPartLines(s), { live: true }) : null
 	for (const l of robot?.lines ?? []) {
 		if (l.status === "out of stock" || l.status === "discontinued" || l.status === "backorder") outOfStock.push(`${l.item} ${l.mpn}: ${l.status}`)
 		// A fastener no small-pack shop prices: name the local fallback (any hardware store or an assortment kit has it).
@@ -176,6 +164,22 @@ export async function buildPackage(env: Env, s: ContractSnapshot, outDir: string
 				writeFileSync(join(outDir, "ros", "controllers.yaml"), armControllersYaml(measured, cat.mech))
 			} else missing.push("the arm's URDF: catalog/mechanics.json is missing")
 		} else missing.push(`the arm's printed parts didn't build: ${a.reason}`)
+	}
+
+	// 3b2. A stepper machine (values.cnc): its printed parts (py/cnc_printed.py through src/tools/cnc-printed.ts), a NEMA 17
+	// mount per motor and a mill's spindle clamp, as STL and STEP, with their print check's findings. Before, a CNC's or a
+	// printer's package had no printed parts at all (30 Nov 2026).
+	if (s.values.cnc) {
+		log("machine's printed parts: building")
+		const c = await buildCncPrinted(opts.python, opts.root, join(work, "cnc"), s.values, loadMechCatalog(opts.root))
+		if (c.ok) {
+			mkdirSync(join(outDir, "printed"), { recursive: true })
+			for (const f of c.files) {
+				copyFileSync(f, join(outDir, "printed", basename(f)))
+				armFiles.push(basename(f))
+			}
+			for (const p of c.parts) for (const i of p.print.issues) findings.push(`cnc-dfm: ${p.name}: ${i}`)
+		} else missing.push(`the machine's printed parts didn't build: ${c.reason}`)
 	}
 
 	// 3c. A plain product's case (requirements.enclosure "case", the default; a robot's body is its chassis): case and lid
@@ -250,15 +254,66 @@ export async function buildPackage(env: Env, s: ContractSnapshot, outDir: string
 
 // parts.md's bought robot parts: every line robotPartLines lists for the design (a rover's mechanics, an arm's servos
 // and brick, or both), its shop and what the shop said.
-export function boughtPartsMd(robot: Awaited<ReturnType<typeof checkRobotParts>> | null): string[] {
+// The chosen part's shop link carries the user's affiliate tags (tools/affiliate.ts) when their settings name any, with
+// the disclosure line; an alternative's link never does (the user: the tag only goes on the chosen link).
+// A stepper machine's lines (src/cnc/parts-list.ts) add who chose each part and why, and the best-or-alternative choice
+// (the user, 30 Nov 2026): the best pick's line, then each alternative with what it gives up; a best pick that can't be
+// had now names the alternative to order now, or to wait, and the order gets both totals.
+export function boughtPartsMd(robot: Awaited<ReturnType<typeof checkRobotParts>> | null, tags: AffiliateTags = loadAffiliateTags()): string[] {
+	const lines = robot?.lines ?? []
+	const link = (supplier: string | null, url: string | null, tag = true) => (url ? `[${supplier}](${mdUrl(tag ? tagged(url, tags) : url)})` : (supplier ?? "?"))
+	const machine = lines.some((l) => l.why)
+	const disclosure = disclosureFor(lines.map((l) => l.url), tags)
+	const price = (l: (typeof lines)[number]) => `${usd(l.lineUsd)}${l.shopPrice && l.lineUsd !== null ? ` (${money(l.shopPrice.price * l.packs, l.shopPrice.currency)}, estimated rate)` : ""}`
+	const rows = lines.flatMap((l) => {
+		const row = machine
+			? `| ${l.item} | ${l.mpn} | ${l.qty} | ${link(l.supplier, l.url)} | ${l.status} | ${price(l)} | ${l.why ?? ""} |`
+			: `| ${l.item} | ${l.mpn} | ${l.qty} | ${link(l.supplier, l.url)} | ${l.status} | ${price(l)} |`
+		const alts = (l.alternatives ?? []).map((a) => {
+			const c = l.alternativeChecks?.find((x) => x.mpn === a.mpn)
+			const now = l.orderNow?.mpn === a.mpn
+			return `| ↳ ${now ? "order now instead" : "alternative"} | ${a.mpn} | ${l.qty} | ${link(c?.supplier ?? a.buy[0]?.supplier ?? null, c?.url ?? a.buy[0]?.url ?? null, false)} | ${c?.status ?? "not checked"} | ${c ? price(c) : "?"} | gives up: ${a.gives}${now ? `; or wait for the ${l.mpn}` : ""} |`
+		})
+		return [row, ...alts]
+	})
 	return [
-		"## Bought parts for the robot",
+		machine ? "## Bought parts for the machine" : "## Bought parts for the robot",
 		"",
-		"| Item | Part | Qty | Shop | Status | Line |",
-		"|---|---|---|---|---|---|",
-		...(robot?.lines ?? []).map((l) => `| ${l.item} | ${l.mpn} | ${l.qty} | ${l.url ? `[${l.supplier}](${l.url})` : (l.supplier ?? "?")} | ${l.status} | ${usd(l.lineUsd)}${l.shopPrice && l.lineUsd !== null ? ` (${money(l.shopPrice.price * l.packs, l.shopPrice.currency)}, estimated rate)` : ""} |`),
+		...(machine ? ["Who chose each part: the design (a contract field), the brief (its words), or chosen for you, with the reason. The best pick is listed first; an alternative passes the same checks and says what it gives up.", ""] : []),
+		machine ? "| Item | Part | Qty | Shop | Status | Line | Why |" : "| Item | Part | Qty | Shop | Status | Line |",
+		machine ? "|---|---|---|---|---|---|---|" : "|---|---|---|---|---|---|",
+		...rows,
 		"",
-		`Robot parts total: ${usd(robot?.knownUsd ?? null)} (the lines a shop priced). ${robot?.summary ?? ""}`,
+		`${machine ? "Machine" : "Robot"} parts total: ${robot?.priceCheck ? priceCheckText(robot.priceCheck) : `${usd(robot?.knownUsd ?? null)} (the lines a shop priced)`}. ${robot?.summary ?? ""}`,
+		...deliveryMd(robot),
+		...(robot?.orderNowUsd !== undefined ? ["", `Order everything now (the alternatives in stock instead of the best picks that aren't): ${usd(robot.orderNowUsd ?? null)}; or wait for the best picks: ${usd(robot.knownUsd ?? null)}.`] : []),
+		...(disclosure ? ["", disclosure] : []),
+	]
+}
+
+// Delivery to the buyer (tools/buyer.ts; the user, 30 Nov 2026: "Shipping cost should definitely be shown"): one row per
+// shop the list orders from, its stated cost to the buyer's zone, where it ships from, and a customs border on the way.
+// Without a known country it says how to set one.
+export function deliveryMd(robot: Awaited<ReturnType<typeof checkRobotParts>> | null): string[] {
+	if (!robot?.lines.length) return []
+	const b = robot.buyer
+	if (!b?.country) return ["", "Delivery: set your country (BRINGUP_COUNTRY=DE, or ~/.bringup/buyer.json with {\"country\": \"DE\"}) and the list picks shops that ship to you, at the lowest stated delivery cost, and shows it."]
+	const rows = (robot.shipping ?? []).map((x) => `| ${x.shop} | ${x.lines} | ${x.from ?? "?"} | ${x.ships === false ? "**doesn't ship here**" : x.cost ? `${x.cost.from ? "from " : ""}${x.cost.amount.toFixed(2)} ${x.cost.currency}${x.freeOver ? `, free over ${x.freeOver.amount.toFixed(2)} ${x.freeOver.currency}` : ""}` : "at checkout"} | ${x.customs ? "yes: import VAT or duty may be due" : x.customs === false ? "no" : "?"} |`)
+	const priced = (robot.shipping ?? []).filter((x) => x.cost && USD_PER[x.cost.currency.toUpperCase()])
+	const usdTotal = priced.reduce((n, x) => n + x.cost!.amount * USD_PER[x.cost!.currency.toUpperCase()], 0)
+	const noShip = (robot.shipping ?? []).filter((x) => x.ships === false)
+	return [
+		"",
+		`### Delivery to ${b.country} (${b.from === "file" ? "from ~/.bringup/buyer.json" : "from BRINGUP_COUNTRY"})`,
+		"",
+		"Each line's shop is the one that ships to you, without a customs border where one can, at the lowest stated delivery cost; the part is the design's choice either way.",
+		"",
+		"| Shop | Lines | Ships from | Delivery | Customs |",
+		"|---|---|---|---|---|",
+		...rows,
+		"",
+		`Delivery where the shops state it: about ${usd(Math.round(usdTotal * 100) / 100)} for ${priced.length} of ${(robot.shipping ?? []).length} shops (an estimate: the stated rate per order, before any free-delivery threshold; the rest show at checkout).`,
+		...(noShip.length ? ["", `**${noShip.map((x) => x.shop).join(", ")} ${noShip.length > 1 ? "don't" : "doesn't"} ship to ${b.country}, and the catalog has no other shop for ${noShip.length > 1 ? "their lines" : "its lines"}: those parts need another shop.**`] : []),
 	]
 }
 
@@ -340,6 +395,16 @@ export function assemblyOrder(s: ContractSnapshot, stls: string[], scripted = fa
 			`Plug the servos into the board's channels (${a.joints.map((j) => `${j.name} ${j.channel}`).join(", ")}, gripper ${a.gripper.channel}) and the ${a.input.volts} V brick last, then run bringup.md.`,
 		)
 	}
+	// A stepper machine's supply (BRI-141 phase 2b): the brick plugs in; an enclosed supply's mains side is wired, earthed
+	// and covered first, with the safety note.
+	const mc = v.cnc
+	if (mc?.input.kind === "enclosed-psu")
+		steps.push(
+			`Mount the ${mc.input.volts} V enclosed supply on the frame (its M4 holes) and the fused, switched IEC C14 inlet in its panel; fit a T4A fuse.`,
+			"Unplugged: wire the inlet's L and N through its switch to the supply's L and N, and the inlet's earth with ring lugs to the supply's FG terminal and to the frame.",
+			`Wire the supply's +V and -V to the board's screw terminal (+V to VIN), then cover the supply's mains terminals. ${MAINS_SAFETY}.`,
+		)
+	else if (mc) steps.push(`Plug the ${mc.input.volts} V brick into the board's input last, then run bringup.md.`)
 	return ["# Assembly order", "", ...(scripted ? [SCRIPTED_BANNER, ""] : []), ...steps.map((t, i) => `${i + 1}. ${t}`), ""].join("\n")
 }
 
@@ -401,9 +466,13 @@ function howToOrder(r: PackageResult): string[] {
 		"### 2. The bought parts, one order per shop",
 		"",
 		...[...shops].flatMap(([shop, ls]) => [
-			`- **${shop}**: ${ls.map((l) => `${l.packs && l.packs !== l.qty ? `${l.packs} pack${l.packs > 1 ? "s" : ""} for ` : ""}${l.qty} × ${l.item} (${noteOf(l) ? `the alternative: ${noteOf(l)}` : l.mpn})${l.url ? ` [link](${l.url})` : ""}, ${usd(l.lineUsd)}${l.status !== "in stock" ? ` (${l.status === "not checked" ? "listed price; the page can't be checked automatically" : l.status})` : ""}`).join("; ")}`,
+			`- **${shop}**: ${ls.map((l) => `${l.packs && l.packs !== l.qty ? `${l.packs} pack${l.packs > 1 ? "s" : ""} for ` : ""}${l.qty} × ${l.item} (${noteOf(l) ? `the alternative: ${noteOf(l)}` : l.mpn})${l.url ? ` [link](${mdUrl(tagged(l.url))})` : ""}, ${usd(l.lineUsd)}${l.status !== "in stock" ? ` (${l.status === "not checked" ? "listed price; the page can't be checked automatically" : l.status})` : ""}`).join("; ")}`,
 		]),
 		"",
+		...(() => {
+			const d = disclosureFor([...shops].flatMap(([, ls]) => ls.map((l) => l.url)))
+			return d ? [d, ""] : []
+		})(),
 		...(local.length ? ["### 3. From a local hardware store (or a metric screw assortment kit)", "", ...local.map((l) => `- ${l.qty} × ${l.mpn} (${l.item})`), ""] : []),
 		"### Then",
 		"",

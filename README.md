@@ -70,6 +70,8 @@ npm run bringup -- briefs/rover.md --mock   # a robot from its brief, no API key
 Needs Linux x86-64, Node 24, [uv](https://docs.astral.sh/uv/) and Docker without `sudo`; `npm run setup` checks the rest
 and says what's missing. Every design's files land in its run folder. Details:
 [docs/details.md](docs/details.md#install).
+A run's events go to Mozaik Cloud when this machine has Mozaik credentials. Model keys come from your environment,
+`~/.bringup/.env` or this checkout's own `.env`; never from another folder's.
 
 ## How it works
 

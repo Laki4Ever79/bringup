@@ -16,7 +16,9 @@ export function packageGate(contractPath: string, s: ContractSnapshot): string[]
 	const reportPath = join(dir, "report.md")
 	const out: string[] = []
 	// Warnings (a part reason that quotes the brief, a team library's off-library part) never hold a package.
-	const today = blocking(checkConsistency(s, {}))
+	// A cost missing or stale (a contract from before the cost field, or priced before its parts changed) never holds a
+	// package: the package prices its own bought lines (build.ts checkRobotParts) and says how.
+	const today = blocking(checkConsistency(s, {})).filter((v) => v.kind !== "cost-stale")
 	if (today.length) out.push(`${today.length} open finding${today.length === 1 ? "" : "s"} on today's checks: ${today.map((v) => `${v.kind}: ${v.message.split("\n")[0]}`).join("; ")}`)
 	if (!existsSync(reportPath)) {
 		out.push(`no run report beside ${contractPath} (${reportPath}): nothing says the run that made it settled; package a run's contract.json`)

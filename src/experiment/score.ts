@@ -17,7 +17,7 @@ export interface TrialResult {
 // Arm B: only the receiving domain rebuilt from the changed design; every other domain shipped what it had built
 // from its own copy of the design before the change. The same checks as arm A, against the changed design.
 export function shippedMismatches<K extends ArtifactKind>(truth: ContractSnapshot, base: Artifacts, receiver: K, receiverArtifact: Artifacts[K]): Violation[] {
-	return blocking(checkConsistency(truth, { ...base, [receiver]: receiverArtifact }))
+	return blocking(checkConsistency(truth, { ...base, [receiver]: receiverArtifact }, "", { whatIf: true }))
 }
 
 const secs = (ms: number) => `${(ms / 1000).toFixed(1)} s`

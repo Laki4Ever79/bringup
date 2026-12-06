@@ -3,7 +3,7 @@
 // "Freerouting layout" with no Freerouting. And the widening it led to said "tscircuit left pins without a trace".
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { retryOnFour, sizeFailure } from "../src/tools/board.ts"
+import { retryOnFour, sizeFailure, TWO_LAYER_TIMEOUT } from "../src/tools/board.ts"
 import { freeroutingAvailable, FREEROUTING_MISSING } from "../src/tools/freerouting.ts"
 import { routingFailureReason } from "../src/contract/space.ts"
 
@@ -52,4 +52,14 @@ test("a board left unconnected fails as a routing failure: its size recorded, th
 	assert.match(e.message, /^tscircuit build failed \(exit 1\):\nthe board failed to route: 11 connection\(s\) left unconnected; on 4 layers: /)
 	assert.ok(ROUTING_FAILURE.test(e.message) && sizeFailure(e.message), "the architect is asked for room, and the size is not offered again")
 	assert.equal(routingFailureReason(e.message), "11 connection(s) stayed unconnected, on 2 layers and on 4")
+})
+
+test("a 2-layer board Freerouting timed out on goes straight to 4 layers, and reads as a routing failure (BRI-108)", async () => {
+	const { ROUTING_FAILURE } = await import("../src/contract/space.ts")
+	const msg = `${TWO_LAYER_TIMEOUT} (Freerouting failed: timed out after 900000 ms)`
+	assert.equal(retryOnFour(msg, true), true)
+	// Without Freerouting there is no 4-layer route to try.
+	assert.equal(retryOnFour(msg, false), false)
+	// The architect reads it as the router out of room (roles.ts), when 4 layers didn't route it either.
+	assert.ok(ROUTING_FAILURE.test(msg))
 })

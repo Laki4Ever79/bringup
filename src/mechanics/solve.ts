@@ -170,6 +170,19 @@ export function laidOut(c: ContractSnapshot, proposed: Mechanics, cat: CheckCata
 	const ruled = Boolean(c.values.motion.rules && cat.rules?.[c.values.motion.rules])
 	const failing = [...mechanicsChecksWith(as, cat), ...packOnStandoffs(as)].filter((v) => CHASSIS_KINDS.has(v.kind) || (ruled && (v.kind === "mech-safety" || v.kind === "mech-rules") && v.affects.includes("mechanics")))
 	if (!failing.length) return { mechanics: proposed, note: null }
+	// The rules' placement first (completeForRules: a board clear of the mast and the sticker panel, from its outline as it
+	// is now): a board that grew after its layout (the Eurobot mock without Freerouting, 3 Dec 2026: 65 -> 73 mm, its rear
+	// edge over the rear sticker panel and the frame) moves alone, and the rest of the layout stays.
+	if (ruled) {
+		const moved = completeForRules(proposed, c.values, cat)
+		const still = [...mechanicsChecksWith({ ...c, values: { ...c.values, mechanics: moved } }, cat), ...packOnStandoffs({ ...c, values: { ...c.values, mechanics: moved } })].filter((v) => CHASSIS_KINDS.has(v.kind) || ((v.kind === "mech-safety" || v.kind === "mech-rules") && v.affects.includes("mechanics")))
+		if (!still.length && JSON.stringify(moved) !== JSON.stringify(proposed)) {
+			const at = (m: Mechanics) => new Map(m.chassis.boards.map((b) => [b.name, b.at]))
+			const before = at(proposed)
+			const boards = [...at(moved)].filter(([n, a]) => JSON.stringify(a) !== JSON.stringify(before.get(n))).map(([n, a]) => `${n} to x ${a.xMm}, y ${a.yMm} mm`)
+			return { mechanics: moved, note: `the rules' placement for the boards as they are now${boards.length ? ` (${boards.join("; ")})` : ""} clears ${failing.map((v) => v.message).join("; ")}; the rest of the layout is unchanged` }
+		}
+	}
 	const r = solveWithMotorClass(c, { motor: proposed.drive.motor, wheel: proposed.drive.wheel, caster: proposed.drive.caster, pack: proposed.battery.pack, sensor: proposed.sensor.module, connector: proposed.sensor.connector }, cat)
 	// No layout passes: the solver's best still goes in when it leaves fewer of these findings than the proposal (it
 	// carries the rules' parts too: real run 12's proposal lacked the sticker panel and stood a board in the mast).

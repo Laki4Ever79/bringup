@@ -17,7 +17,7 @@ export function jlcSwaps(s: ContractSnapshot, classOf: (lcsc: string) => JlcClas
 		const c = p.lcsc ? classOf(p.lcsc) : null
 		return c !== null && !c.basic && !c.preferred
 	}
-	const base = new Set(blocking(checkConsistency(s, {})).map((v) => `${v.kind}:${v.message}`))
+	const base = new Set(blocking(checkConsistency(s, {}, "", { whatIf: true })).map((v) => `${v.kind}:${v.message}`))
 	const catalog = loadCatalog(opts.root) as unknown as (Part & { lcsc: string | null })[]
 	const swaps: JlcSwap[] = [], refused: JlcRefused[] = [], stays: { ref: string; mpn: string; reason: string }[] = []
 	const seen = new Set<string>()
@@ -43,7 +43,7 @@ export function jlcSwaps(s: ContractSnapshot, classOf: (lcsc: string) => JlcClas
 				continue
 			}
 			const swapped: ContractSnapshot = { ...s, values: { ...s.values, parts: parts.map((x) => (x.ref === p.ref ? { ...x, mpn: c.mpn, lcsc: c.lcsc, footprint: c.footprint, pins: c.pins } : x)) } }
-			const fresh = blocking(checkConsistency(swapped, {})).filter((v) => !base.has(`${v.kind}:${v.message}`))
+			const fresh = blocking(checkConsistency(swapped, {}, "", { whatIf: true })).filter((v) => !base.has(`${v.kind}:${v.message}`))
 			if (fresh.length) {
 				refused.push({ ref: p.ref, from: p.mpn, to: c.mpn, reason: `${fresh[0].kind}: ${fresh[0].message.slice(0, 200)}` })
 				continue
