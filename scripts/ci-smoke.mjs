@@ -7,6 +7,7 @@
 // --packed: what a user installs, not this checkout: `npm pack`, the .tgz installed into an empty folder, then every
 // setup domain, the firmware design and the newcomer's MCP path through that copy (`npx bringup-mcp`).
 import { spawn, spawnSync } from "node:child_process"
+import { createHash, randomBytes } from "node:crypto"
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { createServer } from "node:http"
@@ -148,6 +149,8 @@ function fakeStudio() {
 	// shorter fake failed every login from 3 Dec to 7 Dec (BRI-165).
 	const TOKEN = "ci-smoke-token-0123456789abcdefghijklmn"
 	const DEVICE_CODE = "ci-smoke-device-code-0001"
+	const LINK_CODE = "ci-smoke-link-code-0000000001"
+	const links = new Map()
 	const got = new Map()
 	const commanded = new Set()
 	let polls = 0
@@ -163,6 +166,27 @@ function fakeStudio() {
 			if (url === "/api/connector/pair") return json(res, 200, { deviceCode: DEVICE_CODE, userCode: "CISM-0KE1", verifyUrl: `${base}/verify`, intervalS: 1, expiresInS: 60 })
 			if (url === "/api/connector/pair/poll") return ++polls < 2 ? json(res, 202, { pending: true }) : json(res, 200, { token: TOKEN, account: "ci-smoke" })
 			if (url === "/verify") return res.writeHead(200).end("approved")
+			// The browser link (src/connector/loopback.ts), the route login takes wherever a browser can open: macOS and
+			// Windows always, Linux with a display. Studio here plays the person's browser approving: it sends the one-time
+			// code to the machine's listener, and trades it for the token only with the verifier matching the challenge
+			// (PKCE). Without this the macOS and Windows smoke failed every login (HTTP 404), hidden until BRI-165.
+			if (url === "/api/connector/link") {
+				const b = JSON.parse(body || "{}")
+				const id = randomBytes(24).toString("base64url")
+				links.set(id, b)
+				setTimeout(() => fetch(`http://127.0.0.1:${b.port}/callback?state=${encodeURIComponent(b.state)}&code=${LINK_CODE}`).catch(() => {}), 500)
+				return json(res, 200, { id })
+			}
+			if (url === "/api/connector/link/token") {
+				const b = JSON.parse(body || "{}")
+				const l = links.get(b.id)
+				const pkce = l && typeof b.verifier === "string" && createHash("sha256").update(b.verifier).digest("base64url") === l.challenge
+				if (!pkce || b.code !== LINK_CODE) return json(res, 400, { error: "this link doesn't match" })
+				links.delete(b.id)
+				return json(res, 200, { token: TOKEN, account: "ci-smoke", login: "ci-smoke" })
+			}
+			if (url === "/api/connector/link/cancel") return json(res, 200, {})
+			if (url.startsWith("/link/")) return res.writeHead(200).end("approve")
 			if (url.startsWith("/api/connector/machine/")) {
 				if (req.headers.authorization !== `Bearer ${TOKEN}`) return json(res, 401, { error: "bad token" })
 				if (url.startsWith("/api/connector/machine/replies")) return (machineReplies.push(JSON.parse(body)), json(res, 200, {}))

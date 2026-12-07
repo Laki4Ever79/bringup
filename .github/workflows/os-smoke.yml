@@ -108,6 +108,14 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: package-lock.json
-      - run: npm ci --no-audit --no-fund
+      # The installers are served by Studio (cloud/installer.ts, private), so the public repo has neither them nor this
+      # check (publish-public leaves out what imports cloud/): there the job says so and passes; it runs in the private repo.
+      - name: Is the installers' check in this repo?
+        id: have
+        shell: bash
+        run: if [ -f scripts/ci-installers.ts ]; then echo "yes=1" >> "$GITHUB_OUTPUT"; else echo "The installers' check runs in the private repo (Studio serves the installers); skipped here." | tee -a "$GITHUB_STEP_SUMMARY"; fi
+      - if: steps.have.outputs.yes == '1'
+        run: npm ci --no-audit --no-fund
       - name: The installers, checked step by step (results in the job summary)
+        if: steps.have.outputs.yes == '1'
         run: npx tsx scripts/ci-installers.ts
