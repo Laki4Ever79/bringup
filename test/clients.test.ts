@@ -244,3 +244,12 @@ test("S36d: a read-only config (or folder) is left alone with the entry printed;
 	assert.equal(scanJson(big).kind, "object", "the scanner itself reads 8 MB without overflowing the stack")
 	assert.match(setMember(JSON.stringify({ blob: "x".repeat(3 * 1024 * 1024), mcpServers: {} }), ["mcpServers", "bringup"], { command: "npx" }), /"bringup":\{"command":"npx"\}/)
 })
+
+test("a CLI client that isn't installed: said plainly, with the line to run later (BRI-165 walk)", async () => {
+	const { addCliClient } = await import("../src/setup/clients.ts")
+	await assert.rejects(addCliClient("codex", async () => ({ code: 127, stdout: "", stderr: "codex isn't on PATH" }), "linux"), (e: Error) => {
+		assert.match(e.message, /^Codex CLI isn't installed here \(no `codex` on PATH\)\. Install it first, or add Oposum to it later with: codex mcp add bringup -- npx -y bringup-mcp$/)
+		assert.doesNotMatch(e.message, /exited 127/)
+		return true
+	})
+})

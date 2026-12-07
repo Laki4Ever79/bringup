@@ -10,11 +10,14 @@ import { digikey, distributorsFrom, findListings, lcsc, mouser, sameMpn, webFind
 const FIX = resolve(import.meta.dirname, "../examples/learn")
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } })
 
-test("lcsc counts only a result with the exact mpn", async () => {
-	const f = (async () => json({ components: [{ lcsc: 460310, mfr: "AP2112K-1.2TRG1", package: "SOT-25", is_basic: false, stock: 2070, price: 0.1554 }] })) as unknown as typeof fetch
-	assert.equal(await lcsc(f).lookup("AP2112K-3.3TRG1"), null)
-	const hit = await lcsc(f).lookup("AP2112K-1.2TRG1")
-	assert.deepEqual({ sku: hit?.sku, stock: hit?.stock, price: hit?.priceUsd, assembler: hit?.assemblerStocked, pkg: hit?.package }, { sku: "C460310", stock: 2070, price: 0.1554, assembler: true, pkg: "SOT-25" })
+test("lcsc (jlcsearch's MPN search) isn't asked while jlcsearch's terms forbid automated use (BRI-147 G3)", async () => {
+	let asked = 0
+	const f = (async () => {
+		asked++
+		return json({ components: [{ lcsc: 460310, mfr: "AP2112K-1.2TRG1", package: "SOT-25", is_basic: false, stock: 2070, price: 0.1554 }] })
+	}) as unknown as typeof fetch
+	assert.equal(await lcsc(f).lookup("AP2112K-1.2TRG1"), null)
+	assert.equal(asked, 0)
 })
 
 test("mpn comparison ignores case and packaging suffixes", () => {
@@ -28,7 +31,7 @@ test("keyed distributors appear only with their keys", () => {
 	assert.equal(digikey({}, f), null)
 	assert.equal(mouser({}, f), null)
 	assert.deepEqual(distributorsFrom({}, f).map((d) => d.name), ["lcsc"])
-	assert.deepEqual(distributorsFrom({ DIGIKEY_CLIENT_ID: "a", DIGIKEY_CLIENT_SECRET: "b", MOUSER_API_KEY: "c" }, f).map((d) => d.name), ["lcsc", "digikey", "mouser"])
+	assert.deepEqual(distributorsFrom({ DIGIKEY_CLIENT_ID: "a", DIGIKEY_CLIENT_SECRET: "b", MOUSER_API_KEY: "c" }, f).map((d) => d.name), ["lcsc"], "keyed APIs never reach the learner (the model, run files, learned fields)")
 })
 
 test("mouser reads stock, price, datasheet and photo", async () => {

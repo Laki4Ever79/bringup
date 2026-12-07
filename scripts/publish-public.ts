@@ -9,7 +9,7 @@
 // loses the scripts that run private files.
 //
 //   npx tsx scripts/publish-public.ts                 # dry run: what would be removed, what the commit would be
-//   npx tsx scripts/publish-public.ts --push          # commit on origin/main and push it (a fast-forward)
+//   npx tsx scripts/publish-public.ts --push          # commit on origin/main, pass the MCP gate (scripts/mcp-gate.ts), push
 //   npx tsx scripts/publish-public.ts --ref private/adopt --public origin/main
 import { execFileSync } from "node:child_process"
 import { mkdtempSync, rmSync } from "node:fs"
@@ -25,6 +25,7 @@ import { dirname, join, normalize } from "node:path"
 export const PUBLIC_EMAIL = "156609103+Laki4Ever79@users.noreply.github.com"
 const PUBLIC_IDENTITY = { GIT_AUTHOR_NAME: "Laki4Ever79", GIT_AUTHOR_EMAIL: PUBLIC_EMAIL, GIT_COMMITTER_NAME: "Laki4Ever79", GIT_COMMITTER_EMAIL: PUBLIC_EMAIL }
 import { PRIVATE_ROOTS, PUBLIC_INSIDE, underRoots } from "../src/publish/private-roots.ts"
+import { mcpGate } from "./mcp-gate.ts"
 export { PRIVATE_ROOTS, PUBLIC_INSIDE }
 // Never in a public tree (they are gitignored; a hit means something slipped in).
 const FORBIDDEN = [/(^|\/)\.env(\.(?!example$)[^/]*)?$/, /^catalog\/learned\//, /(^|\/)\.cache\//]
@@ -133,6 +134,8 @@ function main() {
 		const commit = git(["commit-tree", tree, "-p", pub, "-m", `sync from the private repo at ${src}: ${subject}\n\nThe hosted page (src/dashboard) stays private: ${removed.size} files left out (scripts/publish-public.ts).`], { env: PUBLIC_IDENTITY })
 		console.log(`commit ${commit} on ${pub}`)
 		if (!push) return console.log("dry run: --push to publish it")
+		// The exact public commit, packed and installed as a user would, its MCP path run before main moves (scripts/mcp-gate.ts).
+		mcpGate(commit)
 		git(["push", "-q", pub.split("/")[0], `${commit}:refs/heads/${pub.split("/").slice(1).join("/")}`])
 		console.log(`pushed ${commit} to ${pub}`)
 	} finally {

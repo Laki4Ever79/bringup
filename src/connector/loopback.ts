@@ -34,7 +34,7 @@ export interface LoopbackOpts {
 	waitMs?: number
 }
 
-export async function loopbackLogin(url: string, open: (u: string) => void, opts: LoopbackOpts = {}): Promise<{ account: string }> {
+export async function loopbackLogin(url: string, open: (u: string) => void, opts: LoopbackOpts = {}): Promise<{ account: string; login?: string }> {
 	const f = opts.fetch ?? fetch
 	const say = opts.say ?? ((m: string) => console.log(m))
 	const base = url.replace(/\/+$/, "")
@@ -81,8 +81,10 @@ export async function loopbackLogin(url: string, open: (u: string) => void, opts
 		if (typeof r.body.token !== "string" || !TOKEN_SHAPE.test(r.body.token)) throw new Error(`${STUDIO} at ${base} sent a token this version doesn't recognise; nothing was saved`)
 		const account = safeAccount(r.body.account)
 		if (account === null) throw new Error(`${STUDIO} at ${base} sent an account that isn't text; nothing was saved`)
-		saveToken({ url: base, token: r.body.token, account }, opts.path)
-		return { account }
+		// Who the machine is linked to, as the person knows themselves (their GitHub login); the id stays the account.
+		const login = safeAccount(r.body.login) || undefined
+		saveToken({ url: base, token: r.body.token, account, ...(login ? { login } : {}) }, opts.path)
+		return { account, ...(login ? { login } : {}) }
 	} finally {
 		clearTimeout(timer)
 		server.close()

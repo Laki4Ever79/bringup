@@ -85,3 +85,29 @@ test("a unit price outside its item's catalog range is left out of the total, wi
 	const low = linePrice(line("extrusion", 1, { cutMm: 1000 }), { supplier: "S", url: "u", per: { lengthMm: 1000 }, listed: { price: 0.65, currency: "GBP", checked: "d" } }, null, bounds)
 	assert.equal(low.lineUsd, null, "65p a metre for aluminium extrusion is a misread")
 })
+
+// RobotDigg sells several variants on one page; its JSON-LD offer is the first variant's, and its spec table (in the
+// page's script) has each variant's SKU and price in cents (BRI-147, read 7 Dec 2026).
+const variantPage = (table: boolean) =>
+	`<html>${ld({ "@type": "Offer", url: "https://www.robotdigg.com/product/225", priceCurrency: "USD", price: "320.00", availability: "https://schema.org/InStock" }).replace('"@type":"Product"', '"@type":"Product","sku":"2020AP"')}` +
+	(table ? `<script>var specs=[{"id":"1","fdProductId":"225","fdNumber":"2020AP","fdPrice":"32000","fdSize":"100 meters"},{"id":"2","fdProductId":"225","fdNumber":"2020AP-600","fdPrice":"200","fdSize":"600mm"}]</script>` : "") +
+	"</html>"
+const rdLink: BuyLink = { supplier: "RobotDigg", url: "https://www.robotdigg.com/product/225", packQty: 1, variant: "2020AP-600", listed: { price: 2, currency: "USD", checked: "2026-12-07" } }
+
+test("a page that sells several variants: our variant's price from its table, never the page's first-variant offer", () => {
+	const o = readOffer(variantPage(true))!
+	assert.equal(o.sku, "2020AP")
+	assert.deepEqual(o.variants, [{ sku: "2020AP", price: 320 }, { sku: "2020AP-600", price: 2 }])
+	const p = linePrice(line("extrusion", 3, { cutMm: 450 }), rdLink, o, NO_BOUNDS)
+	assert.equal(p.source, "live")
+	assert.equal(p.lineUsd, 6)
+	assert.match(p.basis, /^3 × piece at \$?2\.00/)
+	// No table and the offer names another variant: the dated listed price, with the reason.
+	const bare = linePrice(line("extrusion", 3, { cutMm: 450 }), rdLink, readOffer(variantPage(false)), NO_BOUNDS)
+	assert.equal(bare.source, "listed")
+	assert.match(bare.problem ?? "", /the page's price is for its variant 2020AP, not ours \(2020AP-600\)/)
+	// A link that names no variant on a page with several prices takes none of them.
+	const none = linePrice(line("extrusion", 3, { cutMm: 450 }), { ...rdLink, variant: undefined, listed: undefined }, o, NO_BOUNDS)
+	assert.equal(none.lineUsd, null)
+	assert.match(none.problem ?? "", /2 variants at different prices and the catalog names none/)
+})

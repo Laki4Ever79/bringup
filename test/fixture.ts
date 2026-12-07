@@ -3,7 +3,7 @@ import type { ContractSnapshot, FieldName } from "../src/contract/types.ts"
 import { priceBoardListed } from "../src/tools/cost.ts"
 
 // ESP32-C3 logger: the reference design used across tests and the mock run.
-// Priced like a settled design (pricing is mandatory in every design run): the cost from the dated JLCPCB listing.
+// Priced like a settled design (pricing is mandatory in every design run): the cost from the dated LCSC listing.
 export function fixtureContract(): ContractSnapshot {
 	const c = unpricedFixture()
 	c.values.cost = priceBoardListed(c, () => new Date("2026-12-04T12:00:00Z"))!

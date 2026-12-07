@@ -2,7 +2,8 @@
 # tools, then each setup domain (board, case, firmware, sim) and a design that needs it, a rover's MuJoCo drive among
 # them; `bringup-mcp login` against a fake Studio on localhost, with the last design streaming to it
 # (scripts/ci-smoke.mjs). Each step's time and pass/fail are in the job summary; the packed job takes the newcomer's
-# path through the npm tarball a user installs. On demand and on pushes to main, not on every commit.
+# path through the npm tarball a user installs; the installers job runs the one-line installers. On demand and on
+# pushes to main, not on every commit.
 name: OS smoke test
 
 on:
@@ -90,3 +91,23 @@ jobs:
           $md = "### Windows, Defender's scan excluded`n`n| Step | Time |`n|---|---|`n| setup board | $([math]::Round($b.TotalSeconds, 1)) s |`n| setup case | $([math]::Round($c.TotalSeconds, 1)) s |`n"
           $md | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
           $md
+
+  # The one-line installers (BRI-160), piped as users run them, against a local stand-in for Studio and the real pinned
+  # Node from nodejs.org; on Windows also the user Path's kind and the all-users Node note (scripts/ci-installers.ts).
+  installers:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - name: The installers, checked step by step (results in the job summary)
+        run: npx tsx scripts/ci-installers.ts

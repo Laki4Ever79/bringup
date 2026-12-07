@@ -75,6 +75,38 @@ test("the printer's and mill's lists pick no discontinued part and no placeholde
 		assert.deepEqual(ls.filter((l) => gone.has(l.mpn)).map((l) => l.mpn), [], `${name} picks a discontinued part`)
 		assert.deepEqual(ls.filter((l) => /not in the catalog yet/.test(l.mpn)).map((l) => l.mpn), [], `${name} has a placeholder line`)
 	}
-	// Ooznest's pulley is cheaper, but its shop's terms forbid automated use, so it has no price or link: goBILDA's wins.
-	assert.ok(lists.printer.some((l) => l.item === "pulley" && /GOBILDA-3422/.test(l.mpn)), "the cheapest buyable pulley that fits: goBILDA's")
+	// RobotDigg's pulley (BRI-147) is cheaper than goBILDA's and both fit: RobotDigg's wins.
+	assert.ok(lists.printer.some((l) => l.item === "pulley" && /^RobotDigg UM-GT2-20T-5mm/.test(l.mpn)), "the cheapest buyable pulley that fits: RobotDigg's")
+})
+
+// Stock lengths (BRI-147: RobotDigg sells 300 to 1200 mm pieces and 5/10/50 m belt rolls): each cut is bought as the
+// cheapest piece at least as long as it, and the belt as the cheapest roll that holds it in one piece.
+test("each extrusion cut and the belt come from the cheapest stock length that holds them", () => {
+	type Part = { mpn: string; kind: string; profileMm?: number[]; stockLengthMm?: number; buy: Link[] }
+	const machine = cat.machine as Part[]
+	const usd = (p: Part) => p.buy[0].listed!.price * USD_PER[p.buy[0].listed!.currency]
+	for (const [name, ls] of Object.entries(lists)) {
+		const cuts = ls.filter((l) => l.item === "extrusion" || l.item === "belt")
+		assert.ok(cuts.length >= 2, name)
+		for (const l of cuts) {
+			const part = machine.find((p) => l.mpn.startsWith(p.mpn))!
+			assert.ok(part && part.stockLengthMm! >= l.cutMm!, `${name}: ${l.mpn} from ${part?.mpn}`)
+			const kind = l.item === "belt" ? "belt-open" : "extrusion"
+			const fits = machine.filter((p) => p.kind === kind && (kind === "belt-open" || p.profileMm![1] === part.profileMm![1]) && (p.stockLengthMm ?? 0) >= l.cutMm!)
+			assert.equal(usd(part), Math.min(...fits.map(usd)), `${name}: ${l.mpn} isn't the cheapest piece that holds ${l.cutMm} mm`)
+		}
+	}
+})
+
+// lead-6's BRI-147 audit L1: one product line per frame (a frame with a 1.1 m piece takes every cut from the page that
+// sells 1-1.2 m, not short V-slot pieces from another); a cut longer than any piece is unpriced and says so.
+test("a frame takes every extrusion cut from one product line; a cut longer than any piece says why", () => {
+	const big = (heightMm: number) => cncPartLines(snap(PRINTER_DESIGN, { ...PRINTER_MACHINE, frame: { ...PRINTER_MACHINE.frame, heightMm } } as typeof PRINTER_MACHINE), mech).filter((l) => l.item === "extrusion")
+	const tall = big(1100)
+	assert.ok(tall.some((l) => l.cutMm === 1100))
+	assert.equal(new Set(tall.map((l) => l.buy[0]?.url)).size, 1, tall.map((l) => l.mpn).join("; "))
+	assert.ok(tall.every((l) => !/mixes two/.test(l.why ?? "")))
+	const huge = big(1500).find((l) => l.cutMm === 1500)!
+	assert.equal(huge.buy.length, 0)
+	assert.match(huge.why ?? "", /no catalog piece is 1500 mm or longer \(the longest is 1200 mm\): unpriced/)
 })

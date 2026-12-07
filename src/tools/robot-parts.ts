@@ -29,6 +29,9 @@ export interface BuyLink {
 	// first lengthMm plus (cut - lengthMm) x restPerMm (inc. tax as the price is), else pro rata (BRI-141 audit PR4: Ooznest
 	// charges (L - 100) x 0.0077 GBP/mm ex VAT on top of the first 100 mm).
 	per?: "piece" | "pack" | { lengthMm: number; restPerMm?: number }
+	// The shop's SKU for our variant when one page sells several (RobotDigg: 2020AP-300 to -600 on one URL, BRI-147): the
+	// live price is that variant's from the page's variant table, never the page's first-variant offer.
+	variant?: string
 	// The shop's price as read on its page on a date, for a shop whose page publishes no offer data (or blocks a check):
 	// used only when the live check gives no price, and labelled "listed" with its date.
 	// stock: what the page said on `checked` when it wasn't in stock (BRI-141 audit PR6); shipsFrom: a date the shop
@@ -71,7 +74,7 @@ export interface RobotPartLine {
 }
 
 // A stepper machine's lines (src/cnc/parts-list.ts).
-export type CncItem = "stepper" | "end support" | "idler" | "rail" | "extrusion" | "corner bracket" | "t-nut" | "frame screw" | "motor screw" | "rail screw" | "spindle" | "e-stop" | "clamp screw" | "clamp nut" | "hotend" | "heated bed" | "fan" | "extruder drive" | "bed thermal cutoff"
+export type CncItem = "stepper" | "end support" | "idler" | "rail" | "extrusion" | "corner bracket" | "t-nut" | "frame screw" | "motor screw" | "rail screw" | "spindle" | "e-stop" | "clamp screw" | "clamp nut" | "hotend" | "heated bed" | "fan" | "extruder drive" | "bed thermal cutoff" | "idler axle" | "idler nut" | "spindle clamp"
 
 export type RobotLineStatus = "in stock" | "out of stock" | "backorder" | "pre-order" | "discontinued" | "stock unknown" | "not checked"
 
@@ -327,6 +330,18 @@ export function linePrice(l: RobotPartLine, link: BuyLink, offer: Offer | null, 
 	// The page's offer when it states one price under our rule; else the catalog's listed price (dated).
 	let problem: string | null = null
 	let src: { price: number; currency: string; tiers?: { min: number; max: number | null; price: number }[]; source: "live" | "listed" } | null = null
+	// Our variant's price on a page that sells several: from its variant table, or its offer when that names our SKU.
+	if (offer && link.variant) {
+		const v = offer.variants?.find((x) => x.sku === link.variant)
+		if (v) offer = { ...offer, price: v.price, tiers: undefined, range: undefined }
+		else if (offer.sku !== link.variant) {
+			problem = `the page's price is for ${offer.sku ? `its variant ${offer.sku}` : "a variant it doesn't name"}, not ours (${link.variant})`
+			offer = null
+		}
+	} else if (offer?.variants && new Set(offer.variants.map((x) => x.price)).size > 1) {
+		problem = `the page sells ${offer.variants.length} variants at different prices and the catalog names none of them`
+		offer = null
+	}
 	if (offer && offer.price !== null) {
 		const pagePer = offer.perLengthMm ?? null
 		if (byLength && pagePer !== rule.lengthMm) problem = pagePer === null ? `the page's price isn't per length; the catalog's rule is per ${rule.lengthMm} mm` : `the page prices per ${pagePer} mm; the catalog's rule is per ${rule.lengthMm} mm`

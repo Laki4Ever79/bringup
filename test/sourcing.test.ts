@@ -12,6 +12,7 @@ import { sensorDriver } from "../src/codegen/firmware.ts"
 import { sourcingLine } from "../src/report.ts"
 import { loadCatalog } from "../src/tools/parts-search.ts"
 import { tempDir, waitFor } from "./helpers.ts"
+import { fakeLcsc } from "./lcsc-fake.ts"
 
 afterEach(() => new Promise((r) => setTimeout(r, 100)))
 const root = resolve(import.meta.dirname, "..")
@@ -79,11 +80,8 @@ test("unknown stock alone is not a warning (7a's 2/18)", () => {
 
 test("bom.json carries sources, alternatives and the order readiness", async () => {
 	const prices: Record<string, { stock: number; price: number }> = { C2838502: { stock: 22598, price: 3.05 }, C5446: { stock: 530418, price: 0.148 } }
-	const f = (async (input: string | URL | Request) => {
-		const q = new URL(String(input)).searchParams.get("q") ?? ""
-		const hit = prices[q]
-		return new Response(JSON.stringify({ components: hit ? [{ lcsc: Number(q.slice(1)), stock: hit.stock, price: hit.price }] : [] }))
-	}) as typeof fetch
+	// Each part's LCSC page (jlcsearch is held, BRI-147 G3).
+	const f = fakeLcsc(prices)
 	const state = new BringupState(tempDir())
 	startRuntime(state, undefined, null)
 	const desk = createChangeDesk()
@@ -166,12 +164,7 @@ test("out of stock: other suppliers first, then an in-stock drop-in and a reques
 })
 
 test("bom.json and the report name the out-of-stock line's options, and nothing is requested on their own", async () => {
-	const f = (async (input: string | URL | Request) => {
-		const q = new URL(String(input)).searchParams.get("q") ?? ""
-		const table: Record<string, { stock: number; price: number }> = { C2909890: { stock: 0, price: 0.5 }, C194656: { stock: 1200, price: 0.4 } }
-		const hit = table[q]
-		return new Response(JSON.stringify({ components: hit ? [{ lcsc: Number(q.slice(1)), stock: hit.stock, price: hit.price }] : [] }))
-	}) as typeof fetch
+	const f = fakeLcsc({ C2909890: { stock: 0, price: 0.5 }, C194656: { stock: 1200, price: 0.4 } })
 	const state = new BringupState(tempDir())
 	startRuntime(state, undefined, null)
 	const desk = createChangeDesk()

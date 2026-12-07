@@ -30,9 +30,11 @@ test("a robot with no mechanics has no robot parts", () => {
 
 test("a mock run asks no shop: lines with a dated listed price in the catalog are priced from it and say so; the rest are counted unpriced", async () => {
 	const r = await checkRobotParts(robotPartLines(rover()), { live: false })
-	assert.ok(r.lines.every((l) => l.status === "not checked"))
+	// Nothing is read live; a line's dated listed price may still say it was out of stock on its checked date (PR6).
+	assert.ok(r.lines.every((l) => l.status === "not checked" || (l.priceSource === "listed" && l.status === "out of stock" && /out of stock at .* on \d{4}-\d{2}-\d{2}/.test(l.note))))
 	// The caster the rover uses (TENTE, an industrial part) has no shop link; the rest would be checked in a live run.
-	assert.ok(r.lines.every((l) => /^(not checked live \(mock run\)|no shop link in catalog\/mechanics\.json)/.test(l.note)))
+	// A part whose only shops are held (tools/shop-terms.ts, BRI-147 G3) says why it is unpriced.
+	assert.ok(r.lines.every((l) => /^(not checked live \(mock run\)|no shop link in catalog\/mechanics\.json|unpriced: shop terms forbid automated use; access requested)/.test(l.note)), r.lines.map((l) => l.note).join("\n"))
 	const listed = r.lines.filter((l) => l.priceSource === "listed")
 	assert.ok(listed.length > 0 && listed.every((l) => l.lineUsd !== null && /listed [\d.]+ [A-Z]{3} on \d{4}-\d{2}-\d{2}/.test(l.note)))
 	assert.equal(r.knownUsd, Math.round(listed.reduce((n, l) => n + l.lineUsd!, 0) * 100) / 100)
@@ -50,24 +52,25 @@ test("live: a shop's price, stock and lead time are used; a refusing shop is nam
 	}) as unknown as typeof fetch
 	const r = await checkRobotParts(robotPartLines(rover()).slice(0, 5), { live: true, gentle: false, fetch: shops, now: () => new Date("2026-11-15T12:00:00Z") })
 	const by = (item: string) => r.lines.find((l) => l.item === item)!
-	// Pololu refuses automated reads (UNREADABLE_SHOPS): it isn't asked at all; the motor's second shop prices it.
-	assert.ok(!asked.some((u) => u.includes("pololu.com")), asked.join(" "))
-	assert.equal(by("motor").supplier, "The Pi Hut")
-	assert.equal(by("motor").status, "in stock")
+	// Pololu refuses automated reads (UNREADABLE_SHOPS): it isn't asked at all. The motor's second shop (The Pi Hut) is
+	// held (its terms forbid automated use, BRI-147 G3), so the motor is named at Pololu and not priced.
+	assert.ok(!asked.some((u) => u.includes("pololu.com") || u.includes("thepihut.com")), asked.join(" "))
+	assert.equal(by("motor").supplier, "Pololu")
+	assert.equal(by("motor").lineUsd, null)
 	assert.equal(by("battery").status, "out of stock")
 	assert.equal(by("distance sensor").status, "in stock")
 	assert.equal(by("distance sensor").leadDays, 3)
 	assert.equal(by("distance sensor").lineUsd, 14.95)
 	assert.equal(r.warn, true)
 	assert.match(r.summary, /out of stock: battery/)
-	// The wheels too: the second shop in the catalog (The Pi Hut) prices them, one pair.
-	assert.equal(by("wheel").supplier, "The Pi Hut")
-	assert.equal(by("wheel").packs, 1)
-	assert.match(r.summary, /not checked: caster/)
+	// The wheels too: Pololu only, not priced.
+	assert.equal(by("wheel").supplier, "Pololu")
+	assert.equal(by("wheel").lineUsd, null)
+	assert.match(r.summary, /not checked: motor, wheel, caster/)
 	assert.match(by("caster").note, /no shop link in catalog\/mechanics\.json/)
 	// Only what shops stated is added up, and the summary says how much is left out.
-	assert.equal(r.knownUsd, Math.round((2 * 14.95 + 14.95 + 14.95 + 12.5) * 100) / 100)
-	assert.match(r.summary, /\$72\.30 for 4 of 5 lines/)
+	assert.equal(r.knownUsd, Math.round((14.95 + 12.5) * 100) / 100)
+	assert.match(r.summary, /\$27\.45 for 2 of 5 lines/)
 	assert.match(r.summary, /longest stated lead time 3 days/)
 })
 
@@ -94,8 +97,8 @@ test("the rover's fasteners are in the parts list, counted from its chassis: a s
 	assert.equal(by("caster screw")?.qty, spec.caster!.holesMm.length)
 	assert.match(by("caster screw")!.mpn, /^M4x10/)
 	assert.equal(by("caster nut")?.qty, spec.caster!.holesMm.length)
-	// 200 board screws come in one pack.
-	assert.equal(by("board screw")?.packs, 1)
+	// Their only shops (Elecrow, Frank's Fasteners, MW Components) are held (BRI-147 G3): no link, one piece each.
+	for (const item of ["board screw", "caster screw", "caster nut"]) assert.deepEqual(by(item)?.buy, [], item)
 })
 
 test("what the design doesn't fasten yet is named, not left out", () => {
@@ -208,7 +211,9 @@ test("an arm's bought parts: its servos, one line per model, with the catalog's 
 	// Three MG996R (base yaw, shoulder, elbow) and three SG90 (wrist pitch, wrist roll, gripper), and a brick line: with no
 	// input jack in the design, no brick is picked (its plug can't be matched), only named.
 	assert.deepEqual(lines.map((l) => [l.item, l.mpn, l.qty]), [["servo", "MG996R", 3], ["servo", "SG90", 3], ["power brick", "12 V 3 A DC brick, the plug the board's input jack takes", 1]])
-	assert.ok(lines.slice(0, 2).every((l) => l.buy.length > 0))
+	// Their only shop (The Pi Hut) is held (BRI-147 G3): no link, and the line says why.
+	const { withheldWhy } = await import("../src/tools/shop-terms.ts")
+	assert.ok(lines.slice(0, 2).every((l) => l.buy.length === 0 && /^unpriced: shop terms forbid automated use; access requested \(The Pi Hut/.test(withheldWhy(l.mpn) ?? "")))
 	const r = await checkRobotParts(lines, { live: false })
 	assert.match(r.summary, /3 robot parts · no price for any line, plus 3 unpriced: servo, power brick; not checked live \(mock run\)/)
 	// A rover with an arm on it: both sets of lines.
@@ -265,7 +270,7 @@ test("a shop that quotes in pounds: priced at the estimated rate, the shop's own
 	const { USD_PER } = await import("../src/tools/robot-parts.ts")
 	const { boughtPartsMd } = await import("../src/package/build.ts")
 	const gbp: typeof fetch = (async () => new Response(`<meta property="product:price:amount" content="9.00"><meta property="product:price:currency" content="GBP">`, { status: 200 })) as unknown as typeof fetch
-	const line = { item: "servo" as const, mpn: "MG996R", qty: 2, packs: 2, buy: [{ supplier: "The Pi Hut", url: "https://thepihut.com/products/x" }] }
+	const line = { item: "servo" as const, mpn: "MG996R", qty: 2, packs: 2, buy: [{ supplier: "A UK shop", url: "https://example.co.uk/products/x" }] }
 	const r = await checkRobotParts([line], { live: true, gentle: false, fetch: gbp })
 	const l = r.lines[0]
 	assert.equal(l.unitUsd, Math.round(9 * USD_PER.GBP * 100) / 100)

@@ -32,8 +32,15 @@ export function toolchainImage(root: string): string | null {
 
 // BRINGUP_TOOLCHAIN=local: never the image, so not Docker either (the MCP's hardware "auto" asked Docker regardless and
 // built the multi-GB image on a GitHub Linux runner, 26 Nov 2026).
+// Docker builds need a POSIX host for now: the shims are bash, and the mounts use the host's paths as container paths.
+// On Windows they would claim to build and then fail, so Windows gets the honest stub and the setup offer instead
+// (BRI-32; a node shim and a path map come with BRI-160's Windows job).
+export function dockerBuildsWork(platform: NodeJS.Platform = process.platform): boolean {
+	return platform !== "win32"
+}
+
 export async function dockerUsable(): Promise<boolean> {
-	if (process.env.BRINGUP_TOOLCHAIN === "local") return false
+	if (process.env.BRINGUP_TOOLCHAIN === "local" || !dockerBuildsWork()) return false
 	return (await run("docker", ["info", "--format", "{{.ServerVersion}}"], { timeoutMs: 15_000 })).code === 0
 }
 

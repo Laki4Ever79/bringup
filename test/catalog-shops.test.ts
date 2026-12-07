@@ -22,6 +22,10 @@ const NO_READABLE_SHOP_YET: Record<string, string> = {
 	"KHK-SSA1-20J8 spur gear module 1 20T 8 mm bore": "only KHK, which publishes no price",
 	"KHK-SSA1-40J8 spur gear module 1 40T 8 mm bore": "only KHK, which publishes no price",
 	"608ZZ bearing 8x22x7 mm (SMB Bearings)": "the link is SMB's datasheet PDF, not a shop page",
+	"M5x60 socket head cap screw (ISO 4762)": "only Accu, which refuses automated readers: its price is read by hand and dated (lead-6, 7 Dec 2026)",
+	"M5x12 socket head cap screw, full thread (ISO 4762)": "only Accu, which refuses automated readers: its price is read by hand and dated (lead-6, 7 Dec 2026)",
+	"M5x30 socket head cap screw (ISO 4762)": "only Accu, which refuses automated readers: its price is read by hand and dated (lead-6, 7 Dec 2026)",
+	"M5x8 button head socket screw (ISO 7380)": "only Accu, which refuses automated readers: its price is read by hand and dated (lead-6, 7 Dec 2026)",
 	"IEC C14 inlet, switched, 5x20 mm fuse holder": "4 Dec 2026: DigiKey, Mouser, RS, Bürklin refuse automated reads; LCSC's Delta 10C2 page doesn't confirm the switch and fuse holder",
 	"M4 ring terminal 1.5-2.5 mm²": "4 Dec 2026: no readable listing names an M4 ring for 1.5-2.5 mm² (LCSC's TE blue rings are 5 mm studs)",
 	"ARTEKIT JST PH 2-pin cable 300 mm": "only Artekit, which publishes no price",
@@ -64,4 +68,23 @@ test("every currency a catalog shop answers in has a USD_PER rate (catalog/shop-
 	// The list agrees with its rows, and each currency converts (else its lines would say "not converted").
 	assert.deepEqual(m.currencies, [...new Set(m.rows.flatMap((r) => (r.currency ? [r.currency] : [])))].sort())
 	assert.deepEqual(m.currencies.filter((c) => !(c in USD_PER)), [], "add a USD_PER rate (an estimate) for these")
+})
+
+// The cost check compares a link's listing with the part it prices (cost.ts, price-listing): the entry's standard, else
+// its maker and part. An entry a listing can't be compared with holds every run that prices it (7 Dec 2026: Adafruit's
+// 9 robot entries had listings but no maker or part, and the rover mock stopped settling).
+test("every link's listing names the part its entry is: the same standard, or the same maker and part", () => {
+	const cat = JSON.parse(readFileSync(new URL("../catalog/mechanics.json", import.meta.url), "utf8")) as Record<string, unknown>
+	const bad: string[] = []
+	for (const [list, parts] of Object.entries(cat)) {
+		if (!Array.isArray(parts)) continue
+		for (const e of parts as { mpn: string; maker?: string; part?: string; standard?: string; buy?: { url: string; listing?: { maker?: string; part?: string; standard?: string } }[] }[])
+			for (const b of e.buy ?? []) {
+				const L = b.listing
+				if (!L) continue
+				const same = e.standard ? L.standard === e.standard : Boolean(e.maker) && L.maker === e.maker && L.part === e.part
+				if (!same) bad.push(`${list}: ${e.mpn} (${b.url}): listing ${L.maker ?? ""} ${L.part ?? L.standard ?? ""} vs entry ${e.standard ?? `${e.maker ?? "no maker"} ${e.part ?? "no part"}`}`)
+			}
+	}
+	assert.deepEqual(bad, [])
 })

@@ -59,6 +59,9 @@ test("in mock mode the synthetic speaker and amplifier are learned from their da
 	assert.equal(amp.status, "learned", JSON.stringify(amp))
 	if (spk.status === "learned") {
 		assert.equal(spk.part.mpn, "BRG-SPK40")
+		// Found through the (mock) Mouser API: it informed the run, but a learned part keeps no keyed listing (their terms).
+		assert.deepEqual(spk.part.orderFrom.filter((l) => ["digikey", "mouser", "nexar"].includes(l.distributor)), [])
+		assert.equal(spk.part.photo, undefined)
 		assert.equal(spk.part.facts.find((f) => f.field === "outline")?.check, "two-reads")
 		assert.equal(spk.part.facts.find((f) => f.field === "micKeepOutMm")?.status, "default")
 	}

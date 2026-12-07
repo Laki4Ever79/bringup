@@ -10,7 +10,7 @@ import { join } from "node:path"
 import { robotPartLines, checkRobotParts } from "../src/tools/robot-parts.ts"
 import { cncListGaps, cncPartLines, rankCandidates, type MachineLine } from "../src/cnc/parts-list.ts"
 import { loadMechCatalog } from "../src/mechanics/catalog.ts"
-import { CNC_DESIGN, CNC_MACHINE, PRINTER_DESIGN, PRINTER_MACHINE } from "../src/inference/scripts.ts"
+import { CNC_DESIGN, CNC_MACHINE, CNC_TARGETS, PRINTER_DESIGN, PRINTER_MACHINE } from "../src/inference/scripts.ts"
 import { boughtPartsMd } from "../src/package/build.ts"
 import { loadAffiliateTags, NO_TAGS } from "../src/tools/affiliate.ts"
 import type { ContractSnapshot } from "../src/contract/types.ts"
@@ -65,10 +65,13 @@ test("the printer's list: belts, pulleys and idlers on X and Y, a screw on Z, th
 })
 
 test("the hotend: the cheapest meeting the design's volts and top temperature when no target is stated (the 30 W V6, saying it heats slower), the 40 W Revo as its alternative; a stated heat-up target picks the Revo", async () => {
+	// The V6's only shop (E3D) is held (BRI-147 G3): it keeps its place by fit, with no link (unpriced, saying why), and the
+	// Revo Six (3DJake) is its priced alternative, not a swap (lead-2 and lead-6, 7 Dec 2026: parts are chosen by fit).
 	const hot = find(cncPartLines(printer, cat), "hotend")[0]
 	assert.equal(hot.mpn, "E3D V6 1.75mm All-Metal HotEnd 24V")
-	assert.match(hot.why, /the cheapest 24 V hotend to 260 °C \(the design states no heat-up or flow target\); 30 W: slower heat-up than 40 W/)
-	assert.deepEqual(hot.alternatives?.map((a) => a.mpn), ["E3D Revo Six 24V 40W"])
+	assert.deepEqual(hot.buy, [])
+	assert.match(hot.why, /the first 24 V hotend to 260 °C in the catalog's order \(the design states no heat-up or flow target\) \(its only shop's terms forbid automated use, so its price isn't compared\); 30 W: slower heat-up than 40 W/)
+	assert.deepEqual(hot.alternatives?.map((a) => [a.mpn, a.buy.map((b) => b.supplier)]), [["E3D Revo Six 24V 40W", ["3DJake"]]])
 	assert.match(hot.alternatives![0].gives, /a 40 W heater for 30 W \(faster heat-up\)/)
 	const { hotendMinWatts } = await import("../src/cnc/types.ts")
 	assert.equal(hotendMinWatts({ heatUpS: 60 }, 215), 46, "8 + 12 × 190 / 60: past both")
@@ -130,10 +133,15 @@ test("the best pick out of stock: the alternative in stock is the one to order n
 
 test("the printed parts' input: a NEMA 17 mount per motor from the stepper's face, and a mill's spindle clamp from its body", async () => {
 	const { cncPrintedInput } = await import("../src/tools/cnc-printed.ts")
-	const m = cncPrintedInput({ cnc: CNC_MACHINE }, cat)!
-	assert.deepEqual(m.motor, { count: 4, frameMm: 42, holeSpacingMm: 31, holeThreadMm: 3, pilotMm: 22 })
+	// The scripted mill's mount (ribbed) and clamp pass under the cut (src/printer/printed-parts.ts): built; a part that
+	// fails (a test 0.5 mm tool) is bought and not built.
+	const m = cncPrintedInput({ cnc: CNC_MACHINE, cncTargets: CNC_TARGETS }, cat)!
+	assert.deepEqual(m.motor, { count: 4, frameMm: 42, holeSpacingMm: 31, holeThreadMm: 3, pilotMm: 22, ribMm: 15 })
 	assert.deepEqual(m.spindle, { bodyDiaMm: 43 })
 	assert.deepEqual(m.missing, [])
+	const thin = cncPrintedInput({ cnc: CNC_MACHINE, cncTargets: { ...CNC_TARGETS, cut: { ...(CNC_TARGETS as { cut: object }).cut, toolMm: 0.5 } } as typeof CNC_TARGETS }, cat)!
+	assert.equal(thin.motor, null)
+	assert.equal(thin.spindle, null)
 	const p = cncPrintedInput({ cnc: PRINTER_MACHINE }, cat)!
 	assert.equal(p.motor!.count, 4, "X, Y, Z and the extruder")
 	assert.equal(p.spindle, null)

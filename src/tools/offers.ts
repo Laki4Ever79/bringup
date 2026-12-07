@@ -27,6 +27,12 @@ export interface Offer {
 	availability: Availability
 	// Days until it ships, only when the shop states it (deliveryLeadTime, or shippingDetails' handling time).
 	leadDays: number | null
+	// The variant the page's offer is for, when it names one (JSON-LD sku): a page that sells several variants under one
+	// URL prices only its first (RobotDigg), so a link to another variant must not take that price (BRI-147).
+	sku?: string
+	// Every variant's own price as the page states it (RobotDigg's spec table: SKU and price in cents), in the offer's
+	// currency: a link names its variant (BuyLink.variant) and takes that one's price.
+	variants?: { sku: string; price: number }[]
 }
 
 export interface OfferCheck {
@@ -44,6 +50,9 @@ const TIMEOUT_MS = 8000
 // elsewhere (test/catalog-shops.test.ts). A shop that refuses stays refused: no user-agent tricks, another shop instead.
 export const UNREADABLE_SHOPS: Record<string, string> = {
 	"pololu.com": "refuses automated reads (HTTP 403)",
+	// lead-6's terms read, 7 Dec 2026: sales terms only (silent), but 403 to plain automated readers; its prices are read by
+	// hand in a browser and dated in the catalog, never fetched.
+	"accu.co.uk": "refuses automated reads (HTTP 403); its prices are read by hand and dated",
 	"gobilda.com": "refuses automated reads (HTTP 403)",
 	// Measured 26 Nov 2026 with checkOffer: both refused the automated check.
 	"digikey.co.uk": "refuses automated reads (measured 26 Nov 2026)",
@@ -185,6 +194,7 @@ function metaOffer(html: string): Offer | null {
 // the range kept (BRI-141: the cheapest variant was taken for ours). null when the page has none.
 export function readOffer(html: string): Offer | null {
 	const offers: Offer[] = []
+	const skus: string[] = []
 	const visit = (node: unknown): void => {
 		if (Array.isArray(node)) return node.forEach(visit)
 		if (!node || typeof node !== "object") return
@@ -193,8 +203,10 @@ export function readOffer(html: string): Offer | null {
 		if (type.includes("Offer") || type.includes("AggregateOffer")) {
 			const o = offerOf(n)
 			if (o) offers.push(o)
+			if (typeof n.sku === "string") skus.push(n.sku)
 			return
 		}
+		if (type.includes("Product") && typeof n.sku === "string" && n.offers) skus.push(n.sku)
 		if (n.offers) visit(n.offers)
 		if (n["@graph"]) visit(n["@graph"])
 	}
@@ -211,7 +223,24 @@ export function readOffer(html: string): Offer | null {
 	const prices = new Set(priced.map((o) => o.price))
 	const best = priced.sort((a, b) => Number(b.availability === "in stock") - Number(a.availability === "in stock"))[0]
 	if (prices.size > 1) return { ...best, price: null, tiers: undefined, range: { low: Math.min(...priced.map((o) => o.price!)), high: Math.max(...priced.map((o) => o.price!)) } }
-	return best
+	const variants = variantTable(html)
+	return { ...best, ...(new Set(skus).size === 1 ? { sku: skus[0] } : {}), ...(variants.length ? { variants } : {}) }
+}
+
+// RobotDigg's spec table (in the page's script, one object per variant): {"fdNumber":"2020AP-600","fdPrice":"200",...},
+// the price in US cents (its JSON-LD offer, the first variant's, says 320.00 for fdPrice 32000). Each SKU once.
+function variantTable(html: string): { sku: string; price: number }[] {
+	const out = new Map<string, number>()
+	for (const m of html.matchAll(/\{"id":"\d+","fdProductId":"\d+"[^{}]*\}/g)) {
+		try {
+			const v = JSON.parse(m[0]) as { fdNumber?: string; fdPrice?: string }
+			const cents = Number(v.fdPrice)
+			if (v.fdNumber && Number.isFinite(cents) && !out.has(v.fdNumber)) out.set(v.fdNumber, cents / 100)
+		} catch {
+			// A broken object: skip it.
+		}
+	}
+	return [...out].map(([sku, price]) => ({ sku, price }))
 }
 
 // One product page, fetched once, as our own bot (robots.ts USER_AGENT, no browser disguise); a shop that refuses it is
@@ -232,6 +261,22 @@ export async function checkOffer(url: string, opts: { fetch?: typeof fetch; now?
 	const dir = opts.cacheDir === undefined ? (opts.fetch ? null : defaultCacheDir()) : opts.cacheDir
 	const onDisk = dir ? diskGet(dir, url, at.getTime()) : null
 	if (onDisk) return onDisk
+	// One read per page however many lines or runs ask at once (RobotDigg's six extrusion lengths share a URL): a
+	// check already on its way is awaited, not repeated (lead-6's BRI-147 audit).
+	if (!inFlight.has(f)) inFlight.set(f, new Map())
+	const going = inFlight.get(f)!.get(url)
+	if (going) return going
+	const p = readOnce(url, f, at, dir, opts)
+	inFlight.get(f)!.set(url, p)
+	try {
+		return await p
+	} finally {
+		inFlight.get(f)!.delete(url)
+	}
+}
+const inFlight = new WeakMap<typeof fetch, Map<string, Promise<OfferCheck>>>()
+
+async function readOnce(url: string, f: typeof fetch, at: Date, dir: string | null, opts: { timeoutMs?: number; gentle?: boolean; sleep?: (ms: number) => Promise<void>; clock?: () => number }): Promise<OfferCheck> {
 	if (opts.gentle ?? true) {
 		const v = robotsVerdict(await robotsFor(url, f, at.getTime(), opts.timeoutMs ?? TIMEOUT_MS), url)
 		if (!v.allowed) return { url, status: "refused", offer: null, checkedAt: at.toISOString(), note: `not checked: ${shopHost(url)}: ${v.why}` }

@@ -252,6 +252,17 @@ export interface MechCatalog {
 	machine?: MachinePart[]
 	// A 3D printer bed's one-shot thermal cutoffs (print-checks.ts pickBedCutoff): off the board, on the bed.
 	thermalCutoffs?: ThermalCutoffPart[]
+	// Filament spools for printed parts (BRI-144): a printed line is priced as spool price x grams / spoolG.
+	filaments?: FilamentPart[]
+}
+
+// A filament spool: its material, the spool's weight the listed price is for, and its diameter.
+export interface FilamentPart extends Sourced {
+	material: "PETG" | "ASA" | "PLA"
+	spoolG: number
+	filamentMm: number
+	gtin13?: string // the spool's EAN, a second identifier (lead-2)
+	buy?: { supplier: string; url: string; packQty?: number; listed?: { price: number; currency: string; checked: string; stock?: string; vat?: "inc" | "ex" } }[]
 }
 
 // A machine part's kind and its numbers (each sourced, like every catalog value): what parts-list.ts filters by.

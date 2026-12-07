@@ -11,11 +11,12 @@ test("the part's own stockNumber, not a neighbour's; none for a part the page do
 	assert.equal(stockFromLcscPage(page, "C999"), null)
 })
 
-test("a jlcsearch hit with null stock takes LCSC's page stock; a number from jlcsearch is kept", async () => {
-	const fake = (stock: number | null) => (async (url: string) => {
-		if (url.includes("jlcsearch")) return new Response(JSON.stringify({ components: [{ lcsc: 15850, stock, price: 0.0422, is_basic: true }] }))
+test("a live lookup reads only LCSC's page while jlcsearch is held (BRI-147 G3): its stock; no price on a page without a ladder", async () => {
+	const asked: string[] = []
+	const fake = (async (url: string) => {
+		asked.push(url)
 		return new Response(page)
 	}) as unknown as typeof fetch
-	assert.deepEqual(await lookupLcsc("C15850", { fetch: fake(null) }), { stock: 1621320, priceUsd: 0.0422, inStock: true, basic: true, preferred: false })
-	assert.equal((await lookupLcsc("C15850", { fetch: fake(42) })).stock, 42)
+	assert.deepEqual(await lookupLcsc("C15850", { fetch: fake }), { stock: 1621320, priceUsd: null, inStock: true })
+	assert.deepEqual(asked, ["https://www.lcsc.com/product-detail/C15850.html"])
 })

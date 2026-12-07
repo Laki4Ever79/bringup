@@ -1,5 +1,6 @@
 import { usageRecord, type UsageRecord } from "../inference/usage.ts"
 import { JLCSEARCH } from "../tools/parts-search.ts"
+import { termsForbid } from "../tools/shop-terms.ts"
 import { mpnKey } from "./catalog.ts"
 import { BudgetExhausted, estimateUsd, type Budget } from "./budget.ts"
 import type { DocStore } from "./docs.ts"
@@ -28,6 +29,8 @@ export function lcsc(fetchImpl: typeof fetch): Distributor {
 	return {
 		name: "lcsc",
 		async lookup(mpn) {
+			// jlcsearch's terms forbid automated use (tools/shop-terms.ts, BRI-147 G3): never asked while they do.
+			if (termsForbid(JLCSEARCH)) return null
 			const res = await fetchImpl(`${JLCSEARCH}/api/search?q=${encodeURIComponent(mpn)}&limit=10`, { signal: AbortSignal.timeout(TIMEOUT_MS) })
 			if (!res.ok) return null
 			const body = (await res.json()) as { components?: { lcsc: number; mfr?: string; package?: string; description?: string; stock?: number | null; price?: number | null }[] }
@@ -131,8 +134,18 @@ export function mouser(env: Record<string, string | undefined>, fetchImpl: typeo
 	}
 }
 
-export function distributorsFrom(env: Record<string, string | undefined>, fetchImpl: typeof fetch): Distributor[] {
-	return [lcsc(fetchImpl), digikey(env, fetchImpl), mouser(env, fetchImpl)].filter((d): d is Distributor => d !== null)
+// Distributors reached with the user's own API key. Their terms forbid keeping what they answer: DigiKey's API User
+// Agreement §5.1(e) ("use the API ... to update or create your own database of information") and §3.2(iv) (no disclosure
+// to third parties); Mouser's Search API terms (no storing or caching, lead-6's read, BRI-148 C7); Nexar's §1.2(vi) (not
+// beyond 24 hours). So a learned part keeps none of their listings: they may inform this run, live, on this machine only.
+export const KEYED_DISTRIBUTORS: ReadonlySet<string> = new Set(["digikey", "mouser", "nexar"])
+export const keepableListing = (l: Listing): boolean => !KEYED_DISTRIBUTORS.has(l.distributor)
+
+// The learner's distributors: only those whose answers we may keep and pass on. A keyed API (DigiKey, Mouser) is never
+// one: its answer would reach the AI model's context (a third party) and the run's event log and transcript (run files),
+// and fill learned fields (lead-6, K1). The user's keys price parts live on their own machine only (src/setup/shops.ts).
+export function distributorsFrom(_env: Record<string, string | undefined>, fetchImpl: typeof fetch): Distributor[] {
+	return [lcsc(fetchImpl)]
 }
 
 // Every distributor that answers; one that fails or times out just isn't in the list.

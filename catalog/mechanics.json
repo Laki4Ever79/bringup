@@ -708,11 +708,43 @@
 	"batteries": [
 		{
 			"mpn": "ADAFRUIT-258 LP-503562 1200 mAh",
+			"maker": "Adafruit",
+			"part": "258",
 			"connector": "JST-PH",
 			"buy": [
 				{
 					"supplier": "Adafruit",
-					"url": "https://www.adafruit.com/product/258"
+					"url": "https://www.adafruit.com/product/258",
+					"packQty": 1,
+					"listing": {
+						"maker": "Adafruit",
+						"part": "258"
+					},
+					"listed": {
+						"price": 9.95,
+						"currency": "USD",
+						"checked": "2026-12-07",
+						"note": "each",
+						"tiers": [
+							{
+								"min": 1,
+								"max": 9,
+								"price": 9.95
+							},
+							{
+								"min": 10,
+								"max": 99,
+								"price": 8.96
+							},
+							{
+								"min": 100,
+								"max": null,
+								"price": 7.96
+							}
+						],
+						"stock": "out of stock",
+						"vat": "ex"
+					}
 				}
 			],
 			"cells": 1,
@@ -788,11 +820,42 @@
 		},
 		{
 			"mpn": "ADAFRUIT-2011 LP-803860 2000 mAh",
+			"maker": "Adafruit",
+			"part": "2011",
 			"connector": "JST-PH",
 			"buy": [
 				{
 					"supplier": "Adafruit",
-					"url": "https://www.adafruit.com/product/2011"
+					"url": "https://www.adafruit.com/product/2011",
+					"packQty": 1,
+					"listing": {
+						"maker": "Adafruit",
+						"part": "2011"
+					},
+					"listed": {
+						"price": 12.5,
+						"currency": "USD",
+						"checked": "2026-12-07",
+						"note": "each",
+						"tiers": [
+							{
+								"min": 1,
+								"max": 9,
+								"price": 12.5
+							},
+							{
+								"min": 10,
+								"max": 99,
+								"price": 11.25
+							},
+							{
+								"min": 100,
+								"max": null,
+								"price": 10.0
+							}
+						],
+						"vat": "ex"
+					}
 				}
 			],
 			"cells": 1,
@@ -1008,10 +1071,41 @@
 	"sensors": [
 		{
 			"mpn": "ADAFRUIT-3317 VL53L0X breakout (STEMMA QT)",
+			"maker": "Adafruit",
+			"part": "3317",
 			"buy": [
 				{
 					"supplier": "Adafruit",
-					"url": "https://www.adafruit.com/product/3317"
+					"url": "https://www.adafruit.com/product/3317",
+					"packQty": 1,
+					"listing": {
+						"maker": "Adafruit",
+						"part": "3317"
+					},
+					"listed": {
+						"price": 14.95,
+						"currency": "USD",
+						"checked": "2026-12-07",
+						"note": "each",
+						"tiers": [
+							{
+								"min": 1,
+								"max": 9,
+								"price": 14.95
+							},
+							{
+								"min": 10,
+								"max": 99,
+								"price": 13.46
+							},
+							{
+								"min": 100,
+								"max": null,
+								"price": 11.96
+							}
+						],
+						"vat": "ex"
+					}
 				}
 			],
 			"chip": "VL53L0X",
@@ -1142,12 +1236,43 @@
 	"cables": [
 		{
 			"mpn": "ADAFRUIT-4399 STEMMA QT cable 50 mm",
+			"maker": "Adafruit",
+			"part": "4399",
 			"kind": "stemma-qt",
 			"lengthMm": 50,
 			"buy": [
 				{
 					"supplier": "Adafruit",
-					"url": "https://www.adafruit.com/product/4399"
+					"url": "https://www.adafruit.com/product/4399",
+					"packQty": 1,
+					"listing": {
+						"maker": "Adafruit",
+						"part": "4399"
+					},
+					"listed": {
+						"price": 0.95,
+						"currency": "USD",
+						"checked": "2026-12-07",
+						"note": "each",
+						"tiers": [
+							{
+								"min": 1,
+								"max": 9,
+								"price": 0.95
+							},
+							{
+								"min": 10,
+								"max": 99,
+								"price": 0.86
+							},
+							{
+								"min": 100,
+								"max": null,
+								"price": 0.76
+							}
+						],
+						"vat": "ex"
+					}
 				}
 			],
 			"source": {
@@ -1159,12 +1284,44 @@
 		},
 		{
 			"mpn": "ADAFRUIT-4210 STEMMA QT cable 100 mm",
+			"maker": "Adafruit",
+			"part": "4210",
 			"kind": "stemma-qt",
 			"lengthMm": 100,
 			"buy": [
 				{
 					"supplier": "Adafruit",
-					"url": "https://www.adafruit.com/product/4210"
+					"url": "https://www.adafruit.com/product/4210",
+					"packQty": 1,
+					"listing": {
+						"maker": "Adafruit",
+						"part": "4210"
+					},
+					"listed": {
+						"price": 0.95,
+						"currency": "USD",
+						"checked": "2026-12-07",
+						"note": "each",
+						"tiers": [
+							{
+								"min": 1,
+								"max": 9,
+								"price": 0.95
+							},
+							{
+								"min": 10,
+								"max": 99,
+								"price": 0.86
+							},
+							{
+								"min": 100,
+								"max": null,
+								"price": 0.76
+							}
+						],
+						"stock": "out of stock",
+						"vat": "ex"
+					}
 				}
 			],
 			"source": {
@@ -1176,12 +1333,44 @@
 		},
 		{
 			"mpn": "ADAFRUIT-4401 STEMMA QT cable 200 mm",
+			"maker": "Adafruit",
+			"part": "4401",
 			"kind": "stemma-qt",
 			"lengthMm": 200,
 			"buy": [
 				{
 					"supplier": "Adafruit",
-					"url": "https://www.adafruit.com/product/4401"
+					"url": "https://www.adafruit.com/product/4401",
+					"packQty": 1,
+					"listing": {
+						"maker": "Adafruit",
+						"part": "4401"
+					},
+					"listed": {
+						"price": 1.25,
+						"currency": "USD",
+						"checked": "2026-12-07",
+						"note": "each",
+						"tiers": [
+							{
+								"min": 1,
+								"max": 9,
+								"price": 1.25
+							},
+							{
+								"min": 10,
+								"max": 99,
+								"price": 1.13
+							},
+							{
+								"min": 100,
+								"max": null,
+								"price": 1.0
+							}
+						],
+						"stock": "out of stock",
+						"vat": "ex"
+					}
 				},
 				{
 					"supplier": "Adafruit (300 mm, in stock 16 Nov 2026 when the 200 mm was out)",
@@ -1197,12 +1386,44 @@
 		},
 		{
 			"mpn": "ADAFRUIT-5384 STEMMA QT cable 300 mm",
+			"maker": "Adafruit",
+			"part": "5384",
 			"kind": "stemma-qt",
 			"lengthMm": 300,
 			"buy": [
 				{
 					"supplier": "Adafruit",
-					"url": "https://www.adafruit.com/product/5384"
+					"url": "https://www.adafruit.com/product/5384",
+					"packQty": 1,
+					"listing": {
+						"maker": "Adafruit",
+						"part": "5384"
+					},
+					"listed": {
+						"price": 1.25,
+						"currency": "USD",
+						"checked": "2026-12-07",
+						"note": "each",
+						"tiers": [
+							{
+								"min": 1,
+								"max": 9,
+								"price": 1.25
+							},
+							{
+								"min": 10,
+								"max": 99,
+								"price": 1.13
+							},
+							{
+								"min": 100,
+								"max": null,
+								"price": 1.0
+							}
+						],
+						"stock": "out of stock",
+						"vat": "ex"
+					}
 				}
 			],
 			"source": {
@@ -1214,12 +1435,44 @@
 		},
 		{
 			"mpn": "ADAFRUIT-5385 STEMMA QT cable 400 mm",
+			"maker": "Adafruit",
+			"part": "5385",
 			"kind": "stemma-qt",
 			"lengthMm": 400,
 			"buy": [
 				{
 					"supplier": "Adafruit",
-					"url": "https://www.adafruit.com/product/5385"
+					"url": "https://www.adafruit.com/product/5385",
+					"packQty": 1,
+					"listing": {
+						"maker": "Adafruit",
+						"part": "5385"
+					},
+					"listed": {
+						"price": 1.5,
+						"currency": "USD",
+						"checked": "2026-12-07",
+						"note": "each",
+						"tiers": [
+							{
+								"min": 1,
+								"max": 9,
+								"price": 1.5
+							},
+							{
+								"min": 10,
+								"max": 99,
+								"price": 1.35
+							},
+							{
+								"min": 100,
+								"max": null,
+								"price": 1.2
+							}
+						],
+						"stock": "out of stock",
+						"vat": "ex"
+					}
 				}
 			],
 			"source": {
@@ -1254,13 +1507,27 @@
 		},
 		{
 			"mpn": "ADAFRUIT-261 JST PH 2-pin cable 100 mm",
+			"maker": "Adafruit",
+			"part": "261",
 			"kind": "jst-ph-2-leads",
 			"lengthMm": 100,
 			"awg": 26,
 			"buy": [
 				{
 					"supplier": "Adafruit",
-					"url": "https://www.adafruit.com/product/261"
+					"url": "https://www.adafruit.com/product/261",
+					"packQty": 1,
+					"listing": {
+						"maker": "Adafruit",
+						"part": "261"
+					},
+					"listed": {
+						"price": 0.75,
+						"currency": "USD",
+						"checked": "2026-12-07",
+						"note": "each",
+						"vat": "ex"
+					}
 				}
 			],
 			"source": {
@@ -1302,27 +1569,7 @@
 			"part": "1251",
 			"discontinued": { "checked": "2026-12-04", "source": "https://www.adafruit.com/product/1251: JSON-LD availability Discontinued, 'No longer stocked'" }
 		},
-		{
-			"mpn": "Ooznest TBP-GT-2MR-20-6-5 20 Teeth 6mm GT 2MR Timing Belt Pulley (5mm Bore)",
-			"kind": "pulley",
-			"pitchMm": 2,
-			"teeth": 20,
-			"boreMm": 5,
-			"beltWidthMm": 6,
-			"maker": "Ooznest",
-			"part": "TBP-GT-2MR-20-6-5",
-			"buy": [
-				{
-					"supplier": "Ooznest",
-					"url": "https://ooznest.co.uk/product/20-teeth-6mm-gt-2mr-timing-belt-pulley-5mm-bore/",
-					"packQty": 1,
-					"listing": { "maker": "Ooznest", "part": "TBP-GT-2MR-20-6-5" },
-					"listed": { "price": 3.54, "currency": "GBP", "checked": "2026-12-04", "note": "each, inc VAT", "tiers": [{ "min": 1, "max": 9, "price": 3.54 }, { "min": 10, "max": 24, "price": 3.36 }, { "min": 25, "max": 49, "price": 3.01 }, { "min": 50, "max": 99, "price": 2.65 }, { "min": 100, "max": 249, "price": 2.3 }, { "min": 250, "max": null, "price": 2.12 }], "vat": "inc" }
-				}
-			],
-			"notes": "Aluminium, 20 teeth, GT 2MR (2 mm pitch), 6 mm belt, 5 mm bore, 2 x M4x7 grub screws included, sold singly (checked 4 Dec 2026: 42 in stock).",
-			"source": { "part": { "url": "https://ooznest.co.uk/product/20-teeth-6mm-gt-2mr-timing-belt-pulley-5mm-bore/", "where": "product page: SKU TBP-GT-2MR-20-6-5, 1-9 3.54 GBP to 250+ 2.12 GBP inc VAT (4 Dec 2026)" }, "pitchMm": { "url": "https://www.iso.org/standard/4167.html", "where": "ISO 261 coarse pitch for Mundefined: 2 mm" }, "teeth": { "url": "https://ooznest.co.uk/product/20-teeth-6mm-gt-2mr-timing-belt-pulley-5mm-bore/", "where": "the part's page (product page: SKU TBP-GT-2MR-20-6-5, 1-9 3.54 GBP to 250+ 2.12 GBP inc VAT): teeth 20" }, "boreMm": { "url": "https://ooznest.co.uk/product/20-teeth-6mm-gt-2mr-timing-belt-pulley-5mm-bore/", "where": "the part's page (product page: SKU TBP-GT-2MR-20-6-5, 1-9 3.54 GBP to 250+ 2.12 GBP inc VAT): boreMm 5" }, "beltWidthMm": { "url": "https://ooznest.co.uk/product/20-teeth-6mm-gt-2mr-timing-belt-pulley-5mm-bore/", "where": "the part's page (product page: SKU TBP-GT-2MR-20-6-5, 1-9 3.54 GBP to 250+ 2.12 GBP inc VAT): beltWidthMm 6" } }
-		},
+		{"mpn": "RobotDigg UM-GT2-20T-5mm GT2 20T pulley, 5 mm bore", "kind": "pulley", "pitchMm": 2, "teeth": 20, "boreMm": 5, "beltWidthMm": 6, "maker": "RobotDigg", "part": "UM-GT2-20T-5mm", "notes": "For a 6 to 7 mm GT2 belt; variant size '5mm_H16W18'.", "source": {"part": {"url": "https://www.robotdigg.com/product/145", "where": "variant UM-GT2-20T-5mm, 5mm_H16W18, $1.40"}, "pitchMm": {"url": "https://www.robotdigg.com/product/145", "where": "title 'UM GT2 Pulley 20 Tooth 5mm or 6mm Bore' (GT2: 2 mm pitch)"}, "teeth": {"url": "https://www.robotdigg.com/product/145", "where": "'Ultimaker 20 Tooth 5mm or 6mm Bore GT2 Pulley'"}, "boreMm": {"url": "https://www.robotdigg.com/product/145", "where": "variant UM-GT2-20T-5mm, size 5mm_H16W18"}, "beltWidthMm": {"url": "https://www.robotdigg.com/product/145", "where": "'Both are GT2 20 Teeth Pulley for 6 to 7mm wide gt2 belt.'"}}, "buy": [{"supplier": "RobotDigg", "url": "https://www.robotdigg.com/product/145", "packQty": 1, "variant": "UM-GT2-20T-5mm", "listing": {"maker": "RobotDigg", "part": "UM-GT2-20T-5mm"}, "listed": {"price": 1.4, "currency": "USD", "checked": "2026-12-07", "note": "each; the page states no VAT (ships from Shanghai)"}}]},
 		{
 			"mpn": "GOBILDA-3422-0005-0020 GT2 pinion pulley 20T 5 mm bore",
 			"kind": "pulley",
@@ -1718,179 +1965,15 @@
 				}
 			}
 		},
-		{
-			"mpn": "M5x8 button head socket screw (ISO 7380)",
-			"kind": "screw",
-			"threadMm": 5,
-			"pitchMm": 0.8,
-			"lengthMm": 8,
-			"selfTapping": false,
-			"head": "button",
-			"buy": [
-				{
-					"supplier": "Ooznest",
-					"url": "https://ooznest.co.uk/product/m5-x-8mm-socket-button-head-bolt-iso-7380-a2-stainless-steel/",
-					"packQty": 1,
-					"listed": { "price": 0.18, "currency": "GBP", "checked": "2026-12-04", "note": "each, inc VAT, A2 stainless", "tiers": [{ "min": 1, "max": 9, "price": 0.18 }, { "min": 10, "max": 19, "price": 0.16 }, { "min": 20, "max": 99, "price": 0.13 }, { "min": 100, "max": 249, "price": 0.11 }, { "min": 250, "max": 499, "price": 0.08 }, { "min": 500, "max": 999, "price": 0.08 }, { "min": 1000, "max": null, "price": 0.07 }], "vat": "inc" },
-					"listing": { "maker": "Ooznest", "part": "BHB-M5-8", "standard": "ISO 7380 M5x8" }
-				}
-			],
-			"source": {
-				"threadMm": {
-					"url": "https://ooznest.co.uk/product/m5-x-8mm-socket-button-head-bolt-iso-7380-a2-stainless-steel/",
-					"where": "Specifications: thread M5, pitch 0.8 mm"
-				},
-				"pitchMm": {
-					"url": "https://ooznest.co.uk/product/m5-x-8mm-socket-button-head-bolt-iso-7380-a2-stainless-steel/",
-					"where": "Specifications: thread pitch 0.8 mm"
-				},
-				"lengthMm": {
-					"url": "https://ooznest.co.uk/product/m5-x-8mm-socket-button-head-bolt-iso-7380-a2-stainless-steel/",
-					"where": "Title \"M5x8mm Socket Button Head Bolt (ISO 7380, A2 Stainless Steel)\"; Specifications length 8 mm"
-				}
-			},
-			"maker": "generic",
-			"standard": "ISO 7380 M5x8"
-		},
-		{
-			"mpn": "M5x10 button head socket screw (ISO 7380)",
-			"kind": "screw",
-			"threadMm": 5,
-			"pitchMm": 0.8,
-			"lengthMm": 10,
-			"selfTapping": false,
-			"head": "button",
-			"buy": [
-				{
-					"supplier": "Ooznest",
-					"url": "https://ooznest.co.uk/product/m5-x-10mm-socket-button-head-bolt-iso-7380-a2-stainless-steel/",
-					"packQty": 1,
-					"listed": { "price": 0.18, "currency": "GBP", "checked": "2026-12-04", "note": "each, inc VAT, A2 stainless", "tiers": [{ "min": 1, "max": 9, "price": 0.18 }, { "min": 10, "max": 19, "price": 0.17 }, { "min": 20, "max": 99, "price": 0.13 }, { "min": 100, "max": 249, "price": 0.11 }, { "min": 250, "max": 499, "price": 0.1 }, { "min": 500, "max": 999, "price": 0.08 }, { "min": 1000, "max": null, "price": 0.07 }], "vat": "inc" },
-					"listing": { "maker": "Ooznest", "part": "BHB-M5-10", "standard": "ISO 7380 M5x10" }
-				}
-			],
-			"source": {
-				"threadMm": {
-					"url": "https://ooznest.co.uk/product/m5-x-8mm-socket-button-head-bolt-iso-7380-a2-stainless-steel/",
-					"where": "Specifications: thread M5, pitch 0.8 mm"
-				},
-				"pitchMm": {
-					"url": "https://ooznest.co.uk/product/m5-x-8mm-socket-button-head-bolt-iso-7380-a2-stainless-steel/",
-					"where": "Specifications: thread pitch 0.8 mm"
-				},
-				"lengthMm": {
-					"url": "https://ooznest.co.uk/product/m5-x-10mm-socket-button-head-bolt-iso-7380-a2-stainless-steel/",
-					"where": "Title \"M5x8mm Socket Button Head Bolt (ISO 7380, A2 Stainless Steel)\"; Specifications length 8 mm"
-				}
-			},
-			"maker": "generic",
-			"standard": "ISO 7380 M5x10"
-		},
-		{
-			"mpn": "M3x8 socket head cap screw (ISO 4762)",
-			"kind": "screw",
-			"threadMm": 3,
-			"pitchMm": 0.5,
-			"lengthMm": 8,
-			"selfTapping": false,
-			"buy": [
-				{
-					"supplier": "Ooznest",
-					"url": "https://ooznest.co.uk/product/m3-x-8mm-socket-cap-head-bolt-din-912-a2-stainless-steel/",
-					"packQty": 1,
-					"listed": { "price": 0.16, "currency": "GBP", "checked": "2026-12-04", "note": "each, inc VAT, DIN 912 A2 stainless", "tiers": [{ "min": 1, "max": 9, "price": 0.16 }, { "min": 10, "max": 19, "price": 0.13 }, { "min": 20, "max": 99, "price": 0.12 }, { "min": 100, "max": 249, "price": 0.1 }, { "min": 250, "max": 499, "price": 0.07 }, { "min": 500, "max": 999, "price": 0.07 }, { "min": 1000, "max": null, "price": 0.06 }], "vat": "inc" },
-					"listing": { "maker": "Ooznest", "part": "CHB-M3-8", "standard": "ISO 4762 M3x8" }
-				}
-			],
-			"source": {
-				"threadMm": {
-					"url": "https://mwcomponents.com/shop/m3-0-5x8mm-sh-304",
-					"where": "\"8 Millimeter Hex Socket Cap screws manufactured from 304 Stainless Steel with M3 x 0.5 thread.\""
-				},
-				"pitchMm": {
-					"url": "https://mwcomponents.com/shop/m3-0-5x8mm-sh-304",
-					"where": "\"8 Millimeter Hex Socket Cap screws manufactured from 304 Stainless Steel with M3 x 0.5 thread.\""
-				},
-				"lengthMm": {
-					"url": "https://mwcomponents.com/shop/m3-0-5x8mm-sh-304",
-					"where": "Specifications: Length 8 mm (0.315 in)"
-				}
-			},
-			"maker": "generic",
-			"standard": "ISO 4762 M3x8"
-		},
-		{
-			"mpn": "M3x10 socket head cap screw (ISO 4762)",
-			"kind": "screw",
-			"threadMm": 3,
-			"pitchMm": 0.5,
-			"lengthMm": 10,
-			"selfTapping": false,
-			"buy": [
-				{
-					"supplier": "Ooznest",
-					"url": "https://ooznest.co.uk/product/m3-x-10mm-socket-cap-head-bolt-din-912-a2-stainless-steel/",
-					"packQty": 1,
-					"listed": { "price": 0.23, "currency": "GBP", "checked": "2026-12-04", "note": "each, inc VAT, DIN 912 A2 stainless", "tiers": [{ "min": 1, "max": 9, "price": 0.23 }, { "min": 10, "max": 19, "price": 0.2 }, { "min": 20, "max": 99, "price": 0.17 }, { "min": 100, "max": 249, "price": 0.13 }, { "min": 250, "max": 499, "price": 0.11 }, { "min": 500, "max": 999, "price": 0.1 }, { "min": 1000, "max": null, "price": 0.08 }], "vat": "inc" },
-					"listing": { "maker": "Ooznest", "part": "CHB-M3-10", "standard": "ISO 4762 M3x10" }
-				}
-			],
-			"source": {
-				"threadMm": {
-					"url": "https://mwcomponents.com/shop/m3-0-5x10mm-sh-304",
-					"where": "Specs (in metric): Thread Size M3 x 0.5"
-				},
-				"pitchMm": {
-					"url": "https://mwcomponents.com/shop/m3-0-5x10mm-sh-304",
-					"where": "Specs (in metric): Thread Size M3 x 0.5"
-				},
-				"lengthMm": {
-					"url": "https://mwcomponents.com/shop/m3-0-5x10mm-sh-304",
-					"where": "Specs (in metric): Length 10 mm"
-				}
-			},
-			"maker": "generic",
-			"standard": "ISO 4762 M3x10"
-		},
-		{
-			"mpn": "M5x60 socket head cap screw (ISO 4762)",
-			"kind": "screw",
-			"threadMm": 5,
-			"pitchMm": 0.8,
-			"lengthMm": 60,
-			"selfTapping": false,
-			"maker": "generic",
-			"standard": "ISO 4762 M5x60",
-			"buy": [
-				{
-					"supplier": "Ooznest",
-					"url": "https://ooznest.co.uk/product/m5-x-60mm-socket-cap-head-bolt-din-912-a2-stainless-steel/",
-					"packQty": 1,
-					"listing": { "maker": "Ooznest", "part": "CHB-M5-60", "standard": "ISO 4762 M5x60" },
-					"listed": { "price": 1.33, "currency": "GBP", "checked": "2026-12-04", "note": "each at qty 1-9, inc VAT, DIN 912 A2 stainless; quantity breaks not confirmed", "vat": "inc" }
-				}
-			],
-			"notes": "DIN 912 is ISO 4762's predecessor (the same screw). Ooznest SKU CHB-M5-60, sold singly ('What's Included: x1'), 1053 in stock (4 Dec 2026).",
-			"source": { "part": { "url": "https://ooznest.co.uk/product/m5-x-60mm-socket-cap-head-bolt-din-912-a2-stainless-steel/", "where": "product page: 'M5x60mm Cap Head Bolt - A2 Stainless Steel', SKU CHB-M5-60, £1.33 (Inc VAT) (4 Dec 2026, read via a page summary)" }, "threadMm": { "url": "https://ooznest.co.uk/product/m5-x-60mm-socket-cap-head-bolt-din-912-a2-stainless-steel/", "where": "the part's page (product page: 'M5x60mm Cap Head Bolt - A2 Stainless Steel', SKU CHB-M5-60, £1.33): threadMm 5" }, "pitchMm": { "url": "https://www.iso.org/standard/4167.html", "where": "ISO 261 coarse pitch for M5: 0.8 mm" }, "lengthMm": { "url": "https://ooznest.co.uk/product/m5-x-60mm-socket-cap-head-bolt-din-912-a2-stainless-steel/", "where": "the part's page (product page: 'M5x60mm Cap Head Bolt - A2 Stainless Steel', SKU CHB-M5-60, £1.33): lengthMm 60" } }
-		},
-		{
-			"mpn": "M5 hex nut (DIN 934 / ISO 4032)",
-			"kind": "nut",
-			"threadMm": 5,
-			"maker": "generic",
-			"standard": "DIN 934 M5",
-			"buy": [
-				{
-					"supplier": "Ooznest",
-					"url": "https://ooznest.co.uk/product/m5-hexagon-full-nut-din-934-a2-stainless-steel/",
-					"packQty": 1,
-					"listing": { "maker": "Ooznest", "part": "HN-M5", "standard": "DIN 934 M5" },
-					"listed": { "price": 0.16, "currency": "GBP", "checked": "2026-12-04", "note": "each at qty 1-9, inc VAT, A2 stainless; quantity breaks not confirmed", "vat": "inc" }
-				}
-			],
-			"notes": "Ooznest SKU HN-M5, sold singly ('x1'), 1235 in stock (4 Dec 2026).",
-			"source": { "part": { "url": "https://ooznest.co.uk/product/m5-hexagon-full-nut-din-934-a2-stainless-steel/", "where": "product page: 'M5 Hexagon Full Nut - A2 Stainless Steel', SKU HN-M5, £0.16 (Inc VAT) (4 Dec 2026, read via a page summary)" }, "threadMm": { "url": "https://ooznest.co.uk/product/m5-hexagon-full-nut-din-934-a2-stainless-steel/", "where": "the part's page (product page: 'M5 Hexagon Full Nut - A2 Stainless Steel', SKU HN-M5, £0.16): threadMm 5" } }
-		}
+		{"mpn": "M5x8 socket head cap screw, stainless (RobotDigg CH-M5*8SUS, pack of 20)", "kind": "screw", "threadMm": 5, "pitchMm": 0.8, "lengthMm": 8, "selfTapping": false, "buy": [{"supplier": "RobotDigg", "url": "https://www.robotdigg.com/product/706", "packQty": 20, "variant": "CH-M5*8SUS", "listing": {"maker": "RobotDigg", "part": "CH-M5*8SUS"}, "listed": {"price": 0.8, "currency": "USD", "checked": "2026-12-07", "note": "a pack of 20, stainless steel; the page states no VAT (ships from Shanghai)"}}], "source": {"threadMm": {"url": "https://www.robotdigg.com/product/706", "where": "variant CH-M5*8SUS, 20pcs, Stainless Steel, $0.80"}, "pitchMm": {"url": "https://www.iso.org/standard/4167.html", "where": "ISO 261 coarse pitch for M5: 0.8 mm"}, "lengthMm": {"url": "https://www.robotdigg.com/product/706", "where": "variant CH-M5*8SUS (M5*8)"}}, "maker": "RobotDigg", "part": "CH-M5*8SUS"},
+		{"mpn": "M5x8 button head socket screw (ISO 7380)", "kind": "screw", "threadMm": 5, "pitchMm": 0.8, "lengthMm": 8, "selfTapping": false, "head": "button", "maker": "generic", "standard": "ISO 7380-1 M5x8", "notes": "Accu APC SSB-M5-8-A2, A2 stainless. Accu refuses automated readers: its price is read by hand in a browser and dated (lead-6's terms read, 7 Dec 2026). The frame screw: RobotDigg's D2020CF corner fitting recommends 'M5*8 Button Socket Cap Screw', and its page shows no drawing to say a cap head (5 mm tall) clears inside it.", "source": {"part": {"url": "https://www.accu.co.uk/socket-button-screws/8146-SSB-M5-8-A2", "where": "product page: 'M5 x 8mm Socket Button Screws (ISO 7380-1) - Stainless Steel (A2)', APC SSB-M5-8-A2 (read by hand 7 Dec 2026)"}, "threadMm": {"url": "https://www.accu.co.uk/socket-button-screws/8146-SSB-M5-8-A2", "where": "title: 'M5 x 8mm Socket Button Screws (ISO 7380-1) - Stainless Steel (A2)'"}, "pitchMm": {"url": "https://www.iso.org/standard/4167.html", "where": "ISO 261 coarse pitch for M5: 0.8 mm"}, "lengthMm": {"url": "https://www.accu.co.uk/socket-button-screws/8146-SSB-M5-8-A2", "where": "title: 'M5 x 8mm Socket Button Screws (ISO 7380-1) - Stainless Steel (A2)'"}}, "buy": [{"supplier": "Accu", "url": "https://www.accu.co.uk/socket-button-screws/8146-SSB-M5-8-A2", "packQty": 1, "listing": {"maker": "Accu", "part": "SSB-M5-8-A2", "standard": "ISO 7380-1 M5x8"}, "listed": {"price": 0.83, "currency": "GBP", "checked": "2026-12-07", "note": "each, read by hand; the page doesn't state VAT; UK trade sites usually price without it, so likely excluding VAT; breaks past 250 not read", "tiers": [{"min": 1, "max": 1, "price": 0.83}, {"min": 2, "max": 3, "price": 0.48}, {"min": 4, "max": 5, "price": 0.31}, {"min": 6, "max": 11, "price": 0.22}, {"min": 12, "max": 23, "price": 0.16}, {"min": 24, "max": 49, "price": 0.13}, {"min": 50, "max": 99, "price": 0.11}, {"min": 100, "max": 249, "price": 0.1}, {"min": 250, "max": null, "price": 0.09}]}}]},
+		{"mpn": "M5x10 socket head cap screw, stainless (RobotDigg CH-M5*10SUS, pack of 20)", "kind": "screw", "threadMm": 5, "pitchMm": 0.8, "lengthMm": 10, "selfTapping": false, "buy": [{"supplier": "RobotDigg", "url": "https://www.robotdigg.com/product/706", "packQty": 20, "variant": "CH-M5*10SUS", "listing": {"maker": "RobotDigg", "part": "CH-M5*10SUS"}, "listed": {"price": 0.9, "currency": "USD", "checked": "2026-12-07", "note": "a pack of 20, stainless steel; the page states no VAT (ships from Shanghai)"}}], "source": {"threadMm": {"url": "https://www.robotdigg.com/product/706", "where": "variant CH-M5*10SUS, 20pcs, Stainless Steel, $0.90"}, "pitchMm": {"url": "https://www.iso.org/standard/4167.html", "where": "ISO 261 coarse pitch for M5: 0.8 mm"}, "lengthMm": {"url": "https://www.robotdigg.com/product/706", "where": "variant CH-M5*10SUS (M5*10)"}}, "maker": "RobotDigg", "part": "CH-M5*10SUS"},
+		{"mpn": "M5x12 socket head cap screw, full thread (ISO 4762)", "kind": "screw", "threadMm": 5, "pitchMm": 0.8, "lengthMm": 12, "selfTapping": false, "maker": "generic", "standard": "ISO 4762 M5x12", "notes": "Accu APC SSCF-M5-12-A2, A2 stainless. Accu refuses automated readers: its price is read by hand in a browser and dated (lead-6's terms read, 7 Dec 2026). The mill spindle clamp's back screws through 6.7 mm into T-nuts (bringup-lead, 7 Dec 2026).", "source": {"part": {"url": "https://www.accu.co.uk/metric-cap-head-screws/3850-SSCF-M5-12-A2", "where": "product page: 'M5 x 12mm Full Thread Socket Cap Head Screws (DIN 912) - Stainless Steel (A2)', APC SSCF-M5-12-A2 (read by hand 7 Dec 2026)"}, "threadMm": {"url": "https://www.accu.co.uk/metric-cap-head-screws/3850-SSCF-M5-12-A2", "where": "title: 'M5 x 12mm Full Thread Socket Cap Head Screws (DIN 912) - Stainless Steel (A2)'"}, "pitchMm": {"url": "https://www.iso.org/standard/4167.html", "where": "ISO 261 coarse pitch for M5: 0.8 mm"}, "lengthMm": {"url": "https://www.accu.co.uk/metric-cap-head-screws/3850-SSCF-M5-12-A2", "where": "title: 'M5 x 12mm Full Thread Socket Cap Head Screws (DIN 912) - Stainless Steel (A2)'"}}, "buy": [{"supplier": "Accu", "url": "https://www.accu.co.uk/metric-cap-head-screws/3850-SSCF-M5-12-A2", "packQty": 1, "listing": {"maker": "Accu", "part": "SSCF-M5-12-A2", "standard": "ISO 4762 M5x12"}, "listed": {"price": 0.83, "currency": "GBP", "checked": "2026-12-07", "note": "each, read by hand; the page doesn't state VAT; UK trade sites usually price without it, so likely excluding VAT; breaks past 250 not read", "tiers": [{"min": 1, "max": 1, "price": 0.83}, {"min": 2, "max": 3, "price": 0.48}, {"min": 4, "max": 5, "price": 0.31}, {"min": 6, "max": 11, "price": 0.22}, {"min": 12, "max": 23, "price": 0.16}, {"min": 24, "max": 49, "price": 0.13}, {"min": 50, "max": 99, "price": 0.11}, {"min": 100, "max": 249, "price": 0.1}, {"min": 250, "max": null, "price": 0.09}]}}]},
+		{"mpn": "M3x8 socket head cap screw, stainless (RobotDigg CH-M3*8SUS, pack of 20)", "kind": "screw", "threadMm": 3, "pitchMm": 0.5, "lengthMm": 8, "selfTapping": false, "buy": [{"supplier": "RobotDigg", "url": "https://www.robotdigg.com/product/706", "packQty": 20, "variant": "CH-M3*8SUS", "listing": {"maker": "RobotDigg", "part": "CH-M3*8SUS"}, "listed": {"price": 0.6, "currency": "USD", "checked": "2026-12-07", "note": "a pack of 20, stainless steel; the page states no VAT (ships from Shanghai)"}}], "source": {"threadMm": {"url": "https://www.robotdigg.com/product/706", "where": "variant CH-M3*8SUS, 20pcs, Stainless Steel, $0.60"}, "pitchMm": {"url": "https://www.iso.org/standard/4167.html", "where": "ISO 261 coarse pitch for M3: 0.5 mm"}, "lengthMm": {"url": "https://www.robotdigg.com/product/706", "where": "variant CH-M3*8SUS (M3*8)"}}, "maker": "RobotDigg", "part": "CH-M3*8SUS"},
+		{"mpn": "M3x10 socket head cap screw, stainless (RobotDigg CH-M3*10SUS, pack of 20)", "kind": "screw", "threadMm": 3, "pitchMm": 0.5, "lengthMm": 10, "selfTapping": false, "buy": [{"supplier": "RobotDigg", "url": "https://www.robotdigg.com/product/706", "packQty": 20, "variant": "CH-M3*10SUS", "listing": {"maker": "RobotDigg", "part": "CH-M3*10SUS"}, "listed": {"price": 0.6, "currency": "USD", "checked": "2026-12-07", "note": "a pack of 20, stainless steel; the page states no VAT (ships from Shanghai)"}}], "source": {"threadMm": {"url": "https://www.robotdigg.com/product/706", "where": "variant CH-M3*10SUS, 20pcs, Stainless Steel, $0.60"}, "pitchMm": {"url": "https://www.iso.org/standard/4167.html", "where": "ISO 261 coarse pitch for M3: 0.5 mm"}, "lengthMm": {"url": "https://www.robotdigg.com/product/706", "where": "variant CH-M3*10SUS (M3*10)"}}, "maker": "RobotDigg", "part": "CH-M3*10SUS"},
+		{"mpn": "M5x60 socket head cap screw (ISO 4762)", "kind": "screw", "threadMm": 5, "pitchMm": 0.8, "lengthMm": 60, "selfTapping": false, "maker": "generic", "standard": "ISO 4762 M5x60", "notes": "DIN 912 is ISO 4762's predecessor (the same screw). Accu APC SSC-M5-60-A2, A2 stainless, partly threaded. Accu refuses automated readers: its price is read by hand in a browser and dated (lead-6's terms read, 7 Dec 2026).", "source": {"part": {"url": "https://www.accu.co.uk/metric-cap-head-screws/2855-SSC-M5-60-A2", "where": "product page: 'M5 x 60mm Socket Cap Head Screws (DIN 912 / ISO 4762) - Stainless Steel (A2)', APC SSC-M5-60-A2 (read by hand 7 Dec 2026)"}, "threadMm": {"url": "https://www.accu.co.uk/metric-cap-head-screws/2855-SSC-M5-60-A2", "where": "title: 'M5 x 60mm ... (DIN 912 / ISO 4762)'"}, "pitchMm": {"url": "https://www.iso.org/standard/4167.html", "where": "ISO 261 coarse pitch for M5: 0.8 mm"}, "lengthMm": {"url": "https://www.accu.co.uk/metric-cap-head-screws/2855-SSC-M5-60-A2", "where": "title: 'M5 x 60mm'; Length 60 mm selected"}}, "buy": [{"supplier": "Accu", "url": "https://www.accu.co.uk/metric-cap-head-screws/2855-SSC-M5-60-A2", "packQty": 1, "listing": {"maker": "Accu", "part": "SSC-M5-60-A2", "standard": "ISO 4762 M5x60"}, "listed": {"price": 1.1, "currency": "GBP", "checked": "2026-12-07", "note": "each at qty 1, read by hand; the page doesn't state VAT; UK trade sites usually price without it, so likely excluding VAT; breaks past 200 not read", "tiers": [{"min": 1, "max": 1, "price": 1.1}, {"min": 2, "max": 3, "price": 0.72}, {"min": 4, "max": 5, "price": 0.54}, {"min": 6, "max": 11, "price": 0.45}, {"min": 12, "max": 23, "price": 0.39}, {"min": 24, "max": 49, "price": 0.36}, {"min": 50, "max": 99, "price": 0.34}, {"min": 100, "max": 199, "price": 0.33}, {"min": 200, "max": null, "price": 0.29}]}}]},
+		{"mpn": "M5x30 socket head cap screw (ISO 4762)", "kind": "screw", "threadMm": 5, "pitchMm": 0.8, "lengthMm": 30, "selfTapping": false, "maker": "generic", "standard": "ISO 4762 M5x30", "notes": "Accu APC SSC-M5-30-A2, A2 stainless. Accu refuses automated readers: its price is read by hand in a browser and dated (lead-6's terms read, 7 Dec 2026). The printed idler mount's M5 axle (bringup-lead, 7 Dec 2026), with an M5 nut.", "source": {"part": {"url": "https://www.accu.co.uk/metric-cap-head-screws/2850-SSC-M5-30-A2", "where": "product page: 'M5 x 30mm Socket Cap Head Screws (DIN 912 / ISO 4762) - Stainless Steel (A2)', APC SSC-M5-30-A2 (read by hand 7 Dec 2026)"}, "threadMm": {"url": "https://www.accu.co.uk/metric-cap-head-screws/2850-SSC-M5-30-A2", "where": "title: 'M5 x 30mm Socket Cap Head Screws (DIN 912 / ISO 4762) - Stainless Steel (A2)'"}, "pitchMm": {"url": "https://www.iso.org/standard/4167.html", "where": "ISO 261 coarse pitch for M5: 0.8 mm"}, "lengthMm": {"url": "https://www.accu.co.uk/metric-cap-head-screws/2850-SSC-M5-30-A2", "where": "title: 'M5 x 30mm Socket Cap Head Screws (DIN 912 / ISO 4762) - Stainless Steel (A2)'"}}, "buy": [{"supplier": "Accu", "url": "https://www.accu.co.uk/metric-cap-head-screws/2850-SSC-M5-30-A2", "packQty": 1, "listing": {"maker": "Accu", "part": "SSC-M5-30-A2", "standard": "ISO 4762 M5x30"}, "listed": {"price": 0.88, "currency": "GBP", "checked": "2026-12-07", "note": "each, read by hand; the page doesn't state VAT; UK trade sites usually price without it, so likely excluding VAT; breaks past 200 not read", "tiers": [{"min": 1, "max": 1, "price": 0.88}, {"min": 2, "max": 3, "price": 0.52}, {"min": 4, "max": 5, "price": 0.35}, {"min": 6, "max": 11, "price": 0.26}, {"min": 12, "max": 23, "price": 0.2}, {"min": 24, "max": 49, "price": 0.17}, {"min": 50, "max": 99, "price": 0.15}, {"min": 100, "max": 199, "price": 0.14}, {"min": 200, "max": null, "price": 0.13}]}}]},
+		{"mpn": "M5 hex nut, 304 stainless (RobotDigg M5Nut, pack of 10)", "kind": "nut", "threadMm": 5, "buy": [{"supplier": "RobotDigg", "url": "https://www.robotdigg.com/product/131", "packQty": 10, "variant": "M5Nut", "listing": {"maker": "RobotDigg", "part": "M5Nut"}, "listed": {"price": 0.25, "currency": "USD", "checked": "2026-12-07", "note": "a pack of 10, #304 stainless; the page states no VAT (ships from Shanghai)"}}], "source": {"threadMm": {"url": "https://www.robotdigg.com/product/131", "where": "variant M5Nut, M5, 10pcs, $0.25; '#304 Stainless Steel M3, M5 or M8 Nut 10pcs per pack'"}}, "maker": "RobotDigg", "part": "M5Nut"}
 	],
 	"safety": [
 		{
@@ -2960,134 +3043,23 @@
 		}
 	],
 	"machine": [
-		{
-			"mpn": "Ooznest AEP-TV-2020-S-CTS 20x20mm 20 Series T/V-Slot Aluminium Extrusion Profile - Cut To Size (silver)",
-			"kind": "extrusion",
-			"profileMm": [
-				20,
-				20
-			],
-			"slotWidthMm": 6.13,
-			"maxLengthMm": 3000,
-			"minLengthMm": 40,
-			"cutToLength": true,
-			"buy": [
-				{
-					"supplier": "Ooznest",
-					"url": "https://ooznest.co.uk/product/20x20mm-t-v-slot-aluminium-extrusion-profile-silver-cut-to-size/",
-					"packQty": 1,
-					"per": { "lengthMm": 100, "restPerMm": 0.00924 },
-					"listing": { "maker": "Ooznest", "part": "AEP-TV-2020-S-CTS" },
-					"listed": { "price": 0.92, "currency": "GBP", "checked": "2026-12-04", "note": "per 100 mm, inc VAT, by the number of pieces; a cut pays its length pro rata (the page's formula: (L - 100) x 0.0077 GBP/mm ex VAT on top of the first 100 mm)", "tiers": [{ "min": 1, "max": 9, "price": 0.92 }, { "min": 10, "max": 24, "price": 0.88 }, { "min": 25, "max": 49, "price": 0.83 }, { "min": 50, "max": 99, "price": 0.78 }, { "min": 100, "max": 249, "price": 0.74 }, { "min": 250, "max": 499, "price": 0.7 }, { "min": 500, "max": null, "price": 0.65 }], "vat": "inc" }
-				}
-			],
-			"source": {
-				"profileWidthMm": {
-					"url": "https://ooznest.co.uk/product/v-slot-linear-rail-20x20mm-cut-to-size",
-					"where": "Specifications table: \"Profile | 20×20\""
-				},
-				"slotWidthMm": {
-					"url": "https://ooznest.co.uk/product/v-slot-linear-rail-20x20mm-cut-to-size",
-					"where": "Specifications table: \"Slot Width (mm) | 6.13\""
-				},
-				"maxLengthMm": {
-					"url": "https://ooznest.co.uk/product/v-slot-linear-rail-20x20mm-cut-to-size",
-					"where": "\"Choose your Length 40 – 3000mm, Angles and Thread.\""
-				},
-				"minLengthMm": {
-					"url": "https://ooznest.co.uk/product/v-slot-linear-rail-20x20mm-cut-to-size",
-					"where": "\"Choose your Length 40 – 3000mm, Angles and Thread.\""
-				},
-				"cutToLength": {
-					"url": "https://ooznest.co.uk/product/v-slot-linear-rail-20x20mm-cut-to-size",
-					"where": "\"Enter the required total length of your extrusion in millimetres (mm).\""
-				}
-			},
-			"notes": "Profile is Ooznest's combined T/V-slot 20 series, slot 6.13 mm (fits standard 6 mm-slot M5 T-nuts). Also offers angle cuts (30-89 deg, +/-0.25 deg) and end tapping. Price per mm is not stated; the GBP 0.92 shown has no length attached. Page weight field reads \"Weight (g) | 0.46\" which is almost certainly kg/m mislabelled, so it is left out. OpenBuilds Part Store (openbuildspartstore.com) now 301-redirects to openbuilds.com, so OpenBuilds V-Slot could not be fetched. Misumi HFS5-2020 pages (uk./cz.misumi-ec.com) return 403 to automated fetch; Ratrig returned 429. Electrokit V-slot 2020 500 mm is discontinued.",
-			"maker": "Ooznest",
-			"part": "AEP-TV-2020-S-CTS"
-		},
-		{
-			"mpn": "Ooznest AEP-TV-2040-S-CTS 20x40mm 20 Series T/V-Slot Aluminium Extrusion Profile - Cut To Size (silver)",
-			"kind": "extrusion",
-			"profileMm": [
-				20,
-				40
-			],
-			"slotWidthMm": 6.13,
-			"maxLengthMm": 3000,
-			"minLengthMm": 40,
-			"cutToLength": true,
-			"buy": [
-				{
-					"supplier": "Ooznest",
-					"url": "https://ooznest.co.uk/product/20x40mm-t-v-slot-aluminium-extrusion-profile-silver-cut-to-size/",
-					"packQty": 1,
-					"per": { "lengthMm": 100, "restPerMm": 0.01524 },
-					"listing": { "maker": "Ooznest", "part": "AEP-TV-2040-S-CTS" },
-					"listed": { "price": 1.52, "currency": "GBP", "checked": "2026-12-04", "note": "per 100 mm, inc VAT, by the number of pieces; a cut pays its length pro rata (0.0127 GBP/mm ex VAT past the first 100 mm)", "tiers": [{ "min": 1, "max": 9, "price": 1.52 }, { "min": 10, "max": 24, "price": 1.45 }, { "min": 25, "max": 49, "price": 1.37 }, { "min": 50, "max": 99, "price": 1.3 }, { "min": 100, "max": 249, "price": 1.22 }, { "min": 250, "max": 499, "price": 1.14 }, { "min": 500, "max": null, "price": 1.07 }], "vat": "inc" }
-				}
-			],
-			"source": {
-				"profileWidthMm": {
-					"url": "https://ooznest.co.uk/product/v-slot-linear-rail-20x40mm-cut-to-size",
-					"where": "Specifications table: \"Profile | 20×40\""
-				},
-				"slotWidthMm": {
-					"url": "https://ooznest.co.uk/product/v-slot-linear-rail-20x40mm-cut-to-size",
-					"where": "Specifications table: \"Slot Width (mm) | 6.13\""
-				},
-				"maxLengthMm": {
-					"url": "https://ooznest.co.uk/product/v-slot-linear-rail-20x40mm-cut-to-size",
-					"where": "\"Choose your Length 40 – 3000mm, Angles and Thread.\""
-				},
-				"minLengthMm": {
-					"url": "https://ooznest.co.uk/product/v-slot-linear-rail-20x40mm-cut-to-size",
-					"where": "\"Choose your Length 40 – 3000mm, Angles and Thread.\""
-				},
-				"cutToLength": {
-					"url": "https://ooznest.co.uk/product/v-slot-linear-rail-20x40mm-cut-to-size",
-					"where": "\"The required length is the total length of the extrusion in millimetres (mm).\""
-				}
-			},
-			"notes": "Same family as the 2020 entry. Price line on the page: \"1x 20x40mm ... – Cut To Size 10000+ in Stock £1.52 (£1.52 each)\" with no length attached; the real price depends on the configured length. Weight field \"0.81\" (g) is a mislabel, omitted.",
-			"maker": "Ooznest",
-			"part": "AEP-TV-2040-S-CTS"
-		},
-		{
-			"mpn": "Ooznest CB-20-2020-C 20x20 20 Series Corner Bracket (die-cast, 2 fixing points)",
-			"kind": "corner-bracket",
-			"forProfileMm": 20,
-			"fixingPoints": 2,
-			"screwsIncluded": false,
-			"buy": [
-				{
-					"supplier": "Ooznest",
-					"url": "https://ooznest.co.uk/product/20x20-20-series-corner-bracket/",
-					"packQty": 1,
-					"listing": { "maker": "Ooznest", "part": "CB-20-2020-C" },
-					"listed": { "price": 1.14, "currency": "GBP", "checked": "2026-12-04", "note": "each, inc VAT", "tiers": [{ "min": 1, "max": 4, "price": 1.14 }, { "min": 5, "max": 9, "price": 1.08 }, { "min": 10, "max": 24, "price": 1.03 }, { "min": 25, "max": 49, "price": 0.91 }, { "min": 50, "max": 99, "price": 0.8 }, { "min": 100, "max": 249, "price": 0.68 }, { "min": 250, "max": 499, "price": 0.62 }, { "min": 500, "max": null, "price": 0.58 }], "vat": "inc" }
-				}
-			],
-			"source": {
-				"bracketSizeMm": {
-					"url": "https://ooznest.co.uk/product/90-degree-cast-corner",
-					"where": "Specifications: nominal bracket size \"20×20\", profile series \"20 Series\""
-				},
-				"fixingPoints": {
-					"url": "https://ooznest.co.uk/product/90-degree-cast-corner",
-					"where": "Specifications: number of fixing points \"2\""
-				},
-				"screwsIncluded": {
-					"url": "https://ooznest.co.uk/product/90-degree-cast-corner",
-					"where": "What's Included: bracket x1, \"Includes black plastic cover cap\"; fixings sold separately as FS-022 Fastener Set (\"we recommend 2 per corner bracket\")"
-				}
-			},
-			"notes": "Material: die-cast aluminium. Fixings not included: Ooznest recommends its FS-022 Fastener Set (GBP 0.52, 2 per bracket); the page's 'frequently bought together' lists M5x8/M5x10 button heads. Adafruit 1155 is cast aluminium, \"Comes as just one piece\", and needs \"T-nuts and 8mm long screws (10mm are too long!)\" not included; Adafruit's 20x20 system uses M4 hardware, so check hole size before pairing with M5 T-nuts. Pack qty = 1 at both (Ooznest bulk-packs larger quantities).",
-			"maker": "Ooznest",
-			"part": "CB-20-2020-C",
-			"screwThreadMm": 5
-		},
+		{"mpn": "RobotDigg 2020AP-300 2020 V-slot aluminium extrusion, 300 mm (silver)", "kind": "extrusion", "profileMm": [20, 20], "stockLengthMm": 300, "buy": [{"supplier": "RobotDigg", "url": "https://www.robotdigg.com/product/225", "packQty": 1, "variant": "2020AP-300", "listing": {"maker": "RobotDigg", "part": "2020AP-300"}, "listed": {"price": 1.2, "currency": "USD", "checked": "2026-12-07", "note": "one 300 mm piece; the page states no VAT (ships from Shanghai)"}}], "source": {"profileMm": {"url": "https://www.robotdigg.com/product/225", "where": "title '2020 or 2040 V-slot Aluminum Profile color Silver'; variant table: 2020AP-300, 300mm, $1.20"}, "stockLengthMm": {"url": "https://www.robotdigg.com/product/225", "where": "variant table: 2020AP-300, 300mm, $1.20"}}, "maker": "RobotDigg", "part": "2020AP-300"},
+		{"mpn": "RobotDigg 2020AP-400 2020 V-slot aluminium extrusion, 400 mm (silver)", "kind": "extrusion", "profileMm": [20, 20], "stockLengthMm": 400, "buy": [{"supplier": "RobotDigg", "url": "https://www.robotdigg.com/product/225", "packQty": 1, "variant": "2020AP-400", "listing": {"maker": "RobotDigg", "part": "2020AP-400"}, "listed": {"price": 1.5, "currency": "USD", "checked": "2026-12-07", "note": "one 400 mm piece; the page states no VAT (ships from Shanghai)"}}], "source": {"profileMm": {"url": "https://www.robotdigg.com/product/225", "where": "title '2020 or 2040 V-slot Aluminum Profile color Silver'; variant table: 2020AP-400, 400mm, $1.50"}, "stockLengthMm": {"url": "https://www.robotdigg.com/product/225", "where": "variant table: 2020AP-400, 400mm, $1.50"}}, "maker": "RobotDigg", "part": "2020AP-400"},
+		{"mpn": "RobotDigg 2020AP-500 2020 V-slot aluminium extrusion, 500 mm (silver)", "kind": "extrusion", "profileMm": [20, 20], "stockLengthMm": 500, "buy": [{"supplier": "RobotDigg", "url": "https://www.robotdigg.com/product/225", "packQty": 1, "variant": "2020AP-500", "listing": {"maker": "RobotDigg", "part": "2020AP-500"}, "listed": {"price": 1.8, "currency": "USD", "checked": "2026-12-07", "note": "one 500 mm piece; the page states no VAT (ships from Shanghai)"}}], "source": {"profileMm": {"url": "https://www.robotdigg.com/product/225", "where": "title '2020 or 2040 V-slot Aluminum Profile color Silver'; variant table: 2020AP-500, 500mm, $1.80"}, "stockLengthMm": {"url": "https://www.robotdigg.com/product/225", "where": "variant table: 2020AP-500, 500mm, $1.80"}}, "maker": "RobotDigg", "part": "2020AP-500"},
+		{"mpn": "RobotDigg 2020AP-600 2020 V-slot aluminium extrusion, 600 mm (silver)", "kind": "extrusion", "profileMm": [20, 20], "stockLengthMm": 600, "buy": [{"supplier": "RobotDigg", "url": "https://www.robotdigg.com/product/225", "packQty": 1, "variant": "2020AP-600", "listing": {"maker": "RobotDigg", "part": "2020AP-600"}, "listed": {"price": 2.0, "currency": "USD", "checked": "2026-12-07", "note": "one 600 mm piece; the page states no VAT (ships from Shanghai)"}}], "source": {"profileMm": {"url": "https://www.robotdigg.com/product/225", "where": "title '2020 or 2040 V-slot Aluminum Profile color Silver'; variant table: 2020AP-600, 600mm, $2.00"}, "stockLengthMm": {"url": "https://www.robotdigg.com/product/225", "where": "variant table: 2020AP-600, 600mm, $2.00"}}, "maker": "RobotDigg", "part": "2020AP-600"},
+		{"mpn": "RobotDigg 2040AP-500 2040 V-slot aluminium extrusion, 500 mm (silver)", "kind": "extrusion", "profileMm": [20, 40], "stockLengthMm": 500, "buy": [{"supplier": "RobotDigg", "url": "https://www.robotdigg.com/product/225", "packQty": 1, "variant": "2040AP-500", "listing": {"maker": "RobotDigg", "part": "2040AP-500"}, "listed": {"price": 3.2, "currency": "USD", "checked": "2026-12-07", "note": "one 500 mm piece; the page states no VAT (ships from Shanghai)"}}], "source": {"profileMm": {"url": "https://www.robotdigg.com/product/225", "where": "title '2020 or 2040 V-slot Aluminum Profile color Silver'; variant table: 2040AP-500, 2040_500, $3.20"}, "stockLengthMm": {"url": "https://www.robotdigg.com/product/225", "where": "variant table: 2040AP-500, 2040_500, $3.20"}}, "maker": "RobotDigg", "part": "2040AP-500"},
+		{"mpn": "RobotDigg 2040AP-600 2040 V-slot aluminium extrusion, 600 mm (silver)", "kind": "extrusion", "profileMm": [20, 40], "stockLengthMm": 600, "buy": [{"supplier": "RobotDigg", "url": "https://www.robotdigg.com/product/225", "packQty": 1, "variant": "2040AP-600", "listing": {"maker": "RobotDigg", "part": "2040AP-600"}, "listed": {"price": 3.5, "currency": "USD", "checked": "2026-12-07", "note": "one 600 mm piece; the page states no VAT (ships from Shanghai)"}}], "source": {"profileMm": {"url": "https://www.robotdigg.com/product/225", "where": "title '2020 or 2040 V-slot Aluminum Profile color Silver'; variant table: 2040AP-600, 2040_600, $3.50"}, "stockLengthMm": {"url": "https://www.robotdigg.com/product/225", "where": "variant table: 2040AP-600, 2040_600, $3.50"}}, "maker": "RobotDigg", "part": "2040AP-600"},
+		{"mpn": "RobotDigg S20Profile-2020 2020 aluminium extrusion, 1000 mm (silver)", "kind": "extrusion", "profileMm": [20, 20], "stockLengthMm": 1000, "buy": [{"supplier": "RobotDigg", "url": "https://www.robotdigg.com/product/628", "packQty": 1, "variant": "S20Profile-2020", "listing": {"maker": "RobotDigg", "part": "S20Profile-2020"}, "listed": {"price": 3.2, "currency": "USD", "checked": "2026-12-07", "note": "one 1000 mm piece; the page states no VAT (ships from Shanghai)"}}], "source": {"profileMm": {"url": "https://www.robotdigg.com/product/628", "where": "title 'Aluminum profile 2020, 2040 or 3030'; variant table: S20Profile-2020, 2020_1_Meter, $3.20"}, "stockLengthMm": {"url": "https://www.robotdigg.com/product/628", "where": "variant table: S20Profile-2020, 2020_1_Meter, $3.20"}}, "notes": "The page doesn't say V-slot or T-slot; a 20-series 6 mm slot profile like the V-slot ones. The drop-in nuts (PostNut20) are for 2020 Europe-standard profile.", "maker": "RobotDigg", "part": "S20Profile-2020"},
+		{"mpn": "RobotDigg B20Profile-2020-1.2 2020 aluminium extrusion, 1200 mm (black)", "kind": "extrusion", "profileMm": [20, 20], "stockLengthMm": 1200, "buy": [{"supplier": "RobotDigg", "url": "https://www.robotdigg.com/product/628", "packQty": 1, "variant": "B20Profile-2020-1.2", "listing": {"maker": "RobotDigg", "part": "B20Profile-2020-1.2"}, "listed": {"price": 5.5, "currency": "USD", "checked": "2026-12-07", "note": "one 1200 mm piece; the page states no VAT (ships from Shanghai)"}}], "source": {"profileMm": {"url": "https://www.robotdigg.com/product/628", "where": "title 'Aluminum profile 2020, 2040 or 3030'; variant table: B20Profile-2020-1.2, 2020_1.2meters, $5.50"}, "stockLengthMm": {"url": "https://www.robotdigg.com/product/628", "where": "variant table: B20Profile-2020-1.2, 2020_1.2meters, $5.50"}}, "notes": "The page doesn't say V-slot or T-slot; a 20-series 6 mm slot profile like the V-slot ones. The drop-in nuts (PostNut20) are for 2020 Europe-standard profile.", "maker": "RobotDigg", "part": "B20Profile-2020-1.2"},
+		{"mpn": "RobotDigg B20Profile-2040 2040 aluminium extrusion, 1000 mm (black)", "kind": "extrusion", "profileMm": [20, 40], "stockLengthMm": 1000, "buy": [{"supplier": "RobotDigg", "url": "https://www.robotdigg.com/product/628", "packQty": 1, "variant": "B20Profile-2040", "listing": {"maker": "RobotDigg", "part": "B20Profile-2040"}, "listed": {"price": 6.0, "currency": "USD", "checked": "2026-12-07", "note": "one 1000 mm piece; the page states no VAT (ships from Shanghai)"}}], "source": {"profileMm": {"url": "https://www.robotdigg.com/product/628", "where": "title 'Aluminum profile 2020, 2040 or 3030'; variant table: B20Profile-2040, 2040_1_Meter, $6.00"}, "stockLengthMm": {"url": "https://www.robotdigg.com/product/628", "where": "variant table: B20Profile-2040, 2040_1_Meter, $6.00"}}, "notes": "The page doesn't say V-slot or T-slot; a 20-series 6 mm slot profile like the V-slot ones. The drop-in nuts (PostNut20) are for 2020 Europe-standard profile.", "maker": "RobotDigg", "part": "B20Profile-2040"},
+		{"mpn": "RobotDigg B20Profile-2040-1.2 2040 aluminium extrusion, 1200 mm (black)", "kind": "extrusion", "profileMm": [20, 40], "stockLengthMm": 1200, "buy": [{"supplier": "RobotDigg", "url": "https://www.robotdigg.com/product/628", "packQty": 1, "variant": "B20Profile-2040-1.2", "listing": {"maker": "RobotDigg", "part": "B20Profile-2040-1.2"}, "listed": {"price": 6.5, "currency": "USD", "checked": "2026-12-07", "note": "one 1200 mm piece; the page states no VAT (ships from Shanghai)"}}], "source": {"profileMm": {"url": "https://www.robotdigg.com/product/628", "where": "title 'Aluminum profile 2020, 2040 or 3030'; variant table: B20Profile-2040-1.2, 2040_1.2meters, $6.50"}, "stockLengthMm": {"url": "https://www.robotdigg.com/product/628", "where": "variant table: B20Profile-2040-1.2, 2040_1.2meters, $6.50"}}, "notes": "The page doesn't say V-slot or T-slot; a 20-series 6 mm slot profile like the V-slot ones. The drop-in nuts (PostNut20) are for 2020 Europe-standard profile.", "maker": "RobotDigg", "part": "B20Profile-2040-1.2"},
+		{"mpn": "RobotDigg D2020CF corner fitting for 2020 profile (20 x 20 mm)", "kind": "corner-bracket", "forProfileMm": 20, "screwThreadMm": 5, "buy": [{"supplier": "RobotDigg", "url": "https://www.robotdigg.com/product/371", "packQty": 1, "variant": "D2020CF", "listing": {"maker": "RobotDigg", "part": "D2020CF"}, "listed": {"price": 0.25, "currency": "USD", "checked": "2026-12-07", "note": "each; the page states no pack and no VAT (ships from Shanghai)"}}], "source": {"forProfileMm": {"url": "https://www.robotdigg.com/product/371", "where": "'Corner Fitting Bracket for 2020 Aluminum Profile'; variant D2020CF, 2020_17*20, $0.25"}, "screwThreadMm": {"url": "https://www.robotdigg.com/product/371", "where": "'M5*8 Button Socket Cap Screw is recommended'"}}, "maker": "RobotDigg", "part": "D2020CF"},
+		{"mpn": "RobotDigg PostNut20-M5 M5 drop-in T-nut for 2020 profile (bag of about 100)", "kind": "t-nut", "threadMm": 5, "forProfileMm": 20, "buy": [{"supplier": "RobotDigg", "url": "https://www.robotdigg.com/product/237", "packQty": 100, "variant": "PostNut20-M5", "listing": {"maker": "RobotDigg", "part": "PostNut20-M5"}, "listed": {"price": 6.0, "currency": "USD", "checked": "2026-12-07", "note": "a bag of 'around 100pcs'; the page states no VAT (ships from Shanghai)"}}], "source": {"threadMm": {"url": "https://www.robotdigg.com/product/237", "where": "variant PostNut20-M5, 2020_M5, $6.00"}, "forProfileMm": {"url": "https://www.robotdigg.com/product/237", "where": "'100pcs Hammer Nut for 2020 Aluminum Extrusion Also known as Drop-In Tee Nut. It's around 100pcs per bag for the 2020 Europe standard aluminum profile.'"}}, "notes": "The bag is 'around 100pcs' by the page: the per-nut price is an estimate on 100.", "maker": "RobotDigg", "part": "PostNut20-M5"},
+		{"mpn": "RobotDigg PostNut20-M3 M3 drop-in T-nut for 2020 profile (bag of about 100)", "kind": "t-nut", "threadMm": 3, "forProfileMm": 20, "buy": [{"supplier": "RobotDigg", "url": "https://www.robotdigg.com/product/237", "packQty": 100, "variant": "PostNut20-M3", "listing": {"maker": "RobotDigg", "part": "PostNut20-M3"}, "listed": {"price": 5.5, "currency": "USD", "checked": "2026-12-07", "note": "a bag of 'around 100pcs'; the page states no VAT (ships from Shanghai)"}}], "source": {"threadMm": {"url": "https://www.robotdigg.com/product/237", "where": "variant PostNut20-M3, 2020_M3, $5.50"}, "forProfileMm": {"url": "https://www.robotdigg.com/product/237", "where": "'100pcs Hammer Nut for 2020 Aluminum Extrusion Also known as Drop-In Tee Nut. It's around 100pcs per bag for the 2020 Europe standard aluminum profile.'"}}, "notes": "The bag is 'around 100pcs' by the page: the per-nut price is an estimate on 100.", "maker": "RobotDigg", "part": "PostNut20-M3"},
+		{"mpn": "RobotDigg GT2-6-OPEN_5Meters GT2 6 mm open belt, 5 m roll", "kind": "belt-open", "pitchMm": 2, "widthMm": 6, "stockLengthMm": 5000, "buy": [{"supplier": "RobotDigg", "url": "https://www.robotdigg.com/product/10", "packQty": 1, "variant": "GT2-6-OPEN_5Meters", "listing": {"maker": "RobotDigg", "part": "GT2-6-OPEN_5Meters"}, "listed": {"price": 6.0, "currency": "USD", "checked": "2026-12-07", "note": "one 5 m roll; the page states no VAT (ships from Shanghai)"}}], "source": {"pitchMm": {"url": "https://www.robotdigg.com/product/10", "where": "'The GT2 Belt is 2mm pitch, 6mm width'"}, "widthMm": {"url": "https://www.robotdigg.com/product/10", "where": "'The GT2 Belt is 2mm pitch, 6mm width'"}, "stockLengthMm": {"url": "https://www.robotdigg.com/product/10", "where": "variant table: GT2-6-OPEN_5Meters, $6.00; 'Open ended 5M, 10M or 50M per roll were put in stock'"}}, "notes": "The page's text also says '1.8USD/M for any order below 50M', against the variant table's $6.00 for 5 m: the variant table is what the cart charges.", "maker": "RobotDigg", "part": "GT2-6-OPEN_5Meters"},
+		{"mpn": "RobotDigg GT2-6-OPEN_10Meters GT2 6 mm open belt, 10 m roll", "kind": "belt-open", "pitchMm": 2, "widthMm": 6, "stockLengthMm": 10000, "buy": [{"supplier": "RobotDigg", "url": "https://www.robotdigg.com/product/10", "packQty": 1, "variant": "GT2-6-OPEN_10Meters", "listing": {"maker": "RobotDigg", "part": "GT2-6-OPEN_10Meters"}, "listed": {"price": 12.0, "currency": "USD", "checked": "2026-12-07", "note": "one 10 m roll; the page states no VAT (ships from Shanghai)"}}], "source": {"pitchMm": {"url": "https://www.robotdigg.com/product/10", "where": "'The GT2 Belt is 2mm pitch, 6mm width'"}, "widthMm": {"url": "https://www.robotdigg.com/product/10", "where": "'The GT2 Belt is 2mm pitch, 6mm width'"}, "stockLengthMm": {"url": "https://www.robotdigg.com/product/10", "where": "variant table: GT2-6-OPEN_10Meters, $12.00; 'Open ended 5M, 10M or 50M per roll were put in stock'"}}, "notes": "The page's text also says '1.8USD/M for any order below 50M', against the variant table's $6.00 for 5 m: the variant table is what the cart charges.", "maker": "RobotDigg", "part": "GT2-6-OPEN_10Meters"},
+		{"mpn": "RobotDigg GT2-6-OPEN_50Meters GT2 6 mm open belt, 50 m roll", "kind": "belt-open", "pitchMm": 2, "widthMm": 6, "stockLengthMm": 50000, "buy": [{"supplier": "RobotDigg", "url": "https://www.robotdigg.com/product/10", "packQty": 1, "variant": "GT2-6-OPEN_50Meters", "listing": {"maker": "RobotDigg", "part": "GT2-6-OPEN_50Meters"}, "listed": {"price": 60.0, "currency": "USD", "checked": "2026-12-07", "note": "one 50 m roll; the page states no VAT (ships from Shanghai)"}}], "source": {"pitchMm": {"url": "https://www.robotdigg.com/product/10", "where": "'The GT2 Belt is 2mm pitch, 6mm width'"}, "widthMm": {"url": "https://www.robotdigg.com/product/10", "where": "'The GT2 Belt is 2mm pitch, 6mm width'"}, "stockLengthMm": {"url": "https://www.robotdigg.com/product/10", "where": "variant table: GT2-6-OPEN_50Meters, $60.00; 'Open ended 5M, 10M or 50M per roll were put in stock'"}}, "notes": "The page's text also says '1.8USD/M for any order below 50M', against the variant table's $6.00 for 5 m: the variant table is what the cart charges.", "maker": "RobotDigg", "part": "GT2-6-OPEN_50Meters"},
+		{"mpn": "RobotDigg IP2GT-25T5B-7-T GT2 25T toothed idler, 5 mm bore, 2 bearings", "kind": "idler", "teeth": 25, "pitchMm": 2, "boreMm": 5, "beltWidthMm": 6, "buy": [{"supplier": "RobotDigg", "url": "https://www.robotdigg.com/product/1639", "packQty": 1, "variant": "IP2GT-25T5B-7-T", "listing": {"maker": "RobotDigg", "part": "IP2GT-25T5B-7-T"}, "listed": {"price": 2.9, "currency": "USD", "checked": "2026-12-07", "note": "each; the page states no VAT (ships from Shanghai)"}}], "source": {"teeth": {"url": "https://www.robotdigg.com/product/1639", "where": "variant IP2GT-25T5B-7-T, '25T 5mm_Toothed', $2.90"}, "pitchMm": {"url": "https://www.robotdigg.com/product/1639", "where": "'Tooth Profile: GT2 ... Pitch: 2mm'"}, "boreMm": {"url": "https://www.robotdigg.com/product/1639", "where": "variant '25T 5mm_Toothed'; 'Bore: 3mm/4mm/5mm/6mm'"}, "beltWidthMm": {"url": "https://www.robotdigg.com/product/1639", "where": "'Idler pulley for 6mm wide gt2 belt'"}}, "notes": "25 teeth, not 20: RobotDigg's toothed GT2 idlers come in 25 or 30 teeth. 'Each idler pulley with 2 bearings pressed.'", "maker": "RobotDigg", "part": "IP2GT-25T5B-7-T"},
 		{
 			"mpn": "Adafruit 1155 Aluminum Extrusion Corner Brace Support (for 20x20)",
 			"kind": "corner-bracket",
@@ -3108,60 +3080,13 @@
 			"source": { "part": { "url": "https://www.adafruit.com/product/1155", "where": "product page: 'Aluminum Extrusion Corner Brace Support (for 20x20)', sku 1155, 1-9 $0.95, 10-99 $0.86, 100+ $0.76 (4 Dec 2026)" } }
 		},
 		{
-			"mpn": "Ooznest DIN-20-M5 M5 20 Series T/V-Slot Drop In Nut (Nickel Plated)",
-			"kind": "t-nut",
-			"threadMm": 5,
-			"forProfileMm": 20,
-			"pullOutLoadN": 684,
-			"buy": [
-				{
-					"supplier": "Ooznest",
-					"url": "https://ooznest.co.uk/product/m5-20-series-drop-in-nut-t-v-slot-nickel-plated/",
-					"packQty": 1,
-					"listing": { "maker": "Ooznest", "part": "DIN-20-M5" },
-					"listed": { "price": 0.22, "currency": "GBP", "checked": "2026-12-04", "note": "each, inc VAT", "tiers": [{ "min": 1, "max": 9, "price": 0.22 }, { "min": 10, "max": 24, "price": 0.2 }, { "min": 25, "max": 49, "price": 0.18 }, { "min": 50, "max": 99, "price": 0.17 }, { "min": 100, "max": 249, "price": 0.13 }, { "min": 250, "max": 499, "price": 0.11 }, { "min": 500, "max": 999, "price": 0.08 }, { "min": 1000, "max": null, "price": 0.07 }], "vat": "inc" }
-				}
-			],
-			"source": {
-				"thread": {
-					"url": "https://ooznest.co.uk/product/m5-20-series-drop-in-nut-t-v-slot-nickel-plated",
-					"where": "Specifications: thread M5, pitch 0.8 mm"
-				},
-				"pullOutLoadN": {
-					"url": "https://ooznest.co.uk/product/m5-20-series-drop-in-nut-t-v-slot-nickel-plated",
-					"where": "Specifications: pull-out loading 684 N (no test conditions given)"
-				}
-			},
-			"notes": "Carbon steel, nickel plated, \"10000+ in Stock\". Sold singly (What's Included lists x1) with quantity breaks; image alt text says \"2 x Drop In Nut\", so confirm pack size at checkout.",
-			"maker": "Ooznest",
-			"part": "DIN-20-M5"
-		},
-		{
-			"mpn": "Ooznest DIN-20-M3 M3 20 Series T/V-Slot Drop In Nut (Nickel Plated)",
-			"kind": "t-nut",
-			"threadMm": 3,
-			"forProfileMm": 20,
-			"maker": "Ooznest",
-			"part": "DIN-20-M3",
-			"buy": [
-				{
-					"supplier": "Ooznest",
-					"url": "https://ooznest.co.uk/product/m3-20-series-drop-in-nut-t-v-slot-nickel-plated/",
-					"packQty": 1,
-					"listing": { "maker": "Ooznest", "part": "DIN-20-M3" },
-					"listed": { "price": 0.22, "currency": "GBP", "checked": "2026-12-04", "note": "each, inc VAT", "tiers": [{ "min": 1, "max": 9, "price": 0.22 }, { "min": 10, "max": 24, "price": 0.2 }, { "min": 25, "max": 49, "price": 0.18 }, { "min": 50, "max": 99, "price": 0.17 }, { "min": 100, "max": 249, "price": 0.13 }, { "min": 250, "max": 499, "price": 0.11 }, { "min": 500, "max": 999, "price": 0.08 }, { "min": 1000, "max": null, "price": 0.07 }], "vat": "inc" }
-				}
-			],
-			"notes": "Drop-in nut for 20-series T/V slot, M3, nickel-plated steel, sold singly, GTIN 5060913784720 (checked 4 Dec 2026).",
-			"source": { "part": { "url": "https://ooznest.co.uk/product/m3-20-series-drop-in-nut-t-v-slot-nickel-plated/", "where": "product page: 'M3 20 Series T/V-Slot Drop In Nut (Nickel Plated)', SKU DIN-20-M3, In Stock, 8 quantity breaks 0.22 (1-9) to 0.07 (1000+) GBP (4 Dec 2026)" } }
-		},
-		{
 			"mpn": "Olimex KP08 support pillow block bearing 8 mm shaft (BEARING-KP08)",
 			"kind": "end-support",
 			"boreMm": 8,
 			"holeSpacingMm": 42,
 			"holeDiaMm": 6.6,
 			"mountScrewMm": 5,
+			"clampMm": 5,
 			"buy": [
 				{
 					"supplier": "Olimex",
@@ -3180,6 +3105,10 @@
 					"url": "https://olimex.com/Products/Robot-CNC-Parts/Bearings/KP08",
 					"where": "\"The 2 fixing hole spacing:42mm\""
 				},
+				"clampMm": {
+					"url": "https://hc-maschinentechnik.de/Pillow-block-bearing-8-mm-KP08",
+					"where": "dimension drawing, H: the foot's thickness at the mounting hole; KP08 row H 5,00 (read by hand 7 Dec 2026)"
+				},
 				"mountingHoleDiameterMm": {
 					"url": "https://olimex.com/Products/Robot-CNC-Parts/Bearings/KP08",
 					"where": "\"Fixed hole diameter:6.6mm\""
@@ -3188,79 +3117,6 @@
 			"notes": "Bearing insert type is NOT stated on either page (KP08 is normally a K08 insert ball bearing with set screws, but no fetched page says so). Hole diameter conflicts: Olimex says 6.6 mm; HC Maschinentechnik's unlabeled table shows A 55, B 42, C 29, D 8, d 4.50 mm (B=42 matches the hole spacing; d=4.5 is probably the hole), and a7lab lists 5 mm. Treat hole size as uncertain; design for M4/M5 with a slot. No FK/FF 8 mm supports were fetched. Kugellager-express (DE) returned 403. Mounted with two M5 screws into T-nuts (6.6 mm holes take M5 or M6; M5 matches the frame's).",
 			"maker": "Olimex",
 			"part": "BEARING-KP08"
-		},
-		{
-			"mpn": "Ooznest OTB-GT-2MR-PU-6-CTS 6mm PU GT 2MR Open Timing Belt - Cut To Size (steel reinforced)",
-			"kind": "belt-open",
-			"pitchMm": 2,
-			"widthMm": 6,
-			"maxLengthMm": 20000,
-			"cutToLength": true,
-			"buy": [
-				{
-					"supplier": "Ooznest",
-					"url": "https://ooznest.co.uk/product/6mm-pu-gt-2mr-open-timing-belt-cut-to-size/",
-					"packQty": 1,
-					"per": { "lengthMm": 1000, "restPerMm": 0.00324 },
-					"listing": { "maker": "Ooznest", "part": "OTB-GT-2MR-PU-6-CTS" },
-					"listed": { "price": 3.24, "currency": "GBP", "checked": "2026-12-04", "note": "per metre, inc VAT, by the number of pieces; a cut pays its length pro rata (0.0027 GBP/mm ex VAT past the first metre)", "tiers": [{ "min": 1, "max": 9, "price": 3.24 }, { "min": 10, "max": 24, "price": 3.08 }, { "min": 25, "max": 49, "price": 2.76 }, { "min": 50, "max": 99, "price": 2.44 }, { "min": 100, "max": 249, "price": 2.11 }, { "min": 250, "max": null, "price": 1.94 }], "vat": "inc" }
-				}
-			],
-			"source": {
-				"pitchMm": {
-					"url": "https://ooznest.co.uk/product/6mm-pu-gt-2mr-open-timing-belt-cut-to-size/",
-					"where": "Specifications: tooth profile GT 2MR, 2 mm pitch"
-				},
-				"widthMm": {
-					"url": "https://ooznest.co.uk/product/6mm-pu-gt-2mr-open-timing-belt-cut-to-size/",
-					"where": "Title \"6mm PU GT 2MR Open Timing Belt – Cut To Size\"; Specifications belt width 6 mm"
-				},
-				"maxLengthMm": {
-					"url": "https://ooznest.co.uk/product/6mm-pu-gt-2mr-open-timing-belt-cut-to-size/",
-					"where": "\"Length range 25 – 20000mm.\""
-				}
-			},
-			"notes": "No genuine Gates 2MR-6 page with a price could be fetched: gates.com and partsbuilt.com return 403, fabreeko.com 429, onetwo3d 404. 3D Printing Canada's Gates page confirms \"GATES Powergrip GT GT2-6mm Timing Belt (1 metre)\", 6 mm, 2 mm pitch, 1 m per order, but showed no price, stock or Gates part number in the fetched text. Ooznest also has a clearance glass-fibre 2GT belt by the metre (https://ooznest.co.uk/product/2gt-gates-open-timing-belt-per-metre/, max continuous 6mm length 118 m) but its 6 mm price was not shown. Ooznest PU/steel belt is NOT Gates (brand Ooznest); steel-cord PU belts are stiffer and are less common on printers than Gates glass-fibre neoprene. Phidgets belt brand not stated (working tensile strength 27 N).",
-			"maker": "Ooznest",
-			"part": "OTB-GT-2MR-PU-6-CTS"
-		},
-		{
-			"mpn": "Ooznest TBTI-GT-2MR-20-6-5 20 Teeth 6mm GT 2MR Timing Belt Toothed Idler (5mm Bore)",
-			"kind": "idler",
-			"teeth": 20,
-			"pitchMm": 2,
-			"boreMm": 5,
-			"beltWidthMm": 6,
-			"buy": [
-				{
-					"supplier": "Ooznest",
-					"url": "https://ooznest.co.uk/product/20-teeth-6mm-gt-2mr-timing-belt-toothed-idler-5mm-bore/",
-					"packQty": 1,
-					"listing": { "maker": "Ooznest", "part": "TBTI-GT-2MR-20-6-5" },
-					"listed": { "price": 6.3, "currency": "GBP", "checked": "2026-12-04", "note": "each, inc VAT", "tiers": [{ "min": 1, "max": 9, "price": 6.3 }, { "min": 10, "max": 24, "price": 5.99 }, { "min": 25, "max": 49, "price": 5.35 }, { "min": 50, "max": 99, "price": 4.73 }, { "min": 100, "max": 249, "price": 4.09 }, { "min": 250, "max": null, "price": 3.78 }], "vat": "inc" }
-				}
-			],
-			"source": {
-				"teeth": {
-					"url": "https://ooznest.co.uk/product/20-teeth-6mm-gt-2mr-timing-belt-toothed-idler-5mm-bore/",
-					"where": "Title \"20 Teeth 6mm GT 2MR Timing Belt Toothed Idler (5mm Bore)\""
-				},
-				"pitchMm": {
-					"url": "https://ooznest.co.uk/product/20-teeth-6mm-gt-2mr-timing-belt-toothed-idler-5mm-bore/",
-					"where": "Specifications: tooth profile GT 2MR, pitch 2 mm"
-				},
-				"boreMm": {
-					"url": "https://ooznest.co.uk/product/20-teeth-6mm-gt-2mr-timing-belt-toothed-idler-5mm-bore/",
-					"where": "Specifications: inside diameter 5 mm"
-				},
-				"beltWidthMm": {
-					"url": "https://ooznest.co.uk/product/20-teeth-6mm-gt-2mr-timing-belt-toothed-idler-5mm-bore/",
-					"where": "Specifications: belt width 6 mm"
-				}
-			},
-			"notes": "Toothed idler, aluminium, 220 in stock. Outer/flange diameter not on the page. A smooth 20T 6 mm 5 mm-bore idler appeared at GBP 5.94 in a 'frequently bought together' list but its own page was not fetched.",
-			"maker": "Ooznest",
-			"part": "TBTI-GT-2MR-20-6-5"
 		},
 		{
 			"mpn": "OLIMEX LINEAR-GUIDE-400MM MGN12 rail 400 mm with block",
@@ -3411,7 +3267,7 @@
 					"where": "Technische Daten: \"Maximale Betriebstemperatur: 120°C\""
 				}
 			},
-			"notes": "Bigger than the 220x220 target (254 x 264.4 mm PCB). Thermistor is included pre-mounted (\"bereits montiert\") but its type is NOT named on the page. Wattage NOT on the page; 150 W is V x I. Includes power cable, textile sleeve, cable cover, screws/nuts. In stock, 4-7 working days prep. Closer-size alternative: Ooznest clearance silicone heater 200x200 mm 24V 6.65A 160W, max 260C, 3M adhesive (https://ooznest.co.uk/product/silicone-heated-beds-square/), but its thermistor type is not stated and the variant price is unclear (page shows GBP 22.38 for the selected variant). No Keenovo/E3D 220x220 24V bed was fetched.",
+			"notes": "Bigger than the 220x220 target (254 x 264.4 mm PCB). Thermistor is included pre-mounted (\"bereits montiert\") but its type is NOT named on the page. Wattage NOT on the page; 150 W is V x I. Includes power cable, textile sleeve, cable cover, screws/nuts. In stock, 4-7 working days prep. Closer-size alternative: Ooznest clearance silicone heater 200x200 mm 24V 6.65A 160W, max 260C, 3M adhesive, but its thermistor type is not stated and the variant price is unclear (page shows GBP 22.38 for the selected variant). No Keenovo/E3D 220x220 24V bed was fetched.",
 			"maker": "Prusa Research",
 			"part": "MK52 24V (assembly)"
 		},
@@ -3632,5 +3488,9 @@
 		{"mpn": "Cantherm SDF DF144S", "tripC": 144, "holdC": 120, "ratedA": 15, "ratedAcV": 250, "ratedDcV": null, "bodyMm": [10.5, 4.0], "source": {"trip": {"url": "https://datasheet.lcsc.com/datasheet/pdf/830bf4ff30e2c7126668d71e1be210ab.pdf?productCode=C17479167", "where": "Cantherm SDF datasheet (2016/June) p.3 table: DF144S Tf 144 °C, Th 120 °C; Tf tolerance +0/-5 °C"}, "rating": {"url": "https://datasheet.lcsc.com/datasheet/pdf/830bf4ff30e2c7126668d71e1be210ab.pdf?productCode=C17479167", "where": "p.3 Rated Voltage & Current Max.: UL/cUL 250V/10A, VDE 250V/15A; no DC rating given"}, "lcsc": {"url": "https://www.lcsc.com/product-detail/C17244985.html", "where": "LCSC C17244985: SDF DF144S, 15A"}}, "buy": [{"supplier": "LCSC", "url": "https://www.lcsc.com/product-detail/C17244985.html"}]},
 		{"mpn": "Cantherm SDF DF152S", "tripC": 152, "holdC": 128, "ratedA": 15, "ratedAcV": 250, "ratedDcV": null, "bodyMm": [10.5, 4.0], "source": {"trip": {"url": "https://datasheet.lcsc.com/datasheet/pdf/830bf4ff30e2c7126668d71e1be210ab.pdf?productCode=C17479167", "where": "Cantherm SDF datasheet (2016/June) p.3 table: DF152S Tf 152 °C, Th 128 °C; Tf tolerance +0/-5 °C"}, "rating": {"url": "https://datasheet.lcsc.com/datasheet/pdf/830bf4ff30e2c7126668d71e1be210ab.pdf?productCode=C17479167", "where": "p.3 Rated Voltage & Current Max.: UL/cUL 250V/10A, VDE 250V/15A; no DC rating given"}, "lcsc": {"url": "https://www.lcsc.com/product-detail/C17479167.html", "where": "LCSC C17479167: SDF DF152S, 15A"}}, "buy": [{"supplier": "LCSC", "url": "https://www.lcsc.com/product-detail/C17479167.html"}]},
 		{"mpn": "SETfuse U2 115C", "tripC": 115, "holdC": 85, "ratedA": 10, "ratedAcV": 250, "ratedDcV": 60, "bodyMm": [14.0, 4.0], "source": {"trip": {"url": "https://datasheet.lcsc.com/datasheet/pdf/ab4d856e04c803394f0fa0c3352e8418.pdf?productCode=C3032541", "where": "SETsafe spec SET-1001-U-B004 v1.0 p.1 and §6 table: Tf 115 °C, Th 85 °C, Tm 200 °C; Tf tolerance +0/-10 °C (§2.3)"}, "rating": {"url": "https://datasheet.lcsc.com/datasheet/pdf/ab4d856e04c803394f0fa0c3352e8418.pdf?productCode=C3032541", "where": "p.1, §6: 10 A, AC 250 V, DC 60 V (TUV, CCC)"}, "lcsc": {"url": "https://www.lcsc.com/product-detail/C3032541.html", "where": "LCSC C3032541: SETfuse U2 115 °C"}}, "buy": [{"supplier": "LCSC", "url": "https://www.lcsc.com/product-detail/C3032541.html"}]}
+	],
+	"filaments": [
+		{"mpn": "3DJAKE easyPETG Black 1.75 mm 1000 g", "maker": "3DJAKE", "part": "CLP-9010707006077", "gtin13": "9010707006077", "material": "PETG", "spoolG": 1000, "filamentMm": 1.75, "buy": [{"supplier": "3DJake", "url": "https://www.3djake.com/3djake/easypetg-black", "packQty": 1, "listing": {"maker": "3DJAKE", "part": "CLP-9010707006077"}, "listed": {"price": 24.99, "currency": "EUR", "checked": "2026-12-07", "note": "one 1000 g spool, inc 20% VAT (Austria), excludes delivery", "vat": "inc"}}], "source": {"gtin13": {"url": "https://www.3djake.com/3djake/easypetg-black", "where": "the page's product JSON-LD: \"gtin13\":\"9010707006077\" (read by lead-3, 7 Dec 2026)"}, "spoolG": {"url": "https://www.3djake.com/3djake/easypetg-black", "where": "product title: '3DJAKE easyPETG Black, 1,75 mm / 1000 g'"}, "filamentMm": {"url": "https://www.3djake.com/3djake/easypetg-black", "where": "product title: '3DJAKE easyPETG Black, 1,75 mm / 1000 g'"}, "material": {"url": "https://www.3djake.com/3djake/easypetg-black", "where": "product description: 'PETG filament for robust & precise prints in black'"}}},
+		{"mpn": "3DJAKE ASA White 1.75 mm 1000 g", "maker": "3DJAKE", "part": "CLP-ASA-WHITE-1000-175", "gtin13": "9120099286428", "material": "ASA", "spoolG": 1000, "filamentMm": 1.75, "buy": [{"supplier": "3DJake", "url": "https://www.3djake.com/3djake/asa-white", "packQty": 1, "listing": {"maker": "3DJAKE", "part": "CLP-ASA-WHITE-1000-175"}, "listed": {"price": 24.99, "currency": "EUR", "checked": "2026-12-07", "note": "one 1000 g spool, inc 20% VAT (Austria), excludes delivery", "vat": "inc"}}], "source": {"gtin13": {"url": "https://www.3djake.com/3djake/asa-white", "where": "the page's product JSON-LD: \"gtin13\":\"9120099286428\" (read by lead-3, 7 Dec 2026)"}, "spoolG": {"url": "https://www.3djake.com/3djake/asa-white", "where": "product title: '3DJAKE ASA White, 1,75 mm / 1000 g'"}, "filamentMm": {"url": "https://www.3djake.com/3djake/asa-white", "where": "product title: '3DJAKE ASA White, 1,75 mm / 1000 g'"}, "material": {"url": "https://www.3djake.com/3djake/asa-white", "where": "product description: 'Weatherproof and UV-resistant ASA filament in natural / white'"}}}
 	]
 }

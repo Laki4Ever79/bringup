@@ -1,3 +1,4 @@
+/// <reference lib="dom" />
 // Layout audit of the dashboard's pages at phone to wide-screen widths (after bringup-studio/out/audit.mts):
 // for each page and width, a screenshot and the elements that are covered, clipped, off-screen or (on touch) under
 // 44 px, in every frame, plus any request that failed. Needs a running hub: npx tsx src/dashboard/cli.ts

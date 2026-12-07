@@ -5,15 +5,11 @@ import { join } from "node:path"
 import { rankRows, scoreRun, scoreboardMarkdown, type ScoreRow } from "../src/tournament/score.ts"
 import { fixtureContract } from "./fixture.ts"
 import { tempDir } from "./helpers.ts"
+import { fakeLcsc } from "./lcsc-fake.ts"
 
 // jlcsearch's exact LCSC lookup, answered from a price table.
-function fakeFetch(prices: Record<string, number>): typeof fetch {
-	return (async (input: string | URL | Request) => {
-		const q = new URL(String(input)).searchParams.get("q") ?? ""
-		const components = q in prices ? [{ lcsc: Number(q.slice(1)), stock: 100, price: prices[q] }] : []
-		return new Response(JSON.stringify({ components }))
-	}) as typeof fetch
-}
+// Each part's LCSC page (jlcsearch is held, BRI-147 G3).
+const fakeFetch = (prices: Record<string, number>): typeof fetch => fakeLcsc(Object.fromEntries(Object.entries(prices).map(([c, price]) => [c, { stock: 100, price }])))
 
 const PRICES = { C2838502: 3, C2909890: 1.75, C2286: 0.01 }
 

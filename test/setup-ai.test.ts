@@ -87,3 +87,10 @@ test("lead-6 K1-K5: BRINGUP_AI's value is never echoed unless it's an id; a key 
 	await aiCli(["openai"], { home: tempDir(), fetch: f, out: () => {}, secret: async () => KEY })
 	assert.equal(redirect, "error")
 })
+
+test("BRI-140: input that ends with no key (no terminal, an empty pipe) answers at once: no hang, nothing saved", async () => {
+	const { readSecret } = await import("../src/setup/ai.ts")
+	const { Readable } = await import("node:stream")
+	assert.equal(await readSecret("OpenAI key: ", Readable.from([])), "")
+	assert.equal(await readSecret("OpenAI key: ", Readable.from(["sk-abc\n"])), "sk-abc")
+})

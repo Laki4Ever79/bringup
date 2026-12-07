@@ -1,22 +1,22 @@
 {
-	"catalogSha": "49a97a945990739d",
+	"catalogSha": "707e7563078f582b",
 	"spread": 4,
 	"items": {
 		"belt": {
-			"min": 1.05,
-			"max": 16.82,
-			"per": "metre",
-			"from": 1
+			"min": 1.5,
+			"max": 240,
+			"per": "piece",
+			"from": 3
 		},
 		"clamp screw": {
-			"min": 0.05,
-			"max": 6.91,
+			"min": 0.01,
+			"max": 5.71,
 			"per": "piece",
-			"from": 5
+			"from": 8
 		},
 		"corner bracket": {
-			"min": 0.24,
-			"max": 5.92,
+			"min": 0.06,
+			"max": 3.8,
 			"per": "piece",
 			"from": 2
 		},
@@ -38,45 +38,45 @@
 			"per": "piece",
 			"from": 1
 		},
-		"extruder drive": {
-			"min": 20,
-			"max": 320,
-			"per": "piece",
-			"from": 1
-		},
 		"extrusion": {
-			"min": 2.99,
-			"max": 78.93,
-			"per": "metre",
-			"from": 2
+			"min": 0.3,
+			"max": 26,
+			"per": "piece",
+			"from": 10
 		},
-		"fan": {
-			"min": 1.86,
-			"max": 46.51,
+		"filament": {
+			"min": 6.76,
+			"max": 108.23,
 			"per": "piece",
 			"from": 2
 		},
 		"frame screw": {
-			"min": 0.05,
-			"max": 6.91,
+			"min": 0.01,
+			"max": 5.71,
 			"per": "piece",
-			"from": 5
+			"from": 8
 		},
-		"heated bed": {
-			"min": 27.5,
-			"max": 439.96,
+		"hotend": {
+			"min": 29.23,
+			"max": 467.68,
 			"per": "piece",
 			"from": 1
 		},
-		"hotend": {
-			"min": 17.28,
-			"max": 467.68,
-			"per": "piece",
-			"from": 2
-		},
 		"idler": {
-			"min": 2.04,
-			"max": 32.71,
+			"min": 0.73,
+			"max": 11.6,
+			"per": "piece",
+			"from": 1
+		},
+		"idler axle": {
+			"min": 0.01,
+			"max": 5.71,
+			"per": "piece",
+			"from": 8
+		},
+		"idler nut": {
+			"min": 0.01,
+			"max": 0.1,
 			"per": "piece",
 			"from": 1
 		},
@@ -93,19 +93,19 @@
 			"from": 3
 		},
 		"motor screw": {
-			"min": 0.05,
-			"max": 6.91,
+			"min": 0.01,
+			"max": 5.71,
 			"per": "piece",
-			"from": 5
+			"from": 8
 		},
 		"power brick": {
 			"min": 5.08,
-			"max": 448.03,
+			"max": 410.56,
 			"per": "piece",
 			"from": 3
 		},
 		"pulley": {
-			"min": 1.15,
+			"min": 0.35,
 			"max": 31.96,
 			"per": "piece",
 			"from": 3
@@ -117,14 +117,14 @@
 			"from": 1
 		},
 		"rail screw": {
-			"min": 0.05,
-			"max": 6.91,
+			"min": 0.01,
+			"max": 5.71,
 			"per": "piece",
-			"from": 5
+			"from": 8
 		},
 		"t-nut": {
-			"min": 0.07,
-			"max": 1.14,
+			"min": 0.01,
+			"max": 0.24,
 			"per": "piece",
 			"from": 2
 		}

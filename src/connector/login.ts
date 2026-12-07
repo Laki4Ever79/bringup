@@ -25,6 +25,8 @@ export interface StudioToken {
 	url: string
 	token: string
 	account: string
+	// The account's GitHub login, as the person knows themselves (shown in "linked"); the id above is the account.
+	login?: string
 }
 
 // Studio's answers to a pairing are a few hundred bytes; anything over this is refused unread (audit S36b).
@@ -90,7 +92,7 @@ export function readToken(path = tokenPath()): StudioToken | null {
 	try {
 		const t = JSON.parse(readFileSync(path, "utf8")) as StudioToken
 		// The account is shown in messages: an older file's (saved raw) is cleaned on the way in.
-		return typeof t.url === "string" && typeof t.token === "string" && t.token && secureStudioUrl(t.url) ? { ...t, account: safeAccount(t.account) ?? "" } : null
+		return typeof t.url === "string" && typeof t.token === "string" && t.token && secureStudioUrl(t.url) ? { ...t, account: safeAccount(t.account) ?? "", ...(safeAccount(t.login) ? { login: safeAccount(t.login)! } : {}) } : null
 	} catch {
 		return null
 	}
@@ -98,7 +100,7 @@ export function readToken(path = tokenPath()): StudioToken | null {
 
 export function saveToken(t: StudioToken, path = tokenPath()): void {
 	mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
-	writeFileSync(path, JSON.stringify({ url: t.url, token: t.token, account: safeAccount(t.account) ?? "" }), { mode: 0o600 })
+	writeFileSync(path, JSON.stringify({ url: t.url, token: t.token, account: safeAccount(t.account) ?? "", ...(safeAccount(t.login) ? { login: safeAccount(t.login) } : {}) }), { mode: 0o600 })
 	chmodSync(path, 0o600) // a file that existed keeps its old mode through writeFileSync
 }
 
@@ -129,7 +131,14 @@ interface Pairing {
 }
 
 // Asks for a device code, shows where to approve it, polls until approved, denied or expired, and stores the token.
-export async function login(url: string, open: (u: string) => void, opts: { fetch?: typeof fetch; path?: string; say?: (m: string) => void; sleep?: (ms: number) => Promise<void> } = {}): Promise<{ account: string }> {
+// The code for a person to type, handed to whoever shows it to them (the MCP's studio_login: the agent's client shows it in
+// its own prompt, never the model; lead-6's S40). url: the page to type it on.
+export interface PairCode { url: string; code: string; expiresInS: number }
+// What the asking machine says about the program asking through it (the MCP client's own name): letters, digits, space
+// and . _ ( ) -, at most 40; anything else is not sent. Studio shows it as the machine's say, never as fact.
+export const CLIENT_NAME = /^[A-Za-z0-9 ._()-]{1,40}$/
+
+export async function login(url: string, open: (u: string) => void, opts: { fetch?: typeof fetch; path?: string; say?: (m: string) => void; sleep?: (ms: number) => Promise<void>; onCode?: (c: PairCode) => void; client?: string; signal?: AbortSignal } = {}): Promise<{ account: string; login?: string }> {
 	const f = opts.fetch ?? fetch
 	const say = opts.say ?? ((m: string) => console.log(m))
 	const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)))
@@ -142,7 +151,7 @@ export async function login(url: string, open: (u: string) => void, opts: { fetc
 		return { status: res.status, body: await cappedJson(res, PAIR_BODY_MAX, `${STUDIO} at ${base}`) }
 	}
 	// The machine's name and system for Studio's machine picker, nothing else (the joint spec 2026-11-28).
-	const start = await post("/api/connector/pair", { machine: { name: hostname(), platform: process.platform, arch: process.arch } })
+	const start = await post("/api/connector/pair", { machine: { name: hostname(), platform: process.platform, arch: process.arch, ...(opts.client && CLIENT_NAME.test(opts.client) ? { client: opts.client } : {}) } })
 	if (start.status !== 200) throw new Error(`${STUDIO} at ${base} didn't start a pairing (HTTP ${start.status})`)
 	const p = start.body as unknown as Pairing
 	// Where to approve: built here from --url and a code of the expected shape, never the server's own link (audit S21:
@@ -150,23 +159,40 @@ export async function login(url: string, open: (u: string) => void, opts: { fetc
 	const code = typeof p.userCode === "string" && /^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(p.userCode) ? p.userCode : null
 	if (!code || typeof p.deviceCode !== "string" || !DEVICE_CODE_SHAPE.test(p.deviceCode)) throw new Error(`${STUDIO} at ${base} answered a pairing this version doesn't understand`)
 	const verify = approvalUrl(base, code)
-	// Before the address to approve at: what linking means on Free.
-	say(PUBLIC_NOTICE)
-	say(`Open ${verify ?? `${base}/pair`} and enter the code ${code} to connect this machine to ${STUDIO}.`)
-	if (verify) open(verify)
-	else say(`(Not opened by itself: ${base} isn't https. Open it yourself only if you trust it.)`)
+	if (opts.onCode) opts.onCode({ url: verify ?? `${base}/pair`, code, expiresInS: clampWait(p.expiresInS) })
+	else {
+		// Before the address to approve at: what linking means on Free.
+		say(PUBLIC_NOTICE)
+		say(`Open ${verify ?? `${base}/pair`} and enter the code ${code} to connect this machine to ${STUDIO}.`)
+		if (verify) open(verify)
+		else say(`(Not opened by itself: ${base} isn't https. Open it yourself only if you trust it.)`)
+	}
+	// Declined or closed in the app's prompt: Studio drops the code at once, not at the next poll, which an app that exits
+	// right after (Claude Code -p cancels the prompt and ends within seconds) never reaches (bringup-lead's P1, 0.4.3).
+	let cancelled: Promise<unknown> | null = null
+	const cancel = () => (cancelled ??= post("/api/connector/pair/cancel", { deviceCode: p.deviceCode }).catch(() => {}))
+	if (opts.signal?.aborted) void cancel()
+	else opts.signal?.addEventListener("abort", () => void cancel(), { once: true })
 	// However long Studio says, never more than PAIR_WAIT_MAX_S; the poll every 1 to 30 s (audit S36b).
 	const deadline = Date.now() + clampWait(p.expiresInS) * 1000
 	const every = clampPoll(p.intervalS)
 	while (Date.now() < deadline) {
 		await sleep(every * 1000)
+		// The person declined in their app's prompt (studio_login): stop asking, so an approval made anyway reaches nobody.
+		if (opts.signal?.aborted) {
+			// Studio drops the code and any device an approval made meanwhile, so nothing is left on the account.
+			await cancel()
+			throw new Error("your user declined the link in their app's prompt")
+		}
 		const r = await post("/api/connector/pair/poll", { deviceCode: p.deviceCode })
 		if (r.status === 200 && r.body.token !== undefined) {
 			if (typeof r.body.token !== "string" || !TOKEN_SHAPE.test(r.body.token)) throw new Error(`${STUDIO} at ${base} sent a token this version doesn't recognise (not 32 to 128 letters, digits, - or _); nothing was saved`)
 			const account = safeAccount(r.body.account)
 			if (account === null) throw new Error(`${STUDIO} at ${base} sent an account that isn't text; nothing was saved`)
-			saveToken({ url: base, token: r.body.token, account }, opts.path)
-			return { account }
+			// Who the machine is linked to, as the person knows themselves (their GitHub login); the id stays the account.
+		const login = safeAccount(r.body.login) || undefined
+		saveToken({ url: base, token: r.body.token, account, ...(login ? { login } : {}) }, opts.path)
+			return { account, ...(login ? { login } : {}) }
 		}
 		if (r.status === 202 || r.body.pending) continue
 		// Studio's rate limit (many machines behind one address): wait a little longer and ask again.

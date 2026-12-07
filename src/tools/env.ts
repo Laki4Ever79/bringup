@@ -9,7 +9,7 @@ import { run, type RunResult } from "./exec.ts"
 import { renodePath } from "./renode.ts"
 import { QEMU_BINS } from "./qemu.ts"
 import { popplerAvailable } from "../learn/docs.ts"
-import { imagePresent, mountDirs, toolchainImage, writeShims } from "./toolchain.ts"
+import { dockerBuildsWork, imagePresent, mountDirs, toolchainImage, writeShims } from "./toolchain.ts"
 import { envPath } from "../env/paths.ts"
 
 export const KICAD_IMAGE = "kicad/kicad:10.0"
@@ -80,7 +80,7 @@ export async function detectEnvironment(root: string): Promise<Env> {
 		...tools,
 		nodeModules,
 		...(toolchain ? { ...toolchain.shims, toolchain: { image: toolchain.image, tools: toolchain.tools } } : {}),
-		kicad: localKicad.code === 0 ? "local" : dockerKicad.code === 0 ? "docker" : null,
+		kicad: localKicad.code === 0 ? "local" : dockerKicad.code === 0 && dockerBuildsWork() ? "docker" : null,
 		qemu: qemu?.code === 0 ? qemuPath : null,
 		wokwi: local(root, "tools/wokwi-cli/wokwi-cli"),
 		wokwiToken: Boolean(process.env.WOKWI_CLI_TOKEN),
@@ -93,7 +93,7 @@ export async function detectEnvironment(root: string): Promise<Env> {
 // Local tools always win; BRINGUP_TOOLCHAIN=local turns the image off.
 async function dockerToolchain(root: string, tools: Record<"tsci" | "python" | "pio", string | null>) {
 	const missing = (Object.keys(tools) as (keyof typeof tools)[]).filter((t) => !tools[t])
-	if (missing.length === 0 || process.env.BRINGUP_TOOLCHAIN === "local") return null
+	if (missing.length === 0 || process.env.BRINGUP_TOOLCHAIN === "local" || !dockerBuildsWork()) return null
 	const image = toolchainImage(root)
 	if (!image || !(await imagePresent(image))) return null
 	const all = writeShims(image, mountDirs(root))

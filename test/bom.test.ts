@@ -9,17 +9,20 @@ import { makeEvent } from "../src/events.ts"
 import { LOGGER_DESIGN } from "../src/inference/scripts.ts"
 import { tempDir, waitFor } from "./helpers.ts"
 import { DEFAULT_RULES, type Library } from "../src/parts-library/library.ts"
+import { fakeLcsc } from "./lcsc-fake.ts"
 
 afterEach(() => new Promise((r) => setTimeout(r, 100)))
 
 const root = resolve(import.meta.dirname, "..")
 
+// Each part's LCSC page (jlcsearch is held, BRI-147 G3); calls gets the LCSC numbers asked.
 function fakeFetch(prices: Record<string, { stock: number; price: number }>, calls: string[] = []): typeof fetch {
+	const urls: string[] = []
+	const f = fakeLcsc(prices, urls)
 	return (async (input: string | URL | Request) => {
-		const q = new URL(String(input)).searchParams.get("q") ?? ""
-		calls.push(q)
-		const hit = prices[q]
-		return new Response(JSON.stringify({ components: hit ? [{ lcsc: Number(q.slice(1)), stock: hit.stock, price: hit.price }] : [] }))
+		const r = await f(input)
+		calls.push(/(C\d+)\.html$/.exec(urls.at(-1)!)?.[1] ?? urls.at(-1)!)
+		return r
 	}) as typeof fetch
 }
 

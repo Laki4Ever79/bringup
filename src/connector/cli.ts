@@ -8,7 +8,7 @@ import { hasDisplay, LoopbackTimeout, loopbackLogin } from "./loopback.ts"
 // Where a browser can open here, the loopback link (no code to type or leak, loopback.ts); a person in a terminal
 // without one types the device code on any device (login.ts). When the approve never comes back to this machine (a
 // browser that blocks a public page from reaching it, LOOPBACK_WAIT_MS), the person at this terminal gets the code.
-export async function linkHere(url: string, say: (m: string) => void, d: { display?: () => boolean; loopback?: typeof loopbackLogin; code?: typeof login } = {}): Promise<{ account: string }> {
+export async function linkHere(url: string, say: (m: string) => void, d: { display?: () => boolean; loopback?: typeof loopbackLogin; code?: typeof login } = {}): Promise<{ account: string; login?: string }> {
 	if ((d.display ?? hasDisplay)()) {
 		try {
 			return await (d.loopback ?? loopbackLogin)(url, (u) => openInBrowser(u), { say })
@@ -119,11 +119,11 @@ export async function connectorCli(argv: string[], raw: Say = { out: (m) => cons
 		return 1
 	}
 	try {
-		const { account } = await linkHere(url, say.out)
+		const { account, login } = await linkHere(url, say.out)
 		const { noticeIfLinkChanged } = await import("./link-notice.ts")
 		const { bringupHome } = await import("../tools/env.ts")
 		noticeIfLinkChanged(bringupHome(), { url: url.replace(/\/+$/, ""), account })
-		say.out(`bringup: this machine is connected to ${STUDIO}${account ? ` as ${account}` : ""}; runs stream there unless --offline (token in ${tokenPath()})`)
+		say.out(`bringup: this machine is connected to ${STUDIO}${login || account ? ` as ${login || account}` : ""}; runs stream there unless --offline (token in ${tokenPath()})`)
 		return 0
 	} catch (e) {
 		say.err(`bringup: login failed: ${(e as Error).message}`)

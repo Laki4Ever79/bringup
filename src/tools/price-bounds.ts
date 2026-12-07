@@ -6,6 +6,7 @@
 // catalog/price-bounds.json holds the ranges with the catalog digest they were made from; `npx tsx
 // scripts/price-bounds.ts` rewrites it, and test/price-bounds.test.ts fails while it is out of date with the catalog.
 import { FALLBACK_RATES } from "./fx.ts"
+import { dropForbiddenLinks } from "./shop-terms.ts"
 import { createHash } from "node:crypto"
 import { existsSync, readFileSync } from "node:fs"
 import { join, resolve } from "node:path"
@@ -29,9 +30,9 @@ const ITEM_OF_KIND: Record<string, string[]> = {
 	extrusion: ["extrusion"], "corner-bracket": ["corner bracket"], "t-nut": ["t-nut"], "end-support": ["end support"], "belt-open": ["belt"],
 	idler: ["idler"], "rail-length": ["rail"], hotend: ["hotend"], "heated-bed": ["heated bed"], "fan-axial": ["fan"], "fan-blower": ["fan"],
 	pulley: ["pulley"], leadscrew: ["lead screw"], leadnut: ["lead nut"], coupler: ["coupler"], estop: ["e-stop"], "thermal-cutoff": ["bed thermal cutoff"],
-	screw: ["frame screw", "motor screw", "rail screw", "clamp screw"], "extruder-drive": ["extruder drive"],
+	screw: ["frame screw", "motor screw", "rail screw", "clamp screw", "idler axle"], nut: ["idler nut"], "extruder-drive": ["extruder drive"],
 }
-const ITEM_OF_LIST: Record<string, string> = { steppers: "stepper", spindles: "spindle", powerBricks: "power brick" }
+const ITEM_OF_LIST: Record<string, string> = { steppers: "stepper", spindles: "spindle", powerBricks: "power brick", filaments: "filament" }
 
 type Entry = { kind?: string; buy?: BuyLink[] }
 
@@ -53,7 +54,8 @@ const sha = (text: string) => createHash("sha256").update(text).digest("hex").sl
 
 // The ranges from the catalog file's text: each item's listed unit prices, widened by SPREAD each way.
 export function computeBounds(catalogText: string): Bounds {
-	const cat = JSON.parse(catalogText) as Record<string, unknown>
+	// A held shop's prices never shape a range (lead-6's G3 audit: their data doesn't work inside the product).
+	const cat = dropForbiddenLinks(JSON.parse(catalogText) as Record<string, unknown>)
 	const seen = new Map<string, { usd: number[]; per: BoundUnit }>()
 	const add = (item: string, u: { usd: number; per: BoundUnit }) => {
 		const s = seen.get(item) ?? { usd: [], per: u.per }

@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process"
+import { termsForbid } from "../tools/shop-terms.ts"
 import { createHash } from "node:crypto"
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
@@ -53,6 +54,9 @@ export function createDocStore(root: string, fetchImpl: typeof fetch = fetch): D
 		async fetch(url, kind) {
 			const cached = readIndex()[url]
 			if (cached && existsSync(path(cached))) return { ...cached, kind }
+			// A site whose terms forbid automated use (or aren't read yet) is never fetched (tools/shop-terms.ts, BRI-147 G3).
+			const held = termsForbid(url)
+			if (held) return { error: `${url}: not fetched: ${held}` }
 			let bytes: Buffer
 			try {
 				const res = await fetchImpl(url, { signal: AbortSignal.timeout(TIMEOUT_MS), redirect: "follow" })

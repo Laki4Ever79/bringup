@@ -26,6 +26,7 @@ import { armPictures, assemblyPictures, casePictures } from "./assembly-pictures
 import { buildEnclosure, enclosureSpec } from "../tools/enclosure.ts"
 import { armBuildChecks, armWithLinks, buildArm, type ArmArtifact } from "../tools/arm.ts"
 import { buildCncPrinted } from "../tools/cnc-printed.ts"
+import { DEFAULT_REPEAT_MM, machinePrintedParts, toolMmOf } from "../printer/printed-parts.ts"
 import { loadMechCatalog } from "../mechanics/catalog.ts"
 import { armControllersYaml, armUrdf } from "../ros/urdf.ts"
 import { defaultCheckCatalog } from "../mechanics/checks.ts"
@@ -179,6 +180,10 @@ export async function buildPackage(env: Env, s: ContractSnapshot, outDir: string
 				armFiles.push(basename(f))
 			}
 			for (const p of c.parts) for (const i of p.print.issues) findings.push(`cnc-dfm: ${p.name}: ${i}`)
+			// The assembly check (BRI-150): a head, shaft or bought body that runs into a printed part or into another.
+			for (const p of c.parts) for (const i of p.fit?.issues ?? []) findings.push(`cnc-fit: ${p.name}: ${i}`)
+			// A check a printed part's job needs that isn't modelled yet: said, never passed silently (a mill's mount and clamp are checked under the cut now, src/printer/printed-parts.ts).
+			for (const p of machinePrintedParts(s.values.cnc, loadMechCatalog(opts.root), s.values.cncTargets?.repeatMm ?? DEFAULT_REPEAT_MM, toolMmOf(s.values.cncTargets))) if (p.made === "printed" && p.unchecked) findings.push(`cnc-dfm: ${p.name}: ${p.unchecked} is not checked`)
 		} else missing.push(`the machine's printed parts didn't build: ${c.reason}`)
 	}
 
@@ -226,7 +231,8 @@ export async function buildPackage(env: Env, s: ContractSnapshot, outDir: string
 		...priced.map((p) => `| ${p.refs.join(" ")} | ${p.mpn} | ${p.lcsc} | ${p.cls} | ${p.extended ? `$${JLC.extendedUsd} feeder` : p.cls === "?" ? "?" : "none"} | ${p.stock ?? "?"} | ${usd(p.unit)} | ${usd(p.unit === null ? null : p.unit * p.refs.length)} |`),
 		"",
 		`Parts total: ${usd(boardUsd)} per board (LCSC unit prices).`,
-		...(jlc ? ["", "## JLCPCB order (an ESTIMATE from JLC's published rules, checked 16 Nov 2026; its quote at upload is the real number)", "", "| Line | Cost |", "|---|---|",
+		...(jlc?.held ? ["", "## JLCPCB order", "", `No estimate: ${jlc.held} (JLCPCB's published prices aren't used while its terms forbid it). Its quote at upload is the price; assumes ${JLC.assembled} assembled boards out of 5 made.`] : []),
+		...(jlc && !jlc.held ? ["", "## JLCPCB order (an ESTIMATE from JLC's published rules, checked 16 Nov 2026; its quote at upload is the real number)", "", "| Line | Cost |", "|---|---|",
 			`| 5 bare boards (${board!.layers === 4 ? "4" : "2"}-layer, ${board!.widthMm} × ${board!.heightMm} mm) | ${jlc.pcbUsd !== null ? usd(jlc.pcbUsd) : board!.layers === 4 ? `4 layers (${board!.layersReason?.detail ?? "the wide rails on a power layer"}): JLC's quote at upload (no published 4-layer price for 5 boards)` : "over 100 × 100 mm: quote"} |`,
 			`| Assembly setup (economic) | ${usd(jlc.setupUsd)} |`, `| Stencil | ${usd(jlc.stencilUsd)} |`,
 			`| Solder joints: ${jlc.joints} a board × ${JLC.assembled} boards at $${JLC.jointUsd} | ${usd(jlc.jointsUsd)} |`,
@@ -398,6 +404,10 @@ export function assemblyOrder(s: ContractSnapshot, stls: string[], scripted = fa
 	// A stepper machine's supply (BRI-141 phase 2b): the brick plugs in; an enclosed supply's mains side is wired, earthed
 	// and covered first, with the safety note.
 	const mc = v.cnc
+	// The printed motor mounts (BRI-150's assembly check): which side the motor goes, and why.
+	const mounts = stls.filter((f) => /motor-mount\.stl$/.test(f))
+	if (mc && mounts.length)
+		steps.push(`Fit each stepper to its printed motor mount (${mounts.join(", ")}) with four M3 screws from the front: the motor's body behind the face plate, on the side away from the mount's foot, its shaft and pulley out the front over the foot. Over the foot, the body would rest on the foot's M5 heads.`)
 	if (mc?.input.kind === "enclosed-psu")
 		steps.push(
 			`Mount the ${mc.input.volts} V enclosed supply on the frame (its M4 holes) and the fused, switched IEC C14 inlet in its panel; fit a T4A fuse.`,

@@ -23,7 +23,7 @@ export interface ConnectDeps {
 	// The default Studio address (STUDIO_URL as `login` has it), used without --url.
 	defaultUrl: string | null
 	readToken: () => StudioToken | null
-	login: (url: string) => Promise<{ account: string }>
+	login: (url: string) => Promise<{ account: string; login?: string }>
 	// Whether there is a person at a terminal to ask; ask returns the line they typed.
 	tty: boolean
 	ask: (q: string) => Promise<string>
@@ -168,9 +168,10 @@ export async function connectCommand(argv: string[], d: ConnectDeps): Promise<nu
 		if (loggedIn) d.say.out(`bringup: already connected to ${STUDIO}${token!.account ? ` as ${token!.account}` : ""}`)
 		else {
 			try {
-				const { account } = await d.login(url)
-				d.say.out(`bringup: this machine is connected to ${STUDIO}${account ? ` as ${account}` : ""}`)
-				done.push(`connected to ${STUDIO}${account ? ` as ${account}` : ""}`)
+				const { account, login } = await d.login(url)
+				const who = login || account
+				d.say.out(`bringup: this machine is connected to ${STUDIO}${who ? ` as ${who}` : ""}`)
+				done.push(`connected to ${STUDIO}${who ? ` as ${who}` : ""}`)
 			} catch (e) {
 				// The agents and the board tools need no Studio: they still run; listening doesn't (no token).
 				d.say.err(`bringup: login failed: ${(e as Error).message}`)

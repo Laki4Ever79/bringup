@@ -28,6 +28,8 @@ if (["--help", "-h", "help"].includes(process.argv[2])) {
                                        openrouter or ollama; a key is asked for, checked and kept in ~/.bringup/.env
   npx bringup-mcp add <client>         put Oposum in one agent: claude-code, cursor, vscode, windsurf, claude-desktop,
                                        codex or gemini (--print: show it instead)
+  npx bringup-mcp shops <command>      your own DigiKey or Mouser API key: live prices on this machine only
+                                       (shops add digikey, shops price NE555P, shops remove mouser)
   npx bringup-mcp setup [domain...]    list the hardware tools, or install board, case, firmware, sim or all
   npx bringup-mcp login --url <studio> connect this machine to ${STUDIO} only; logout disconnects
   npx bringup-mcp bench-log <design> <log>   read a real board's serial log into its design
@@ -38,6 +40,10 @@ Docs: https://github.com/Laki4Ever79/bringup/blob/main/docs/mcp.md`)
 	// This machine's AI: a Claude login, an API key (hidden prompt, saved in ~/.bringup/.env) or a local model (src/setup/ai.ts).
 	const { aiCli } = await import("../src/setup/ai.ts")
 	process.exit(await aiCli(process.argv.slice(3)))
+} else if (process.argv[2] === "shops") {
+	// The user's own distributor API keys (hidden prompt, ~/.bringup/.env; their answers stay on this machine): src/setup/shops.ts.
+	const { shopsCli } = await import("../src/setup/shops.ts")
+	process.exit(await shopsCli(process.argv.slice(3)))
 } else if (process.argv[2] === "add") {
 	// Oposum's server in an MCP client: a config file, or the client's own `mcp add` (src/setup/clients.ts).
 	const { addCli } = await import("../src/setup/clients.ts")

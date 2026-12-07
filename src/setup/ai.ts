@@ -20,6 +20,16 @@ const CHECKS: Record<string, (key: string) => [string, Record<string, string>]> 
 }
 const ALIASES: Record<string, string> = { claude: "claude-code", "claude-code": "claude-code", ollama: "ollama", lmstudio: "lmstudio" }
 
+// The one-line installer's AI menu (BRI-140, cloud/installer.ts), in this order: the choices `ai` takes, as the menu
+// labels them. One table, so the licence ruling (BRI-148) changes one place. The Claude login (claude-code) stays off
+// the menu until that ruling; `ai claude-code` itself is unchanged.
+export const INSTALL_AI_CHOICES: readonly string[] = ["anthropic", "openai", "gemini", "openrouter", "mistral", "ollama", "lmstudio"]
+export const installChoiceLabel = (id: string): string => {
+	const p = PROVIDERS[id]
+	if (!p) throw new Error(`no provider "${id}"`)
+	return p.keyVar ? `${p.label} (your API key)` : p.label
+}
+
 // A key is one line of printable ASCII with no spaces: nothing else can reach the .env file (no line breaks, no quotes).
 // A word that could be a key typed on the command line: long, no spaces, more than letters and dashes.
 const looksLikeKey = (a: string) => a.length >= 16 && /^\S+$/.test(a) && !/^[a-z-]+$/.test(a)
@@ -32,11 +42,12 @@ export function envPath(home = homedir()): string {
 // Sets the names in ~/.bringup/.env, keeping its other lines; the folder and file are this user's only.
 // Refused (K3): ~/.bringup or its .env as a symlink (the key would be written wherever it points). Written to a new
 // file at mode 600 first, then renamed over the old one (K4): never a moment with the key in a file others can read.
-export function saveEnv(values: Record<string, string>, home = homedir()): string {
+// `drop`: names to remove (`shops remove`).
+export function saveEnv(values: Record<string, string>, home = homedir(), drop: string[] = []): string {
 	const file = envPath(home), dir = join(home, ".bringup")
 	mkdirSync(dir, { recursive: true, mode: 0o700 })
 	for (const p of [dir, file]) if (existsSync(p) && lstatSync(p).isSymbolicLink()) throw new Error(`${p} is a symbolic link: not writing a key through it. Replace it with a plain ${p === dir ? "folder" : "file"} and run this again.`)
-	const lines = existsSync(file) ? readFileSync(file, "utf8").split(/\r?\n/).filter((l) => !Object.keys(values).some((k) => new RegExp(`^\\s*(export\\s+)?${k}\\s*=`).test(l))) : []
+	const lines = existsSync(file) ? readFileSync(file, "utf8").split(/\r?\n/).filter((l) => ![...Object.keys(values), ...drop].some((k) => new RegExp(`^\\s*(export\\s+)?${k}\\s*=`).test(l))) : []
 	while (lines.length && lines[lines.length - 1] === "") lines.pop()
 	for (const [k, v] of Object.entries(values)) lines.push(`${k}=${v}`)
 	const tmp = join(dir, `.env.${randomBytes(6).toString("hex")}.tmp`)
@@ -66,14 +77,17 @@ export async function checkKey(provider: string, key: string, f: typeof fetch = 
 }
 
 // Reads one line; on a terminal, without echoing it.
-async function readSecret(prompt: string): Promise<string> {
-	const rl = createInterface({ input: process.stdin, output: process.stdout, terminal: Boolean(process.stdin.isTTY) })
-	if (process.stdin.isTTY) (rl as unknown as { _writeToOutput: (s: string) => void })._writeToOutput = (s) => { if (s.includes(prompt)) process.stdout.write(prompt) }
+// Input that ends with no line (no terminal, an empty pipe) answers "": the caller says no key was given, where before
+// the process hung on the unanswered question and Node warned about an unsettled await (seen in BRI-140's real run).
+export async function readSecret(prompt: string, input: NodeJS.ReadableStream = process.stdin): Promise<string> {
+	const tty = input === process.stdin && Boolean(process.stdin.isTTY)
+	const rl = createInterface({ input, output: process.stdout, terminal: tty })
+	if (tty) (rl as unknown as { _writeToOutput: (s: string) => void })._writeToOutput = (s) => { if (s.includes(prompt)) process.stdout.write(prompt) }
 	try {
-		return await new Promise<string>((ok) => rl.question(prompt, ok))
+		return await new Promise<string>((ok) => { rl.question(prompt, ok); rl.once("close", () => ok("")) })
 	} finally {
 		rl.close()
-		if (process.stdin.isTTY) process.stdout.write("\n")
+		if (tty) process.stdout.write("\n")
 	}
 }
 

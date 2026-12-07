@@ -91,3 +91,16 @@ test("a page without a JSON-LD Offer: its Open Graph product price, stock unknow
 	// A JSON-LD Offer wins over the tags.
 	assert.equal(readOffer(html.replace("</head>", `<script type="application/ld+json">{"@type":"Offer","price":"7.00","priceCurrency":"GBP"}</script></head>`))?.price, 7)
 })
+
+test("one page is read once however many lines ask for it at the same time (lead-6's BRI-147 audit)", async () => {
+	let calls = 0
+	const slow = (async () => {
+		calls++
+		await new Promise((r) => setTimeout(r, 20))
+		return new Response(page({ "@type": "Offer", price: "2.00", priceCurrency: "USD" }), { status: 200 })
+	}) as unknown as typeof fetch
+	const url = "https://shop.example/product/225"
+	const [a, b, c] = await Promise.all([1, 2, 3].map(() => checkOffer(url, { fetch: slow, gentle: false })))
+	assert.equal(calls, 1)
+	assert.deepEqual([a, b, c].map((x) => x.offer?.price), [2, 2, 2])
+})

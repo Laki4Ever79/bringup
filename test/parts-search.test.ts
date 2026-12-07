@@ -3,20 +3,13 @@ import assert from "node:assert/strict"
 import { resolve } from "node:path"
 import { loadCatalog, searchParts } from "../src/tools/parts-search.ts"
 import { DEFAULT_RULES, type Library } from "../src/parts-library/library.ts"
+import { fakeLcsc } from "./lcsc-fake.ts"
 
 const root = resolve(import.meta.dirname, "..")
 
-// Answers /api/search?q=C<n> the way jlcsearch does, from a table of lcsc -> {stock, price}.
-function fakeFetch(table: Record<string, { stock: number | null; price: number | null }>, calls: string[] = []): typeof fetch {
-	return (async (input: string | URL | Request) => {
-		const url = new URL(String(input))
-		calls.push(url.toString())
-		const q = url.searchParams.get("q") ?? ""
-		const hit = table[q]
-		const components = hit ? [{ lcsc: Number(q.slice(1)), mfr: "x", stock: hit.stock, price: hit.price }] : []
-		return new Response(JSON.stringify({ components }), { status: 200, headers: { "content-type": "application/json" } })
-	}) as typeof fetch
-}
+// Answers each part's LCSC page from a table of lcsc -> {stock, price}: jlcsearch is held (BRI-147 G3), so a live
+// lookup reads LCSC's own page.
+const fakeFetch = fakeLcsc
 
 test("catalog loads every vetted part with no live data yet", () => {
 	const catalog = loadCatalog(root)
@@ -30,7 +23,8 @@ test("search enriches the role's parts with live stock and price", async () => {
 	// Every MCU Bringup can build (docs/mcu.md); the ESP32-C3 is the one this fake knows.
 	const esp = parts.find((p) => p.mpn === "ESP32-C3-MINI-1")!
 	assert.deepEqual([esp.stock, esp.priceUsd, esp.inStock], [22598, 3.05, true])
-	assert.ok(calls.some((c) => /\/api\/search\?q=C2838502/.test(c)))
+	assert.ok(calls.includes("https://www.lcsc.com/product-detail/C2838502.html"))
+	assert.ok(!calls.some((c) => /jlcsearch/.test(c)))
 })
 
 test("zero stock is reported as out of stock", async () => {
@@ -38,7 +32,7 @@ test("zero stock is reported as out of stock", async () => {
 	assert.deepEqual([parts[0].stock, parts[0].inStock], [0, false])
 })
 
-test("a part jlcsearch does not know keeps nulls", async () => {
+test("a part LCSC has no page for keeps nulls", async () => {
 	const parts = await searchParts("sensor", { root, fetch: fakeFetch({}) })
 	assert.deepEqual(parts.map((p) => p.mpn), ["SHT40-AD1B-R2", "SHTC3-TR-2.5KS"])
 	for (const p of parts) assert.deepEqual([p.stock, p.priceUsd, p.inStock], [null, null, null])
@@ -91,15 +85,11 @@ test("search never offers a part the team library bans", async () => {
 	assert.deepEqual(parts.map((p) => p.mpn), all.map((p) => p.mpn).filter((m) => m !== "SHT40-AD1B-R2"))
 })
 
-test("search puts the team's preferred part first, even ahead of a JLCPCB basic drop-in", async () => {
-	// Drop-ins (same footprint and pins) sort JLCPCB basic parts first; the team's choice still leads.
+test("search puts the team's preferred part first, ahead of the catalog's order", async () => {
+	// JLCPCB's part class isn't read while its terms forbid it (BRI-147 G3); the team's choice still leads.
 	const resistors = loadCatalog(root).filter((p) => p.role === "resistor" && p.footprint === "0402")
 	const team = resistors.at(-1)!
-	const basic: typeof fetch = (async (input: string | URL | Request) => {
-		const q = new URL(String(input)).searchParams.get("q") ?? ""
-		const components = [{ lcsc: Number(q.slice(1)), stock: 100, price: 1, is_basic: q !== team.lcsc, is_preferred: false }]
-		return new Response(JSON.stringify({ components }), { status: 200 })
-	}) as typeof fetch
+	const basic = fakeLcsc(Object.fromEntries(resistors.map((p) => [p.lcsc!, { stock: 100, price: 1 }])))
 	const plain = await searchParts("resistor", { root, fetch: basic })
 	assert.notEqual(plain[0].mpn, team.mpn)
 	const parts = await searchParts("resistor", { root, fetch: basic, library: library([{ role: "resistor", mpn: team.mpn }]) })

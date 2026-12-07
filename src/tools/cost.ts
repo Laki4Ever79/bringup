@@ -11,9 +11,11 @@ import { join, resolve } from "node:path"
 import type { ContractSnapshot } from "../contract/types.ts"
 import type { AgentRole, FieldName } from "../contract/types.ts"
 import { loadMechCatalog, type MechCatalog } from "../mechanics/catalog.ts"
-import { pickOptions } from "../cnc/parts-list.ts"
+import { cncPartLines, FILAMENT_MM, pickOptions } from "../cnc/parts-list.ts"
+import { DEFAULT_REPEAT_MM, machinePrintedParts, toolMmOf } from "../printer/printed-parts.ts"
 import { currentRates, type Rates } from "./fx.ts"
-import { boardBasisKey, boardCostLines, boardLines, boardPartGroups, boardPrices, orderOf, SUPPORT_ITEM, supportLines } from "./board-cost.ts"
+import { boardBasisKey, boardCostLines, boardLines, boardPartGroups, boardPrices, orderOf, PART_URL, SUPPORT_ITEM, supportLines } from "./board-cost.ts"
+import { isBoardLine } from "../timeline/cost-words.js"
 import { checkRobotParts, lineUsdOf, listedUnavailable, robotPartLines, USD_PER, type BuyLink, type RobotPartCheck, type RobotPartLine } from "./robot-parts.ts"
 
 export interface CostLine {
@@ -44,6 +46,7 @@ export interface CostLine {
 	spoolG?: number // the filament listing's spool weight the price is for
 	printHours?: number
 	alternative?: { made: "bought" | "printed"; lineUsd: number | null; basis: string; mpn?: string }
+	spoolRest?: boolean // the rest of a material's whole spools (its parts' lines plus this make the spools' price)
 }
 
 export interface Cost {
@@ -57,8 +60,8 @@ export interface Cost {
 	estimated: number // priced lines converted at an estimated exchange rate
 	unpriced: { item: string; mpn: string; why: string }[]
 	rates?: { date: string; source: Rates["source"] } // the exchange rates it converted at (tools/fx.ts)
-	printed?: { grams: number; hours: number; usd: number } // the printed lines' sums (BRI-144)
-	allBoughtUsd?: number | null // the total with every printed line bought instead ("No printer? Buy these instead (+$X)")
+	printed?: { grams: number; hours: number; usd: number; printOnly: string[] } // the printed lines' sums (BRI-144), whole spools; printOnly: parts with no bought equivalent
+	allBoughtUsd?: number | null // the total with every printed part bought instead ("No printer? Buy these instead (+$X)"); null while one has no bought equivalent or price
 	// The board generator's support parts (fab BOM): "pending" until a board is built, then "priced" with their lines.
 	support?: "pending" | "priced"
 }
@@ -72,9 +75,11 @@ const MACHINE = (c: ContractSnapshot) => Boolean(c.values.mechanics || c.values.
 
 // What a cost was priced for: each bought line's item, part, count and cut. Prices aren't in it (a live price moving
 // isn't the design changing).
-export function costBasis(lines: RobotPartLine[], s?: ContractSnapshot): string {
+export function costBasis(lines: RobotPartLine[], s?: ContractSnapshot, cat?: MechCatalog): string {
 	// The board's parts and size too (board-cost.ts): the cost is the design's whole cost.
-	const key = [...lines.map((l) => `${l.item}|${l.mpn}|${l.qty}|${l.cutMm ?? ""}`), ...(s ? [boardBasisKey(s)] : [])].join("\n")
+	// A printer's printed parts too (BRI-144): one turning bought, or changing material, is the design changing.
+	const printed = s ? printedParts(s, cat ?? loadMechCatalog(ROOT)).map((p) => `printed|${p.name}|${p.material}|${p.qty}`) : []
+	const key = [...lines.map((l) => `${l.item}|${l.mpn}|${l.qty}|${l.cutMm ?? ""}`), ...printed, ...(s ? [boardBasisKey(s)] : [])].join("\n")
 	return createHash("sha256").update(key).digest("hex").slice(0, 16)
 }
 
@@ -110,7 +115,103 @@ export async function priceDesign(s: ContractSnapshot, opts: { live: boolean; fe
 	if (!lines.length && !boardPartGroups(s).length) return null
 	const r = lines.length ? await checkRobotParts(lines, { live: opts.live, fetch: opts.fetch, now: opts.now, gentle: opts.gentle }) : { lines: [] as RobotPartCheck[] }
 	// The bought parts, then the circuit board's parts and JLCPCB's fees (lead-2, 4 Dec: the design's whole cost).
-	return assembleCost(s, lines, [...r.lines.map(costLine), ...(await boardCostLines(s, { live: opts.live, fetch: opts.fetch }))], opts.live, opts.now)
+	const cat = opts.cat ?? loadMechCatalog(ROOT)
+	return assembleCost(s, lines, [...r.lines.map(costLine), ...printedCostLines(s, cat), ...(await boardCostLines(s, { live: opts.live, fetch: opts.fetch }))], opts.live, opts.now, cat)
+}
+
+// A printer's own printed parts (BRI-144), the ones whose checks pass.
+function printedParts(s: ContractSnapshot, cat: MechCatalog) {
+	const spec = s.values.cnc
+	if (!spec) return []
+	return machinePrintedParts(spec, cat, s.values.cncTargets?.repeatMm ?? DEFAULT_REPEAT_MM, toolMmOf(s.values.cncTargets)).filter((p) => p.made === "printed")
+}
+
+// Each printed part as a cost line: its grams of the catalog's listed spool of its material (spool price × grams /
+// spoolG at the currency's rate), and the bought part it stands in for as the alternative where the list has one. Then,
+// per material, the rest of the whole spools a buyer pays for (spoolRest), so the total is what is spent (lead-6, M1).
+export function printedCostLines(s: ContractSnapshot, cat: MechCatalog): CostLine[] {
+	const parts = printedParts(s, cat)
+	if (!parts.length) return []
+	const all = cncPartLines(s, cat, null, { allBought: true })
+	const now = cncPartLines(s, cat)
+	// What a line of bought parts costs at its first listed, available link (null: no such link or no rate).
+	const listedUsd = (l: { buy: BuyLink[]; packs: number } | undefined) => {
+		const b = l?.buy.find((x) => x.listed && !listedUnavailable(x))
+		const rate = b?.listed ? USD_PER[b.listed.currency] : undefined
+		return { b, usd: b?.listed && rate !== undefined ? lineUsdOf(b.listed.price, l!.packs, rate) : null }
+	}
+	// The cheapest listed spool per gram of the material, for the printer's filament diameter (lead-6, L2).
+	const spoolOf = (material: string) => {
+		const ok = (cat.filaments ?? []).filter((f) => f.material === material && f.filamentMm === FILAMENT_MM)
+		const priced = ok.flatMap((f) => {
+			const link = f.buy?.find((b) => b.listed && !b.listed.stock)
+			const rate = link?.listed ? USD_PER[link.listed.currency] : undefined
+			return link?.listed ? [{ f, link, listed: link.listed, rate, perG: rate !== undefined ? (link.listed.price * rate) / f.spoolG : Infinity }] : []
+		})
+		return { any: ok[0], best: priced.sort((a, b) => a.perG - b.perG)[0] }
+	}
+	const lines: CostLine[] = parts.map((p) => {
+		const { any, best } = spoolOf(p.material!)
+		const grams = p.grams ?? 0
+		const lineUsd = best && best.rate !== undefined && p.grams !== undefined ? r2(r2((best.listed.price * grams) / best.f.spoolG) * best.rate) : null
+		// The bought alternative: the all-bought line less what the list buys now (lead-6, L1: whole packs on both sides).
+		const full = all.find((l) => l.item === p.replaces)
+		const fullUsd = listedUsd(full), nowUsd = listedUsd(now.find((l) => l.item === p.replaces))
+		// Parts standing in for the same bought item (the X/Y and Z motor mounts): its difference counted once, on the first.
+		const first = parts.find((x) => x.replaces === p.replaces)!
+		const alternative: CostLine["alternative"] = !full
+			? { made: "bought", lineUsd: null, basis: `no bought ${p.replaces} in the catalog: print it, or have it printed` }
+			: first !== p
+				? { made: "bought", mpn: full.mpn, lineUsd: fullUsd.usd === null ? null : 0, basis: `counted with ${first.name} (one ${p.replaces} line)` }
+				: { made: "bought", mpn: full.mpn, lineUsd: fullUsd.usd === null ? null : r2(fullUsd.usd - (nowUsd.usd ?? 0)), basis: fullUsd.b?.listed ? `the ${p.replaces} line bought whole at ${fullUsd.b.listed.price} ${fullUsd.b.listed.currency} per pack of ${fullUsd.b.packQty ?? 1} at ${fullUsd.b.supplier} (listed ${fullUsd.b.listed.checked}), less what the list buys now` : "no listed price" }
+		const why = lineUsd !== null ? undefined : p.grams === undefined ? `its shape isn't known (the motor's face or the spindle's body isn't in the catalog), so its grams aren't either` : !any ? `no ${p.material} ${FILAMENT_MM} mm filament listing in the catalog` : !best ? `${any.mpn} has no listed price` : `${best.f.mpn} is priced in ${best.listed.currency}, which has no exchange rate`
+		return {
+			item: p.name,
+			mpn: (best?.f ?? any)?.mpn ?? `${p.material} filament`,
+			qty: p.qty,
+			packs: 1,
+			supplier: best?.link.supplier ?? null,
+			url: best?.link.url ?? null,
+			shopPrice: best ? { price: best.listed.price, currency: best.listed.currency } : null,
+			unitUsd: null,
+			lineUsd,
+			source: lineUsd === null ? "none" : "filament",
+			estimatedRate: lineUsd !== null && best!.listed.currency !== "USD",
+			...(lineUsd !== null ? { rate: best!.rate } : {}),
+			basis: lineUsd === null ? "no price" : `${grams} g of a ${best!.f.spoolG} g spool at ${best!.listed.price} ${best!.listed.currency} (listed ${best!.listed.checked}); grams an estimate from the part's solid`,
+			status: "not checked", // a dated listing, not asked live (lead-6, L3)
+			...(best?.listed.vat ? { vat: best.listed.vat } : {}),
+			...(why ? { why } : {}),
+			made: "printed",
+			material: p.material,
+			grams,
+			...(best ? { spoolG: best.f.spoolG } : {}),
+			...(p.printHours !== undefined ? { printHours: p.printHours } : {}),
+			alternative,
+		}
+	})
+	// The rest of each material's whole spools: spools = ceil(grams / spoolG), its dollars less the parts' shares.
+	for (const material of [...new Set(lines.map((l) => l.material!))]) {
+		const mine = lines.filter((l) => l.material === material)
+		const first = mine[0]
+		if (mine.some((l) => l.lineUsd === null) || !first.shopPrice || first.rate === undefined || !first.spoolG) continue
+		const used = mine.reduce((n, l) => n + (l.grams ?? 0), 0)
+		const spools = Math.max(1, Math.ceil(used / first.spoolG))
+		const spoolsUsd = lineUsdOf(first.shopPrice.price, spools, first.rate)
+		lines.push({
+			...first,
+			item: `${material} filament, rest of the spool${spools > 1 ? "s" : ""}`,
+			qty: spools,
+			packs: spools,
+			lineUsd: r2(spoolsUsd - mine.reduce((n, l) => n + l.lineUsd!, 0)),
+			basis: `${spools} × ${first.shopPrice.price} ${first.shopPrice.currency} spool${spools > 1 ? "s" : ""} ($${spoolsUsd.toFixed(2)}) less the ${used} g the parts use: the filament left over`,
+			grams: spools * first.spoolG - used,
+			spoolRest: true,
+			alternative: undefined,
+			printHours: undefined,
+		})
+	}
+	return lines
 }
 
 // A bare board's cost from the dated listing, synchronously (no bought parts, no network): what a settled bare board's
@@ -120,10 +221,10 @@ export function priceBoardListed(s: ContractSnapshot, now?: () => Date): Cost | 
 	return assembleCost(s, [], boardLines(s, null), false, now)
 }
 
-function assembleCost(s: ContractSnapshot, lines: RobotPartLine[], cl: CostLine[], live: boolean, now?: () => Date): Cost {
+function assembleCost(s: ContractSnapshot, lines: RobotPartLine[], cl: CostLine[], live: boolean, now?: () => Date, cat?: MechCatalog): Cost {
 	const priced = cl.filter((l) => l.lineUsd !== null)
 	return {
-		basis: costBasis(lines, s),
+		basis: costBasis(lines, s, cat),
 		live,
 		checkedAt: (now ?? (() => new Date()))().toISOString(),
 		lines: cl,
@@ -133,7 +234,23 @@ function assembleCost(s: ContractSnapshot, lines: RobotPartLine[], cl: CostLine[
 		estimated: priced.filter((l) => l.estimatedRate).length,
 		unpriced: cl.filter((l) => l.lineUsd === null).map((l) => ({ item: l.item, mpn: l.mpn, why: l.why ?? "no price" })),
 		rates: { date: currentRates().date, source: currentRates().source },
-		...(cl.some((l) => l.supplier === "JLCPCB assembly") ? { support: "pending" as const } : {}),
+		...printedSums(cl, priced.length ? r2(priced.reduce((n, l) => n + l.lineUsd!, 0)) : null),
+		...(cl.some(isBoardLine) ? { support: "pending" as const } : {}),
+	}
+}
+
+// The printed lines' grams, hours and filament dollars, and the total with each one that has a bought part bought
+// instead ("No printer? Buy these instead (+$X)"); null when a bought alternative has no price.
+function printedSums(cl: CostLine[], total: number | null): Pick<Cost, "printed" | "allBoughtUsd"> {
+	const printed = cl.filter((l) => l.made === "printed")
+	if (!printed.length) return {}
+	const parts = printed.filter((l) => !l.spoolRest)
+	// Parts nobody sells: a buyer with no printer has them printed (lead-6, M2), so no all-bought total is claimed.
+	const printOnly = parts.filter((l) => !l.alternative?.mpn).map((l) => l.item)
+	const allBoughtUsd = total === null || printOnly.length || printed.some((l) => l.lineUsd === null) || parts.some((l) => l.alternative!.lineUsd === null) ? null : r2(total - printed.reduce((n, l) => n + l.lineUsd!, 0) + parts.reduce((n, l) => n + l.alternative!.lineUsd!, 0))
+	return {
+		printed: { grams: parts.reduce((n, l) => n + (l.grams ?? 0), 0), hours: Math.round(parts.reduce((n, l) => n + (l.printHours ?? 0), 0) * 10) / 10, usd: r2(printed.reduce((n, l) => n + (l.lineUsd ?? 0), 0)), printOnly },
+		allBoughtUsd,
 	}
 }
 
@@ -242,7 +359,7 @@ export function costChecks(c: ContractSnapshot, opts: { cat?: MechCatalog; now?:
 		parts("cost-stale", `the design has ${[boardParts ? `${boardParts} board parts` : "", lines.length ? `${lines.length} bought parts` : ""].filter(Boolean).join(" and ")} and no cost yet: ${FIX_COST}`)
 		return v
 	}
-	if (cost.basis !== costBasis(lines, c)) {
+	if (cost.basis !== costBasis(lines, c, cat)) {
 		parts("cost-stale", `the cost was priced for other bought parts than the design has now (its parts changed since): ${FIX_COST}`)
 		return v
 	}
@@ -255,7 +372,13 @@ export function costChecks(c: ContractSnapshot, opts: { cat?: MechCatalog; now?:
 		const shop = l.shopPrice
 		const rate = shop ? (l.rate ?? (shop.currency === "USD" ? 1 : undefined)) : undefined
 		if (!shop || rate === undefined) parts("price-math", `${l.item} (${l.mpn}): $${l.lineUsd.toFixed(2)} with no shop price or rate behind it: ${FIX_COST}`)
-		else if (l.made === "printed") {
+		else if (l.spoolRest) {
+			const mine = cost.lines.filter((x) => x.made === "printed" && x.material === l.material)
+			const spools = l.spoolG ? Math.max(1, Math.ceil(mine.filter((x) => !x.spoolRest).reduce((n, x) => n + (x.grams ?? 0), 0) / l.spoolG)) : 0
+			const want = lineUsdOf(shop.price, spools, rate)
+			const sum = r2(mine.reduce((n, x) => n + (x.lineUsd ?? 0), 0))
+			if (l.packs !== spools || sum !== want) parts("price-math", `${l.item} (${l.mpn}): the ${l.material} lines come to $${sum.toFixed(2)}, not ${spools} whole spool${spools > 1 ? "s" : ""} at ${shop.price} ${shop.currency} ($${want.toFixed(2)}): ${FIX_COST}`)
+		} else if (l.made === "printed") {
 			const want = l.grams && l.spoolG ? r2(r2((shop.price * l.grams) / l.spoolG) * rate) : null
 			if (l.lineUsd !== want) parts("price-math", `${l.item} (${l.mpn}): $${l.lineUsd.toFixed(2)} isn't ${l.grams ?? "?"} g of a ${l.spoolG ?? "?"} g spool at ${shop.price} ${shop.currency}${want === null ? "" : ` ($${want.toFixed(2)})`}: ${FIX_COST}`)
 		} else if (l.lineUsd !== withVat(lineUsdOf(shop.price, l.packs, rate), l.vatAdded)) parts("price-math", `${l.item} (${l.mpn}): $${l.lineUsd.toFixed(2)} isn't ${l.packs} × ${shop.price} ${shop.currency} at ${rate}: $${lineUsdOf(shop.price, l.packs, rate).toFixed(2)}: ${FIX_COST}`)
@@ -267,21 +390,21 @@ export function costChecks(c: ContractSnapshot, opts: { cat?: MechCatalog; now?:
 	// Each priced line's shop sells the catalog's part: the link is one of the part's own, naming its maker and part
 	// (or the standard a generic part meets).
 	const entries = Object.values(cat).flatMap((x) => (Array.isArray(x) ? (x as { mpn?: string; maker?: string; part?: string; standard?: string; buy?: BuyLink[] }[]) : []))
-	// The board's lines: each a part the design's board has, at JLCPCB's page for it; a listed price is the dated
-	// listing's (catalog/board-prices.json). The fee lines are jlcEstimate's, from JLCPCB's published prices.
+	// The board's lines: each a part the design's board has, at its LCSC page; a listed price is the dated listing's
+	// (catalog/lcsc-prices.json). The fee lines are jlcEstimate's (unpriced while JLCPCB's terms forbid automated use).
 	const boardLcsc = new Set(boardPartGroups(c).map((p) => p.lcsc))
 	const listedBoard = boardPrices().parts
 	for (const l of cost.lines) {
-		if (l.supplier !== "JLCPCB assembly" || l.lineUsd === null) continue
+		if (!isBoardLine(l) || l.lineUsd === null) continue
 		const lcsc = /\((C\d+)\)$/.exec(l.mpn)?.[1]
-		if (!lcsc || (!boardLcsc.has(lcsc) && l.item !== SUPPORT_ITEM) || l.url !== `https://jlcpcb.com/partdetail/${lcsc}`) parts("price-listing", `${l.item} (${l.mpn}) isn't one of the board's parts at its JLCPCB page: ${FIX_COST}`)
+		if (!lcsc || (!boardLcsc.has(lcsc) && l.item !== SUPPORT_ITEM) || l.url !== PART_URL(lcsc)) parts("price-listing", `${l.item} (${l.mpn}) isn't one of the board's parts at its LCSC page: ${FIX_COST}`)
 		else if (l.source === "listed") {
-			const want = listedBoard[lcsc] ? orderOf(listedBoard[lcsc], 0).count <= l.qty ? orderOf(listedBoard[lcsc], l.qty - listedBoard[lcsc].attrition) : null : null
-			if (!want || want.count !== l.qty || want.unitUsd !== l.unitUsd) parts("price-listing", `${l.item} (${l.mpn}): ${l.qty} at $${l.unitUsd} isn't the dated JLCPCB listing's order (${want ? `${want.count} at $${want.unitUsd}` : "none"}): ${FIX_COST}`)
+			const want = listedBoard[lcsc] ? orderOf(listedBoard[lcsc], l.qty) : null
+			if (!want || want.count !== l.qty || want.unitUsd !== l.unitUsd) parts("price-listing", `${l.item} (${l.mpn}): ${l.qty} at $${l.unitUsd} isn't the dated LCSC listing's order (${want ? `${want.count} at $${want.unitUsd}` : "none"}): ${FIX_COST}`)
 		}
 	}
 	for (const l of cost.lines) {
-		if (l.lineUsd === null || !l.url || l.supplier === "JLCPCB assembly" || l.supplier === "JLCPCB") continue
+		if (l.lineUsd === null || !l.url || isBoardLine(l) || l.supplier === "JLCPCB") continue
 		// A cut part's line names its cut after the catalog's mpn ("…, cut to 400 mm").
 		const e = entries.find((x) => x.mpn === l.mpn || (x.mpn && l.mpn.startsWith(`${x.mpn}, `)))
 		const link = e?.buy?.find((b) => b.url === l.url)

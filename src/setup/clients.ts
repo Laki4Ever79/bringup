@@ -363,6 +363,8 @@ export async function addCliClient(client: CliClient, run: Runner, platform: Nod
 	const r = await run(cmd, args)
 	if (r.code === 0) return { written: true, message: `${client}: ${PRODUCT} added (${cliAddLine(client, platform)})` }
 	if (/already exists|already configured/i.test(r.stdout + r.stderr)) return { written: false, already: true, message: `${client}: ${PRODUCT} is already there` }
+	// The client's own CLI isn't installed (BRI-165 walk: "exited 127: codex isn't on PATH" read as a crash).
+	if (r.code === 127) throw new Error(`${CLIENT_NAMES[client]} isn't installed here (no \`${cmd}\` on PATH). Install it first, or add ${PRODUCT} to it later with: ${cliAddLine(client, platform)}`)
 	throw new Error(`${cliAddLine(client, platform)} exited ${r.code}: ${(r.stderr || r.stdout).trim().split("\n").slice(-1)[0] ?? ""}`)
 }
 

@@ -1,5 +1,39 @@
 # Changelog
 
+## 0.4.3 (7 Dec 2026)
+
+### Release notes: what changes for you
+- **Link Studio from Claude Code without a browser.** Ask your agent to link this machine to Oposum Studio on a machine
+  with no browser (a remote shell), and Claude Code 2.1.337 or newer shows you a one-time code in its own prompt. You
+  type it on Studio's /pair page, signed in. The agent is only told "waiting"; this tool never puts the code in the AI
+  model's context (checked in Claude Code, interactive and `-p`). Declining or closing the prompt cancels the code on
+  Studio at once. Other AI apps aren't checked yet, so they keep the old answer: run `npx -y bringup-mcp connect` in
+  your own terminal. `BRINGUP_PROMPT_CODE=0` turns the prompt off; `=1` turns it on for an unchecked app, at your own
+  risk, with a warning in its MCP log.
+- **Login says who you're linked as.** `login`, `connect` and the agent's link now name your account (your GitHub
+  login), not an internal id, and say how to unlink if it's the wrong one.
+- **Clearer `add` for an AI app that isn't installed.** `npx bringup-mcp add codex` (or `gemini`) without that app now
+  says it isn't installed and gives the line to run later, instead of "exited 127".
+- **The design's cost, whole.** Studio's page and the report give the design's cost as code priced it: the board's parts
+  at JLCPCB's assembly prices, JLCPCB's fees (an estimate), and the bought and printed parts, each line with its own
+  price or why it's unpriced, never a bare total. A change request shows the cost before and after.
+- **No more timeouts on slow tools in your AI app.** A first export in Docker takes minutes, and a robot's overview
+  pictures about a minute on a Mac, past the 60 s many apps allow a tool call. Every tool now answers "working" after
+  40 s and keeps going; the agent calls it again with the same arguments for the result, without starting it twice.
+  An unfinished run's `design_status` also says it stopped with its server and to start it again.
+- **Only shops whose terms allow it.** Shops whose terms forbid automated use are no longer read or linked; their parts
+  move to shops that allow it, and the total says which lines it leaves out.
+- **Live prices from your shop keys.** With a DigiKey or Mouser key saved, opening a part in the local hub shows that shop's live price and stock, named as the shop's and timed; `npx -y bringup-mcp shops price <part>` does the same in the terminal. Lookups are spaced one a second per shop, and at most 200 a day per shop; nothing is kept, put in the design or sent to Studio. Not yet tried in a browser with a real key.
+- **Your own shop keys.** `npx -y bringup-mcp shops add digikey` (or `mouser`) saves your own distributor API key the way `ai` saves an AI key: hidden prompt, checked with one lookup, kept in ~/.bringup/.env. Their terms don't allow keeping or sharing what the API answers, so those figures stay on your machine. Learned parts no longer keep DigiKey or Mouser listings for the same reason.
+- **Set up now, link later.** `BRINGUP_NO_CONNECT=1` before the one-line installer sets up Node (and your AI) and prints the line to link the machine later, for a headless machine or CI.
+- **How to report a security problem.** [SECURITY.md](SECURITY.md) and Studio's /security page: report privately through GitHub, a first answer within 7 days, an assessment within 14, a fix and advisory within 90.
+- **One line sets up a new computer.** Studio's welcome page now starts each system's guide with one command:
+  `curl -fsSL https://studio.oposum.dev/install.sh | sh` on macOS and Linux, `irm https://studio.oposum.dev/install.ps1 | iex`
+  in Windows PowerShell. With no admin password, it installs Node.js 22 in your own folders when the computer has no
+  recent one: an exact release, checked against the checksum Studio pins for it. It asks which AI to use (or lets you skip), links the computer to
+  Studio, and prints how to undo it all. The step-by-step guide stays, folded below it.
+- **`ai` no longer hangs when no key arrives** (no terminal, an empty pipe): it says no key was given and saves nothing.
+
 ## 0.4.2 (4 Dec 2026)
 
 ### Release notes: what changes for you

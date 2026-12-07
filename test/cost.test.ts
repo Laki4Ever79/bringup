@@ -30,8 +30,11 @@ test("priced in code from the catalog's listed prices (a mock run): every line's
 	assert.equal(cost.basis, costBasis(robotPartLines(printer), printer))
 	assert.equal(cost.totalUsd, Math.round(cost.lines.reduce((n, l) => n + (l.lineUsd ?? 0), 0) * 100) / 100)
 	assert.equal(cost.verified, 0)
-	assert.equal(cost.listed + cost.unpriced.length, cost.lines.length)
-	assert.match(costText(cost), /^\$\d+\.\d{2} for \d+ of \d+ lines \(\d+ from the catalog's listed prices; \d+ at an estimated exchange rate\) = board parts \$[\d.]+ \+ JLCPCB fees \(estimate, shipping excluded\) \$[\d.]+ \+ bought parts \$[\d.]+, plus \d+ unpriced: .*; listed prices, not checked live; by tax basis: \$[\d.]+ incl\. VAT \(\d+ lines?\) \+ \$[\d.]+ before VAT\/sales tax \(\d+ lines?\) \+ \$[\d.]+ tax not stated \(\d+ lines?\); rates fallback table, ECB 2026-12-03$/)
+	// The printer's printed parts are priced from a listed filament spool (BRI-144).
+	const printed = cost.lines.filter((l) => l.source === "filament").length
+	assert.ok(printed > 0)
+	assert.equal(cost.listed + printed + cost.unpriced.length, cost.lines.length)
+	assert.match(costText(cost), /^\$\d+\.\d{2} for \d+ of \d+ lines \(\d+ from the catalog's listed prices, \d+ printed, from a listed filament spool; \d+ at an estimated exchange rate\) = board parts at LCSC list prices \(an estimate\) \$[\d.]+ \+ bought parts \$[\d.]+, plus \d+ unpriced: .*; listed prices, not checked live; by tax basis: \$[\d.]+ incl\. VAT \(\d+ lines?\) \+ \$[\d.]+ before VAT\/sales tax \(\d+ lines?\) \+ \$[\d.]+ tax not stated \(\d+ lines?\); rates fallback table, ECB 2026-12-03; shipping and import taxes not included \(parts from [^)]+\)$/)
 	assert.deepEqual(kinds(withCost(printer, cost)), [])
 })
 
@@ -77,8 +80,8 @@ test("the mechanics agent's picks (cnc.partPicks): taken when they meet the desi
 	const { loadMechCatalog } = await import("../src/mechanics/catalog.ts")
 	const cat = loadMechCatalog(join(import.meta.dirname, ".."))
 	const pulleys = pickOptions(printer, cat, "pulley")
-	// Ooznest's pulley meets the design but has no shop left (its terms forbid automated use): an option, not buyable.
-	assert.deepEqual(pulleys.map((p) => [p.mpn.split(" ")[0], p.buyable]), [["GOBILDA-3422-0005-0020", true], ["Ooznest", false]], "the discontinued Adafruit 1251 isn't an option")
+	// RobotDigg's pulley (BRI-147, in place of Ooznest's) is the cheaper of the two that meet the design.
+	assert.deepEqual(pulleys.map((p) => [p.mpn.split(" ")[0], p.buyable]), [["RobotDigg", true], ["GOBILDA-3422-0005-0020", true]], "the discontinued Adafruit 1251 isn't an option")
 	const picked = snap(PRINTER_DESIGN, { ...PRINTER_MACHINE, partPicks: { pulley: "GOBILDA-3422-0005-0020 GT2 pinion pulley 20T 5 mm bore" } } as typeof PRINTER_MACHINE)
 	assert.match(cncPartLines(picked, cat).find((l) => l.item === "pulley")!.mpn, /^GOBILDA-3422/)
 	const wrong = snap(PRINTER_DESIGN, { ...PRINTER_MACHINE, partPicks: { "heated bed": "E3D V6 1.75mm All-Metal HotEnd 24V" } } as typeof PRINTER_MACHINE)
@@ -92,10 +95,9 @@ test("the scripted mechanics agent: a part that can't be bought gets the next ca
 	const { costPicks } = await import("../src/inference/scripts.ts")
 	const cost = (await priceDesign(printer, { live: false, now: NOW }))!
 	const gone = withCost(printer, { ...cost, lines: cost.lines.map((l) => (l.item === "pulley" ? { ...l, status: "out of stock" } : l)) })
-	// The list's pulley is goBILDA's; the only other one that meets the design (Ooznest's) has no shop left, so it is
-	// no way out: nothing is picked for the pulley.
-	assert.match(cost.lines.find((l) => l.item === "pulley")!.mpn, /^GOBILDA-3422/)
-	assert.equal(costPicks(gone, new Set(["price-unavailable"]))?.picks.pulley, undefined)
+	// The list's pulley is RobotDigg's; when it can't be bought, the next one that meets the design is goBILDA's.
+	assert.match(cost.lines.find((l) => l.item === "pulley")!.mpn, /^RobotDigg UM-GT2-20T-5mm/)
+	assert.match(costPicks(gone, new Set(["price-unavailable"]))?.picks.pulley ?? "", /^GOBILDA-3422/)
 	assert.equal(costPicks(withCost(printer, cost, { requirements: { ...PRINTER_DESIGN.requirements!, budgetUsd: 300 } }), new Set(["over-budget"])), null, "no cheaper part in the catalog meets the printer: nothing to pick")
 })
 
@@ -105,11 +107,14 @@ test("a part every catalog shop lists as unavailable, with no other part that me
 	assert.deepEqual(warn.map((v) => [v.kind, v.affects]), [["price-unavailable", []]])
 	assert.match(warn[0].message, /^e-stop \(OMRON A22E-M-01.*\) is out of stock at LCSC, and no other catalog part meets the design: order it when it's back/)
 	// Still priced: the shop's listed price, its status beside it.
-	assert.deepEqual(cost.lines.filter((l) => l.status !== "not checked" && l.status !== "estimate").map((l) => [l.item, l.status, l.lineUsd !== null]), [["e-stop", "out of stock", true]])
+	assert.deepEqual(cost.lines.filter((l) => l.status !== "not checked" && l.status !== "estimate" && !/at LCSC's read/.test(l.status)).map((l) => [l.item, l.status, l.lineUsd !== null]), [["e-stop", "out of stock", true]])
 })
 
 test("a printed part's line (BRI-144's shared shape): grams of its filament's listed spool, to the cent, else price-math", async () => {
-	const cost = (await priceDesign(printer, { live: false, now: NOW }))!
+	// The bought lines only: the design's own printed lines (and their rest of the spool) are left out.
+	const all = (await priceDesign(printer, { live: false, now: NOW }))!
+	const lines = all.lines.filter((l) => l.made !== "printed")
+	const cost = { ...all, lines, totalUsd: Math.round(lines.reduce((n, l) => n + (l.lineUsd ?? 0), 0) * 100) / 100 }
 	// 85 g of a 1000 g PETG spool listed at 22.99 USD: 1.95.
 	const line = { item: "x-idler-mount", mpn: "PETG filament 1.75 mm", qty: 1, packs: 1, supplier: null, url: null, shopPrice: { price: 22.99, currency: "USD" }, unitUsd: 1.95, lineUsd: 1.95, source: "filament" as const, estimatedRate: false, basis: "85 g of a 1000 g spool", status: "not checked", made: "printed" as const, material: "PETG", grams: 85, spoolG: 1000 }
 	const add = (l: typeof line) => withCost(printer, { ...cost, lines: [...cost.lines, l], totalUsd: Math.round((cost.totalUsd! + l.lineUsd) * 100) / 100 })
@@ -120,8 +125,8 @@ test("a printed part's line (BRI-144's shared shape): grams of its filament's li
 test("a live price more than 5% from the listed one (audit PR1): kept and flagged for a re-check, a warning that never holds the run", async () => {
 	const { checkRobotParts } = await import("../src/tools/robot-parts.ts")
 	const { readableShop } = await import("../src/tools/offers.ts")
-	// A line whose first shop answers automated reads and has a dated listed price.
-	const pulley = robotPartLines(printer).filter((l) => l.buy[0] && readableShop(l.buy[0].url) && l.buy[0].listed).slice(0, 1)
+	// A line whose first shop answers automated reads and has a dated listed price, on a page of its own (no variant).
+	const pulley = robotPartLines(printer).filter((l) => l.buy[0] && readableShop(l.buy[0].url) && l.buy[0].listed && !l.buy[0].variant).slice(0, 1)
 	assert.equal(pulley.length, 1)
 	const link = pulley[0].buy[0]
 	const page = (price: number) => async () => new Response(`<html><script type="application/ld+json">${JSON.stringify({ "@type": "Product", name: "pulley", offers: { "@type": "Offer", price: String(price), priceCurrency: link.listed!.currency, availability: "https://schema.org/InStock" } })}</script></html>`, { status: 200, headers: { "content-type": "text/html" } })
@@ -146,4 +151,14 @@ test("the enclosed supply's saving isn't given while its inlet and earth lugs ar
 	assert.equal(supplySavingUsd(printer, loadMechCatalog(join(import.meta.dirname, ".."))), null)
 	const over = withCost(printer, (await priceDesign(printer, { live: false, now: NOW }))!, { requirements: { ...PRINTER_DESIGN.requirements!, budgetUsd: 300 } })
 	assert.doesNotMatch(blocking(over).find((v) => v.kind === "over-budget")!.message, /enclosed/)
+})
+
+test("beside the total: shipping and import taxes not included, naming the bought parts' shops (lead-6's BRI-147 audit M1)", async () => {
+	const s = fixtureContract() as ContractSnapshot
+	s.values = { ...s.values, ...structuredClone(PRINTER_DESIGN), cnc: structuredClone(PRINTER_MACHINE) } as never
+	const cost = (await priceDesign(s, { live: false, now: NOW }))!
+	const m = /; shipping and import taxes not included \(parts from ([^)]+)\)$/.exec(costText(cost))
+	assert.ok(m, costText(cost))
+	assert.ok(m[1].split(", ").includes("RobotDigg"))
+	assert.ok(!m[1].includes("JLCPCB"), "JLCPCB's fees say their own shipping")
 })

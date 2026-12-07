@@ -14,6 +14,14 @@ import { dirname, join, relative, resolve } from "node:path"
 export const HAND: Record<string, string[]> = {
 	"src/codegen/circuit.ts": ["board-build.int", "space", "debug-port", "en-reset", "bringup-pads", "bench-manifest", "usb-wake", "circuit-codegen"],
 	"src/tools/board.ts": ["board-build.int"],
+	// The OS smoke runs only in CI; its fixture's drift from the code went unseen for five days (BRI-165). The test spawns
+	// bin/bringup-mcp.js, so the add command, its words and the bin aren't in its import graph.
+	"scripts/ci-smoke.mjs": ["ci-smoke-fixture", "mcp-gate-light"],
+	"src/setup/clients.ts": ["ci-smoke-fixture", "mcp-gate-light"],
+	"src/brand/": ["ci-smoke-fixture", "mcp-gate-light"],
+	"bin/": ["ci-smoke-fixture", "mcp-gate-light"],
+	"src/mcp/": ["mcp-gate-light"],
+	"src/connector/": ["ci-smoke-fixture", "mcp-gate-light"],
 	// The parts list reaches bom.json through src/agents/bom.ts, two imports from the test (the fasteners merge, 16 Nov
 	// 2026: bom.test went untested and failed on adopt).
 	"src/tools/robot-parts.ts": ["bom", "robot-parts"],

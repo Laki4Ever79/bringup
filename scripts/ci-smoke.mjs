@@ -13,6 +13,8 @@ import { createServer } from "node:http"
 import { basename, join } from "node:path"
 
 const win = process.platform === "win32"
+// The MCP TypeScript SDK's DEFAULT_REQUEST_TIMEOUT_MSEC: what a user's AI app waits for one tool call.
+const CLIENT_TOOL_MS = 60_000
 const steps = []
 const out = mkdtempSync(join(tmpdir(), "bringup-ci-"))
 // BRINGUP_TOOLCHAIN=local: the npx user's path, not Docker's toolchain image (GitHub's Linux runners have Docker).
@@ -23,7 +25,9 @@ const packed = process.argv.includes("--packed")
 // The user's folder holding the installed package (--packed); the server and setup run from there.
 const user = join(out, "user")
 // BRINGUP_STUDIO_TOKEN_FILE: `login` against the fake Studio below writes its token here, never over a real one in ~/.bringup.
-const env = { ...process.env, BRINGUP_STUDIO_TOKEN_FILE: join(out, "studio.json"), BRINGUP_OUT: join(out, "runs"), ...(only ? {} : { BRINGUP_HOME: join(out, "home") }), BRINGUP_TOOLCHAIN: "local", MOZAIK_CREDENTIALS_FILE: win ? "NUL" : "/dev/null" }
+// DISPLAY and WAYLAND_DISPLAY empty: as on GitHub's runners, so `login` takes the device code the fake Studio speaks, not
+// the loopback browser link, on a desktop too (the MCP gate runs this on a developer's machine; BRI-165).
+const env = { ...process.env, DISPLAY: "", WAYLAND_DISPLAY: "", BRINGUP_STUDIO_TOKEN_FILE: join(out, "studio.json"), BRINGUP_OUT: join(out, "runs"), ...(only ? {} : { BRINGUP_HOME: join(out, "home") }), BRINGUP_TOOLCHAIN: "local", MOZAIK_CREDENTIALS_FILE: win ? "NUL" : "/dev/null" }
 
 async function step(name, fn) {
 	const t = Date.now()
@@ -68,22 +72,41 @@ function mcp() {
 		}
 	})
 	let id = 0
+	// A tool call waits no longer than a real MCP client does: the MCP SDK's default request timeout is 60 s, and Claude
+	// Code, Cursor and the others give up there. A longer wait here hid export_package's 95-156 s from every smoke and
+	// gate while users' clients failed it (BRI-165, lead-5's walk); a slow tool must answer "working" and be called
+	// again. Whatever a step asks for, a tool call gets at most CLIENT_TOOL_MS.
 	const call = (method, params, ms = 120_000) =>
 		new Promise((ok, no) => {
 			const n = ++id
-			const timer = setTimeout(() => no(new Error(`${method}: no answer in ${ms / 1000} s; server stderr: ${err.slice(-500)}`)), ms)
+			const tool = method === "tools/call"
+			const wait = tool ? Math.min(ms, CLIENT_TOOL_MS) : ms
+			const why = tool ? `${params.name}: no answer in ${wait / 1000} s, where a real MCP client (60 s default) gives up: a slow tool must answer and be called again` : `${method}: no answer in ${wait / 1000} s`
+			const timer = setTimeout(() => no(new Error(`${why}; server stderr: ${err.slice(-500)}`)), wait)
 			waiting.set(n, (m) => (clearTimeout(timer), ok(m)))
 			p.stdin.write(JSON.stringify({ jsonrpc: "2.0", id: n, method, params }) + "\n")
 		})
+	// A tool that works past 40 s answers {"status":"working"}; an agent calls it again with the same arguments, which
+	// joins the same job. So does this, until the step's budget (ms, default 30 min) is spent.
+	const working = (r) => { try { return JSON.parse(r.result?.content?.[0]?.text ?? "").status === "working" } catch { return false } }
+	const until = async (name, args, ms = 1_800_000) => {
+		const t0 = Date.now()
+		let r = await call("tools/call", { name, arguments: args }, ms)
+		while (working(r)) {
+			if (Date.now() - t0 > ms) throw new Error(`${name}: still working after ${Math.round(ms / 1000)} s`)
+			r = await call("tools/call", { name, arguments: args }, ms)
+		}
+		return r
+	}
 	const tool = async (name, args, ms) => {
-		const r = await call("tools/call", { name, arguments: args }, ms)
+		const r = await until(name, args, ms)
 		const text = r.result?.content?.[0]?.text ?? JSON.stringify(r.error ?? r)
 		if (r.result?.isError) throw new Error(`${name}: ${text}`)
 		return JSON.parse(text)
 	}
 	// The whole result: a picture comes back as image content beside the text.
 	const raw = async (name, args, ms) => {
-		const r = await call("tools/call", { name, arguments: args }, ms)
+		const r = await until(name, args, ms)
 		if (r.result?.isError || !r.result) throw new Error(`${name}: ${r.result?.content?.[0]?.text ?? JSON.stringify(r.error ?? r)}`)
 		return r.result
 	}
@@ -121,7 +144,10 @@ function cli(args, timeoutMs = 120_000) {
 // (src/connector): device-code pairing (pending once, then approved), each run's file changes kept by run id, and one
 // command per run sent back down (the robot's stop, "H 0 0", into bench-commands.jsonl) to prove the write-back.
 function fakeStudio() {
-	const TOKEN = "ci-smoke-token"
+	// Shaped as src/connector/login.ts checks them (TOKEN_SHAPE 32-128, DEVICE_CODE_SHAPE 16-128 of A-Z a-z 0-9 _ -): a
+	// shorter fake failed every login from 3 Dec to 7 Dec (BRI-165).
+	const TOKEN = "ci-smoke-token-0123456789abcdefghijklmn"
+	const DEVICE_CODE = "ci-smoke-device-code-0001"
 	const got = new Map()
 	const commanded = new Set()
 	let polls = 0
@@ -134,7 +160,7 @@ function fakeStudio() {
 		req.on("data", (c) => (body += c))
 		req.on("end", () => {
 			const url = req.url ?? ""
-			if (url === "/api/connector/pair") return json(res, 200, { deviceCode: "dc-1", userCode: "CISM-0KE1", verifyUrl: `${base}/verify`, intervalS: 1, expiresInS: 60 })
+			if (url === "/api/connector/pair") return json(res, 200, { deviceCode: DEVICE_CODE, userCode: "CISM-0KE1", verifyUrl: `${base}/verify`, intervalS: 1, expiresInS: 60 })
 			if (url === "/api/connector/pair/poll") return ++polls < 2 ? json(res, 202, { pending: true }) : json(res, 200, { token: TOKEN, account: "ci-smoke" })
 			if (url === "/verify") return res.writeHead(200).end("approved")
 			if (url.startsWith("/api/connector/machine/")) {
@@ -290,7 +316,7 @@ if (packed) {
 		const said = []
 		for (const client of ["claude-desktop", "cursor", "vscode", "windsurf"]) {
 			const r = spawnSync(`npx --no-install bringup-mcp add ${client}`, { shell: true, cwd: user, env: cenv, encoding: "utf8", timeout: 120_000 })
-			const m = /Bringup (?:added|updated) in (.+?);/.exec(r.stdout ?? "")
+			const m = /\b\w+ (?:added|updated) in (.+?);/.exec(r.stdout ?? "")
 			if (r.status !== 0 || !m) throw new Error(`add ${client}: ${(r.stdout || r.stderr || "").trim()}`)
 			if (!m[1].startsWith(home)) throw new Error(`add ${client} wrote outside the temp home: ${m[1]}`)
 			const cfg = JSON.parse(readFileSync(m[1], "utf8"))
@@ -384,6 +410,7 @@ await step("get_pictures stills: true (the board in its case)", async () => {
 })
 await step("export_package (fab, BOM, case, pictures, firmware)", async () => {
 	// A mock design packages without force, its README opening with the scripted-review banner.
+	// A long build answers "working"; tool() calls again until it's done.
 	const p = await server.tool("export_package", { runId: need() }, 1_800_000)
 	const all = files(p.package).map((x) => x.f.slice(p.package.length + 1).replace(/\\/g, "/"))
 	const want = ["fab/gerbers.zip", "fab/bom.csv", "fab/cpl.csv", "printed/case.stl", "printed/lid.stl", "assembly/exploded.png", "firmware/firmware.bin", "parts.md", "assembly.md", "bringup.md", "README.md"]

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto"
 import { providerProblem } from "../inference/providers.ts"
 import { openViolations, warningsOf } from "../contract/violations.js"
 import { briefQuotesOut, eventBriefQuotesOut } from "../contract/brief-quote.ts"
@@ -5,6 +6,7 @@ import { PRODUCT, SITE_STUDIO, STUDIO } from "../brand/names.js"
 import { PUBLIC_NOTICE, readToken, tokenPath } from "../connector/login.ts"
 import { lapseNotice } from "../connector/client.ts"
 import { loginText, studioLogin, type LoginDeps } from "../connector/studio-login.ts"
+import type { PairCode } from "../connector/login.ts"
 import { continueSeed } from "../runner/continue.ts"
 import { specShapeErrors } from "../system/spec.ts"
 import { armPictures, armSimPictures, assemblyPictures, casePictures, cncSimPictures, drivePictures, overviewPicture } from "../package/assembly-pictures.ts"
@@ -32,6 +34,51 @@ import { HISTORY_DIR, HISTORY_GIT_TIMEOUT_MS } from "../runner/history-repo.ts"
 // subject is a final commit, never a change request whose text happens to end the same way.
 const FINAL_SUBJECT = new RegExp(`^${PRODUCT.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} rev \\d+: final files$`)
 
+// Every tool answers within this (BRI-165 walk; lead-2, bringup-lead): many MCP clients give up on a tool call after
+// 60 s (the SDK's default), and users' machines are slower than CI (a first Docker export took 156 s, get_pictures
+// overview 62 s on macOS CI). A longer call goes on; it answers {"status":"working"} and the same call again (same tool,
+// same arguments) joins it and gets its result. Never a second job for the same call.
+export const ANSWER_MS = 40_000
+// Progress notifications while a call works, for clients that extend their timeout on them (not relied on).
+const PROGRESS_MS = 10_000
+// A finished result nobody came back for is dropped after this.
+const UNCOLLECTED_MS = 3_600_000
+// Tools with their own waiting state (studio_login: the code prompt and its poll).
+const OWN_WAIT = new Set(["studio_login"])
+
+type ToolResult = { content: { type: string; [k: string]: unknown }[]; isError?: boolean; [k: string]: unknown }
+type Extra = { _meta?: { progressToken?: string | number }; sendNotification?: (n: { method: "notifications/progress"; params: { progressToken: string | number; progress: number; message?: string } }) => Promise<void> }
+
+const stable = (v: unknown): string => JSON.stringify(v, (_k, x) => (x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort().map((k) => [k, (x as Record<string, unknown>)[k]])) : x))
+
+// Wraps a tool handler so it answers within answerMs; see ANSWER_MS.
+export function answerWithin<A>(name: string, handler: (args: A, extra: Extra) => Promise<ToolResult> | ToolResult, jobs: Map<string, { result: Promise<ToolResult>; drop?: NodeJS.Timeout }>, answerMs = ANSWER_MS) {
+	return async (args: A, extra: Extra): Promise<ToolResult> => {
+		const key = `${name} ${stable(args ?? {})}`
+		let job = jobs.get(key)
+		if (!job) {
+			const result = Promise.resolve().then(() => handler(args, extra)).catch((e: Error) => ({ isError: true, content: [{ type: "text", text: `${name} failed: ${e.message}` }] }) as ToolResult)
+			const made: { result: Promise<ToolResult>; drop?: NodeJS.Timeout } = { result }
+			jobs.set(key, made)
+			// Not collected within the hour: dropped, so memory doesn't grow and a much later call starts afresh.
+			void result.then(() => { made.drop = setTimeout(() => jobs.get(key) === made && jobs.delete(key), UNCOLLECTED_MS); made.drop.unref?.() })
+			job = made
+		}
+		const j = job
+		const token = extra?._meta?.progressToken
+		let n = 0
+		const tick = token !== undefined && extra.sendNotification ? setInterval(() => void extra.sendNotification!({ method: "notifications/progress", params: { progressToken: token, progress: ++n, message: `${name} still working` } }).catch(() => {}), PROGRESS_MS) : undefined
+		let timer: NodeJS.Timeout | undefined
+		const done = await Promise.race([j.result, new Promise<null>((r) => (timer = setTimeout(() => r(null), answerMs)))])
+		clearTimeout(timer)
+		clearInterval(tick)
+		if (done === null) return { content: [{ type: "text", text: JSON.stringify({ status: "working", tool: name, note: `Still working (it can take minutes on this machine) and it keeps going. Call ${name} again with the same arguments in a minute for the result; that joins this call, it doesn't start another.` }, null, 2) }] }
+		if (jobs.get(key) === j) jobs.delete(key)
+		clearTimeout(j.drop)
+		return done
+	}
+}
+
 export interface BringupMcpDeps {
 	// Starts one run (by default a `tsx src/main.ts` child, see startRunProcess). Exit 0 settled, 2 unsettled.
 	launch: (args: RunProcessArgs) => { done: Promise<{ code: number; stderr: string }>; kill?: () => void }
@@ -54,6 +101,10 @@ export interface BringupMcpDeps {
 	tokenFile?: string
 	link?: LoginDeps["link"]
 	display?: LoginDeps["display"]
+	// login.ts login (the device code studio_login shows in the client's prompt); tests pass a fake.
+	codeLogin?: LoginDeps["code"]
+	// Tests: how long a tool call works before answering "working" (ANSWER_MS).
+	answerMs?: number
 }
 
 // hardware "auto": the real builds where the toolchain is (tscircuit, Python with build123d, PlatformIO, KiCad); where it
@@ -248,12 +299,31 @@ Cost: runs are scripted mocks by default, free and offline. Real models cost mon
 
 Tools: without the hardware tools installed, the design is complete but the board, case and firmware are stubbed; start_design and run_summary say which command installs each. Installing downloads up to ~1 GB per domain, so never stop at a stubbed design: ask the user whether to download the missing tools (start_design says how big and how long), and on a yes run \`npx -y bringup-mcp setup <board|case|firmware|sim>\` or start again with installTools: true, then continue.
 
-${STUDIO}: your user can watch each design happen, look inside it in 3D and edit it at ${SITE_STUDIO}. Designs on Free are public; Private keeps them private. only when your user asks to use it, studio_login links this machine (a browser window on this machine, nothing to copy); once linked, design_status and run_summary give each design's \`studio\` link.`
+${STUDIO}: your user can watch each design happen, look inside it in 3D and edit it at ${SITE_STUDIO}. Designs on Free are public; Private keeps them private. only when your user asks to use it, studio_login links this machine (a browser window on this machine, nothing to copy); once linked, design_status and run_summary give each design's \`studio\` link. Any tool that takes longer than 40 s answers {"status":"working"} and keeps going: call it again with the same arguments for its result (it joins the same job).`
 
 // A missing-tools note is never a dead end: the agent asks its user whether to download them (how big, how long), and on
 // a yes installs them and carries on with the design.
 const sizeOf = (d: Domain) => `${DOMAINS[d].sizeMb >= 1000 ? `~${(DOMAINS[d].sizeMb / 1000).toFixed(1)} GB` : DOMAINS[d].sizeMb >= 800 ? "~1 GB" : `~${DOMAINS[d].sizeMb} MB`}, ${aboutTime(DOMAINS[d].seconds)}`
 export const askToInstall = (...ds: Domain[]): string => `ask your user whether to download the ${ds.join(" and ")} tools now (${ds.map((d) => `${d}: ${sizeOf(d)}`).join("; ")}, once); on a yes run \`npx -y bringup-mcp setup ${ds.join(" ")}\` (or start_design again with installTools: true) and continue with the design`
+
+// studio_login's device code, shown to the person by the client itself (MCP elicitation), never in a tool result the
+// model reads (lead-6's S40 verdict, BRI-165): the URL mode where the client has it and the page is https, else a form
+// with nothing to fill. null: the client can't prompt, so no code is made at all.
+export function codePrompt(server: McpServer): ((c: PairCode) => Promise<string>) | null {
+	const caps = server.server.getClientCapabilities()?.elicitation
+	if (!caps) return null
+	// The Free notice is in the prompt itself (lead-6, A1): the person may read nothing else on this door.
+	const message = (c: PairCode) => `Designs on ${STUDIO} Free are public. Link this machine to ${STUDIO}: open ${c.url}, signed in as yourself, and type the code ${c.code} (it works for ${Math.round(c.expiresInS / 60)} minutes). Only do this if you just asked your AI app to link this machine; your app never sees the code.`
+	return async (c) => {
+		// The URL mode opens the bare /pair page (login.ts approvalUrl never carries the code, audit S15); the code is
+		// only in the message.
+		const req = caps.url && c.url.startsWith("https://")
+			? server.server.elicitInput({ mode: "url", message: message(c), elicitationId: randomUUID(), url: c.url })
+			: server.server.elicitInput({ mode: "form", message: message(c), requestedSchema: { type: "object", properties: {} } })
+		// Approval happens on Studio's page; a decline or a dismissed prompt ends the pairing here at once (lead-6, S1).
+		return req.then((r) => r.action, () => "error")
+	}
+}
 
 export function createBringupMcpServer(deps: BringupMcpDeps): McpServer {
 	const runs = new Map<string, RunState>()
@@ -261,6 +331,11 @@ export function createBringupMcpServer(deps: BringupMcpDeps): McpServer {
 	const stays = new Set<string>()
 	const root = deps.root ?? ROOT
 	const server = new McpServer({ name: "bringup", version: SERVER_VERSION }, { instructions: SERVER_INSTRUCTIONS })
+	// Every tool answers within ANSWER_MS: one wrapper, not per tool.
+	const jobs = new Map<string, { result: Promise<ToolResult>; drop?: NodeJS.Timeout }>()
+	const register = server.registerTool.bind(server) as (...a: unknown[]) => unknown
+	;(server as unknown as { registerTool: (...a: unknown[]) => unknown }).registerTool = (name: unknown, config: unknown, handler: unknown) =>
+		register(name, config, OWN_WAIT.has(name as string) ? handler : answerWithin(name as string, handler as (a: unknown, e: Extra) => Promise<ToolResult>, jobs, deps.answerMs))
 	async function hardwareFlags(hardware: "auto" | "build" | "stub" | undefined): Promise<{ flags: string[]; said: string }> {
 		if (hardware === "stub") return { flags: ["--no-hardware"], said: "stubbed (asked)" }
 		const env = await (deps.detect ?? (() => detectEnvironment(root)))()
@@ -447,7 +522,10 @@ export function createBringupMcpServer(deps: BringupMcpDeps): McpServer {
 			const one = async (dir: string) => {
 				const { counts, revision, violations, warnings, settled } = summarise(await readTrace(dir))
 				// For runs this server did not start, the trace's design.settled is all there is to go on.
-				return { status: settled ? (settled.settled ? "settled" : "unsettled") : "unknown", revision, violations, ...(warnings.length ? { warnings } : {}), counts, settledAt: settled?.revision }
+				// Not started by this server and never settled (BRI-165 walk: "unknown" with nothing else read as still going):
+				// say what that most likely means. A run lives in the MCP server that started it, which ends with its AI app.
+				const note = !settled && !state ? { note: "This MCP server didn't start this run and it never settled: unless another server is running it, it stopped when the server that started it ended (an MCP server ends with its AI app). Start it again with start_design." } : {}
+				return { status: settled ? (settled.settled ? "settled" : "unsettled") : "unknown", revision, violations, ...(warnings.length ? { warnings } : {}), counts, settledAt: settled?.revision, ...note }
 			}
 			// A run kept up for changes (stay) is still running after it settles: report the settle of its latest revision,
 			// and that it stays up (25 Nov 2026: an npx probe saw "running" for 8 minutes after the logger settled).
@@ -643,11 +721,11 @@ export function createBringupMcpServer(deps: BringupMcpDeps): McpServer {
 	server.registerTool(
 		"studio_login",
 		{
-			description: `Only when your user asks to use ${STUDIO} (to watch, look inside or edit their designs there): links this machine to it. A browser window opens on this machine, and your user approves there, signed in as themselves; nothing to copy, and nothing secret passes through you. The answer starts with a notice for your user (designs on Free are public): show it. Call again to check: waiting, linked, or why not. Without a desktop (a remote shell) it says to run \`npx -y bringup-mcp connect\` in their own terminal. Free.`,
+			description: `Only when your user asks to use ${STUDIO} (to watch, look inside or edit their designs there): links this machine to it. A browser window opens on this machine, and your user approves there, signed in as themselves; nothing to copy, and nothing secret passes through you. Where no browser can open and this app is one checked to keep its prompts out of your view, it shows your user a one-time code in its own prompt instead; you never get it, so never ask for it. The answer starts with a notice for your user (designs on Free are public): show it. Call again to check: waiting, linked, or why not. Without a desktop (a remote shell) it says to run \`npx -y bringup-mcp connect\` in their own terminal. Free.`,
 			inputSchema: {},
 		},
 		async () => {
-			const s = await studioLogin({ ...(deps.tokenFile ? { tokenFile: deps.tokenFile } : {}), ...(deps.link ? { link: deps.link } : {}), ...(deps.display ? { display: deps.display } : {}), onLinked: () => deps.studioLinked?.() })
+			const s = await studioLogin({ ...(deps.tokenFile ? { tokenFile: deps.tokenFile } : {}), ...(deps.link ? { link: deps.link } : {}), ...(deps.display ? { display: deps.display } : {}), ...(deps.codeLogin ? { code: deps.codeLogin } : {}), onLinked: () => deps.studioLinked?.(), prompt: () => codePrompt(server), client: () => server.server.getClientVersion()?.name, clientVersion: () => server.server.getClientVersion()?.version })
 			// Already linked (connect or an earlier studio_login): make sure this server listens too.
 			if (s.status === "linked") deps.studioLinked?.()
 			return ok({ ...s, text: loginText(s) })
@@ -884,7 +962,7 @@ export function createBringupMcpServer(deps: BringupMcpDeps): McpServer {
 	server.registerTool(
 		"export_package",
 		{
-			description: "Build a run's manufacturing package (fabrication files, BOM, firmware, printed parts, assembly notes) into <run>/package (a system run: one board at a time). Refused for an unfinished design unless force is true. Needs the full toolchain (npm run setup).",
+			description: "Build a run's manufacturing package (fabrication files, BOM, firmware, printed parts, assembly notes) into <run>/package (a system run: one board at a time). Refused for an unfinished design unless force is true. Needs the full toolchain (npm run setup). A long build (minutes in Docker) answers status \"working\" and keeps going: call export_package again with the same arguments for the result.",
 			inputSchema: { runId: z.string(), force: z.boolean().optional(), board: BOARD },
 		},
 		async ({ runId, force, board }) => {

@@ -776,3 +776,92 @@ test("design_history lists a run's commits with parsed trailers", async () => {
 	for (const bad of ["../x", "plain/..", "a/b", "plain..x"]) assert.equal((await c.call("design_history", { runId: bad })).isError, true)
 	await c.close()
 })
+
+test("design_status of a run this server didn't start that never settled says it most likely stopped with its server (BRI-165 walk)", async () => {
+	const outRoot = tempDir()
+	const runId = "20261207-180617-f616b0"
+	mkdirSync(join(outRoot, runId))
+	writeFileSync(join(outRoot, runId, "brief.md"), "BLE temperature logger\n")
+	const mcp = await connect(exitWith(0, ""), outRoot)
+	try {
+		const s = (await mcp.call("design_status", { runId })).json()
+		assert.equal(s.status, "unknown")
+		assert.match(s.note, /stopped when the server that started it ended .*Start it again with start_design/)
+	} finally {
+		await mcp.close()
+	}
+})
+
+test("export_package answers \"working\" for a long build, keeps building, and the next call collects it (BRI-165 walk: 156 s in Docker)", async () => {
+	const outRoot = tempDir()
+	const runId = "20261207-180719-c51448"
+	mkdirSync(join(outRoot, runId))
+	writeFileSync(join(outRoot, runId, "contract.json"), "{}")
+	let finish!: () => void
+	let launched = 0
+	const launch: Launch = (args) => {
+		launched++
+		return { done: new Promise((r) => (finish = () => { mkdirSync(join(args.outDir, "package"), { recursive: true }); writeFileSync(join(args.outDir, "package", "README.md"), "x"); r({ code: 0, stderr: "" }) })) }
+	}
+	const server = createBringupMcpServer({ launch, outRoot, answerMs: 30, detect: async () => ({ tsci: "tsci", python: "python", pio: "pio" }) })
+	const [a, b] = InMemoryTransport.createLinkedPair()
+	const client = new Client({ name: "test", version: "0" })
+	await Promise.all([server.connect(a), client.connect(b)])
+	const call = async () => JSON.parse(((await client.callTool({ name: "export_package", arguments: { runId } })) as any).content[0].text)
+	try {
+		const first = await call()
+		assert.equal(first.status, "working")
+		assert.match(first.note, /Call export_package again with the same arguments/)
+		assert.equal((await call()).status, "working", "a second call waits on the same build")
+		assert.equal(launched, 1, "one build, not two")
+		finish()
+		const done = await call()
+		assert.deepEqual(done.files, ["README.md"])
+		assert.equal(launched, 1)
+	} finally {
+		await client.close()
+	}
+})
+
+test("any tool: a call that takes 90 s answers \"working\" by 40 s, sends progress, and a later same call gets its result without a second job (lead-2)", async (t) => {
+	const { answerWithin, ANSWER_MS } = await import("../src/mcp/server.ts")
+	assert.ok(ANSWER_MS <= 40_000)
+	t.mock.timers.enable({ apis: ["setTimeout", "setInterval"] })
+	let started = 0
+	const slow = () => { started++; return new Promise<{ content: { type: string; text: string }[] }>((r) => setTimeout(() => r({ content: [{ type: "text", text: "the pictures" }] }), 90_000)) }
+	const jobs = new Map()
+	const progress: number[] = []
+	const extra = { _meta: { progressToken: "p1" }, sendNotification: async (n: { params: { progress: number } }) => { progress.push(n.params.progress) } }
+	const tool = answerWithin("get_pictures", slow, jobs)
+	const flush = async () => { for (let i = 0; i < 20; i++) await Promise.resolve() }
+	const first = tool({ runId: "r", overview: true }, extra as never)
+	await flush()
+	t.mock.timers.tick(40_000)
+	await flush()
+	const a = await first
+	assert.equal(JSON.parse(a.content[0].text as string).status, "working")
+	assert.ok(progress.length >= 3, "progress while working")
+	t.mock.timers.tick(50_000)
+	await flush()
+	const second = tool({ overview: true, runId: "r" }, {} as never)
+	assert.equal((await second).content[0].text, "the pictures", "same call (keys in any order) joins the job")
+	assert.equal(started, 1, "never a second job")
+	assert.equal(jobs.size, 0, "collected")
+	const third = tool({ runId: "r", overview: true }, {} as never)
+	await flush()
+	t.mock.timers.tick(90_000)
+	await flush()
+	await third
+	assert.equal(started, 2, "after collecting, a new call is a new job")
+})
+
+test("a quick tool answers as before, and studio_login keeps its own waiting (not wrapped)", async () => {
+	const mcp = await connect(exitWith(0, ""))
+	try {
+		const r = await mcp.call("list_starters", {})
+		assert.equal(r.isError, false)
+		assert.doesNotMatch(r.text, /"status": "working"/)
+	} finally { await mcp.close() }
+	const src = readFileSync(new URL("../src/mcp/server.ts", import.meta.url), "utf8")
+	assert.match(src, /OWN_WAIT = new Set\(\["studio_login"\]\)/)
+})

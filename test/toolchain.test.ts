@@ -4,7 +4,7 @@ import { chmodSync, cpSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync 
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import test from "node:test"
-import { IN_IMAGE, mountDirs, shimScript, toolchainImage } from "../src/tools/toolchain.ts"
+import { IN_IMAGE, dockerBuildsWork, mountDirs, shimScript, toolchainImage } from "../src/tools/toolchain.ts"
 
 const root = new URL("..", import.meta.url).pathname
 
@@ -51,4 +51,10 @@ test("the shim runs the tool in the image as the caller, with the folders, the c
 	// Inside a fixed folder: no second mount of it.
 	const inner = spawnSync(shim, [], { cwd: fixed, encoding: "utf8", env: { PATH: `${bin}:/usr/bin:/bin`, HOME: "/home/x" } })
 	assert.equal(inner.stdout.split("\n").filter((x) => x === `${fixed}:${fixed}`).length, 1)
+})
+
+test("Docker builds are off on Windows (bash shims, host paths as container paths): an honest stub there", () => {
+	assert.equal(dockerBuildsWork("win32"), false)
+	assert.equal(dockerBuildsWork("linux"), true)
+	assert.equal(dockerBuildsWork("darwin"), true)
 })

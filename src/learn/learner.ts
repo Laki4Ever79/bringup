@@ -2,7 +2,7 @@ import { closeSync, mkdirSync, openSync, rmSync, statSync } from "node:fs"
 import { join } from "node:path"
 import { Budget, BudgetExhausted } from "./budget.ts"
 import { learnedDir, learnedFileName, readLearned, writeLearned } from "./catalog.ts"
-import { docNamesPart, findListings, sameMpn, type Distributor, type webFind } from "./distributors.ts"
+import { docNamesPart, findListings, keepableListing, sameMpn, type Distributor, type webFind } from "./distributors.ts"
 import type { DocStore } from "./docs.ts"
 import { extractFacts, identifyPart, type ClaimTrace } from "./extract.ts"
 import { loadKinds, type KindFile } from "./kinds.ts"
@@ -202,6 +202,7 @@ async function tryCandidate({ mpn, datasheetUrl }: Candidate, need: PartNeed, ki
 	const unfit = fitsBoardSupply(facts)
 	if (unfit) return end({ ok: false, reason: unfit })
 
+	const kept = listings.filter(keepableListing)
 	const part: LearnedPart = {
 		mpn: listings.find((l) => sameMpn(l.mpn, mpn))?.mpn ?? mpn,
 		role: need.role,
@@ -209,8 +210,9 @@ async function tryCandidate({ mpn, datasheetUrl }: Candidate, need: PartNeed, ki
 		placement: kind.placement,
 		facts,
 		documents: docs,
-		orderFrom: listings,
-		...(listings.find((l) => l.photoUrl) ? { photo: { url: listings.find((l) => l.photoUrl)!.photoUrl!, sha256: "" } } : {}),
+		// Only listings we may keep (keepableListing): a keyed API's answer informed this run and goes no further.
+		orderFrom: kept,
+		...(kept.find((l) => l.photoUrl) ? { photo: { url: kept.find((l) => l.photoUrl)!.photoUrl!, sha256: "" } } : {}),
 		learnedAt: new Date().toISOString(),
 		learner: [...stats.models],
 		costUsd: Number((deps.budget.spent - spentBefore).toFixed(4)),

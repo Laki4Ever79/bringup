@@ -94,9 +94,11 @@ test("the space model reserves each wide rail's lane and grows the minimum board
 	assert.deepEqual(railCorridors({ ...s, values: { ...s.values, arm: undefined, rails: [] } }), [])
 })
 
-test("the order estimate leaves a 4-layer board's bare boards to JLC's quote (no published price), a 2-layer one at $2", async () => {
+test("the order estimate leaves a 4-layer board's bare boards to JLC's quote (no published price); every JLCPCB figure while its terms forbid automated use", async () => {
 	const { jlcEstimate } = await import("../src/package/build.ts")
-	assert.equal(jlcEstimate({ widthMm: 80, heightMm: 60 }, 100, [], 10).pcbUsd, 2)
+	// JLCPCB is held (BRI-147 G3): no figure from its published prices, its quote gives them.
+	const two = jlcEstimate({ widthMm: 80, heightMm: 60 }, 100, [], 10)
+	assert.deepEqual([two.held, two.pcbUsd, two.setupUsd, two.jointsUsd, two.totalUsd], ["shop terms forbid automated use; access requested", null, null, null, null])
 	const four = jlcEstimate({ widthMm: 80, heightMm: 60, layers: 4 }, 100, [], 10)
 	assert.equal(four.pcbUsd, null)
 	assert.equal(four.totalUsd, null)
