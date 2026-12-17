@@ -21,16 +21,17 @@ const logger = () => {
 	return s
 }
 
-test("the logger's smallest board, by placement: every part fits on 33×26 mm, under the 70% density ceiling", () => {
+test("the logger's smallest board, by placement: every part fits on 34×27 mm, under the 70% density ceiling", () => {
 	const min = minimumBoard(logger())!
 	// The module's antenna hangs past the edge, so only its pad area takes board space.
 	// 31×28 (868 mm²) since its regulator and charger sit on TI's SOT-23-5 lands, 4.2 × 3.4 mm (29 Nov 2026; was 32×27);
 	// 32×27 (864 mm²) once a part a layout leaves without a spot is placed again ahead of the others (layoutUncached);
-	// 33×26 (858 mm²) once such a part is also tried turned (30 Nov 2026).
-	assert.deepEqual([min.widthMm, min.heightMm, min.areaMm2, min.limitedBy], [33, 26, 858, "placement"])
+	// 33×26 (858 mm²) once such a part is also tried turned (30 Nov 2026); 34×27 (918 mm²) with the AHT20's 10 uF and
+	// the C3's GPIO2 strap pull-up added (BRI-173 audit, 8 Dec 2026).
+	assert.deepEqual([min.widthMm, min.heightMm, min.areaMm2, min.limitedBy], [34, 27, 918, "placement"])
 	assert.ok(min.courtyardMm2 / min.areaMm2 < 0.7, `${min.courtyardMm2} mm² of courtyards`)
 	// 33×26 no longer holds it: its 0402s at the edge are judged by their pads (copperExtent, 17 Nov 2026).
-	assert.ok(placesAll(logger(), 31, 28))
+	assert.ok(placesAll(logger(), 34, 27))
 	assert.ok(!placesAll(logger(), 33, 25), "33×25 held every part before the EN reset RC and the debug footprint (13 Nov)")
 	// 30×27 held every part before the USB-sense divider (two 0402s by the module, 9 Nov).
 	assert.ok(!placesAll(logger(), 30, 27))
@@ -41,14 +42,14 @@ test("a board over the limit with no reason wakes the architect; a recorded reas
 	assert.equal(s.values.outline!.sizeReason, undefined)
 	const v = spaceChecks(s)
 	assert.deepEqual(v.map((x) => [x.kind, x.affects[0]]), [["space-slack", "architect"]])
-	assert.match(v[0].message, /50×30 mm \(1500 mm²\), 75% over the smallest it can be \(858 mm²/)
+	assert.match(v[0].message, /50×30 mm \(1500 mm²\), 63% over the smallest it can be \(918 mm²/)
 	s.values.outline = { ...s.values.outline!, sizeReason: { kind: "engineer-size", detail: "the housing takes exactly 50 × 30 mm" } }
 	s.values.requirements = { ...s.values.requirements!, size: { widthMm: 50, heightMm: 30, exact: true } }
 	assert.deepEqual(spaceChecks(s), [])
 	const compact = logger()
-	compact.values.outline = { ...compact.values.outline!, widthMm: 33, heightMm: 28 }
-	// 924 mm² is 8% over 858: within the limit (34×27 held it until the SOT-23-5 lands, 29 Nov 2026).
-	assert.ok(924 / 858 - 1 <= SLACK_LIMIT)
+	// The smallest itself (34×27, 918 mm²): placement isn't monotonic, so 33×28 (924 mm²) leaves the AHT20's 10 uF no spot.
+	compact.values.outline = { ...compact.values.outline!, widthMm: 34, heightMm: 27 }
+	compact.values.connectors = connectorsAt(logger(), 34, 27)
 	assert.deepEqual(spaceChecks(compact), [])
 })
 
@@ -58,17 +59,18 @@ test("a size the brief gives as \"about\" is a limit: it keeps no extra room, an
 	// No requirements.size: the reason's own words say it's a limit.
 	const { size: _z, ...req } = s.values.requirements!
 	s.values.requirements = req
-	assert.match(spaceChecks(s)[0]?.message ?? "", /75% over .* is a limit, not a reason for extra room/)
+	assert.match(spaceChecks(s)[0]?.message ?? "", /63% over .* is a limit, not a reason for extra room/)
 	// With requirements.size exact false, the same.
 	s.values.requirements = { ...req, size: { widthMm: 50, heightMm: 30, exact: false } }
 	assert.equal(spaceChecks(s).length, 1)
 	// Compact and within the limit: nothing to fix.
-	s.values.outline = { ...s.values.outline!, widthMm: 33, heightMm: 28 }
+	s.values.connectors = connectorsAt(s, 34, 27)
+	s.values.outline = { ...s.values.outline!, widthMm: 34, heightMm: 27 }
 	assert.deepEqual(spaceChecks(s), [])
 	// Over the limit, turned either way: a violation even when compact.
 	s.values.requirements = { ...req, size: { widthMm: 30, heightMm: 25, exact: false } }
 	assert.match(spaceChecks(s)[0]?.message ?? "", /over the engineer's limit of 30×25 mm/)
-	s.values.requirements = { ...req, size: { widthMm: 28, heightMm: 33, exact: false } }
+	s.values.requirements = { ...req, size: { widthMm: 27, heightMm: 34, exact: false } }
 	assert.deepEqual(spaceChecks(s), [])
 })
 
@@ -125,8 +127,8 @@ test("the design facts give every designer the minimum, the slack, the limit, th
 	const s = logger()
 	s.values.outline = { ...s.values.outline!, sizeReason: { kind: "engineer-size", detail: "the housing takes exactly 50 × 30 mm" } }
 	const lines = spaceFactLines(s).join("\n")
-	assert.match(lines, /the smallest it can be is 858 mm²/)
-	assert.match(lines, /slack 75%, limit 15%, over it for a recorded reason: engineer-size/)
+	assert.match(lines, /the smallest it can be is 918 mm²/)
+	assert.match(lines, /slack 63%, limit 15%, over it for a recorded reason: engineer-size/)
 	assert.match(lines, /Priority when rules conflict: safety and manufacturability, the engineer's own words, function, usability, compactness, cost/)
 	for (const k of Object.keys(SIZE_REASONS)) assert.ok(lines.includes(k), k)
 })
@@ -250,4 +252,16 @@ test("a board size that failed to route is never offered as the smallest board a
 	// Another design (a part changed) starts clean.
 	const other = { ...s0, values: { ...s0.values, parts: s0.values.parts.slice(0, -1) } }
 	assert.deepEqual(routingFailures(other), [])
+})
+
+test("the smallest board follows a production test added later: every size it offers places the test pads too", () => {
+	// The minimum was cached on parts, connectors, pins and rails alone: after "add a production test fixture" the outline
+	// guard refused 35×30 as having no spot while offering 35×30 among the sizes that place (8 Dec 2026).
+	const s = logger()
+	const before = minimumBoard(s)!
+	const t = structuredClone(s)
+	t.values.test = { points: ["I2C_SDA", "I2C_SCL", "BUTTON", "STATUS_LED", "GND", "3V3", "VBAT"], awakeMaxMa: 240, sleepMaxUa: 18 } as never
+	const after = minimumBoard(t)!
+	assert.notEqual(after, before, "recomputed, not the cached minimum")
+	for (const sh of after.shapes) assert.ok(placesAll(t, sh.widthMm, sh.heightMm), `${sh.widthMm}×${sh.heightMm} places with the test pads`)
 })

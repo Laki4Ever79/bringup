@@ -7,6 +7,7 @@
 //   firmware/  the built firmware and how to flash it
 //   assembly.md, bringup.md (bench bring-up), README.md (totals and what's missing)
 import { MAINS_SAFETY } from "../cnc/parts-list.ts"
+import { orderName } from "../tools/order-name.ts"
 import { PRODUCT } from "../brand/names.js"
 import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs"
 import { basename, dirname, join, resolve } from "node:path"
@@ -18,9 +19,10 @@ import { exportFab } from "../tools/fab.ts"
 import { buildChassis } from "../tools/chassis.ts"
 import { buildFirmware } from "../tools/firmware.ts"
 import { loadCatalog, lookupLcsc } from "../tools/parts-search.ts"
-import { jlcSwaps, type JlcClass } from "./jlc-swaps.ts"
+import { jlcSwaps, type JlcClass, type JlcSwap } from "./jlc-swaps.ts"
 import { checkRobotParts, money, priceCheckText, robotPartLines, robotPartNotes, USD_PER } from "../tools/robot-parts.ts"
 import { disclosureFor, loadAffiliateTags, tagged, type AffiliateTags, mdUrl } from "../tools/affiliate.ts"
+import { handParts, handPartsMd, type HandEntry } from "./hand-parts.ts"
 import { writeBench } from "../report.ts"
 import { armPictures, assemblyPictures, casePictures } from "./assembly-pictures.ts"
 import { buildEnclosure, enclosureSpec } from "../tools/enclosure.ts"
@@ -33,6 +35,7 @@ import { defaultCheckCatalog } from "../mechanics/checks.ts"
 
 export { JLC, jlcEstimate, type JlcEstimate } from "./jlc.ts"
 import { csvRows, JLC, jlcEstimate, type JlcEstimate } from "./jlc.ts"
+import { lifecycleOf, lifecycleText } from "../contract/part-unverified.ts"
 
 export interface PackageResult {
 	dir: string
@@ -106,7 +109,7 @@ export async function buildPackage(env: Env, s: ContractSnapshot, outDir: string
 		if (live.stock !== null && live.stock < l.refs.length) outOfStock.push(`${l.mpn} (${l.lcsc}): ${live.stock} in stock, ${l.refs.length} needed`)
 		if (live.priceUsd === null) unpriced.push(`${l.mpn} (${l.lcsc})`)
 	}
-	const unbought = (s.values.parts ?? []).filter((p) => !p.lcsc)
+	const unbought = handParts(s.values.parts ?? [], loadCatalog(opts.root) as unknown as HandEntry[])
 	const boardUsd = priced.some((p) => p.unit !== null) ? priced.reduce((t, p) => t + (p.unit ?? 0) * p.refs.length, 0) : null
 	// The JLCPCB order: every assembled part's pads are its solder joints (the built board's part pins).
 	const assembledRefs = new Set(priced.flatMap((p) => p.refs))
@@ -118,7 +121,7 @@ export async function buildPackage(env: Env, s: ContractSnapshot, outDir: string
 		const live = await lookupLcsc(c.lcsc)
 		if (typeof live.basic === "boolean") classes.set(c.lcsc, { basic: live.basic, preferred: live.preferred === true })
 	}
-	const cheaper = jlcSwaps(s, (lcsc) => classes.get(lcsc) ?? null, { root: opts.root, feeUsd: JLC.extendedUsd })
+	const cheaper = jlcSwaps(s, (lcsc) => classes.get(lcsc) ?? null, { root: opts.root, feeUsd: jlc?.held ? null : JLC.extendedUsd })
 	const robot = s.values.mechanics || s.values.arm || s.values.cnc ? await checkRobotParts(robotPartLines(s), { live: true }) : null
 	for (const l of robot?.lines ?? []) {
 		if (l.status === "out of stock" || l.status === "discontinued" || l.status === "backorder") outOfStock.push(`${l.item} ${l.mpn}: ${l.status}`)
@@ -228,9 +231,11 @@ export async function buildPackage(env: Env, s: ContractSnapshot, outDir: string
 		"",
 		"| Refs | Part | LCSC | JLC class | JLC fee | In stock | Unit | Line |",
 		"|---|---|---|---|---|---|---|---|",
-		...priced.map((p) => `| ${p.refs.join(" ")} | ${p.mpn} | ${p.lcsc} | ${p.cls} | ${p.extended ? `$${JLC.extendedUsd} feeder` : p.cls === "?" ? "?" : "none"} | ${p.stock ?? "?"} | ${usd(p.unit)} | ${usd(p.unit === null ? null : p.unit * p.refs.length)} |`),
+		...priced.map((p) => `| ${p.refs.join(" ")} | ${orderName(p.mpn, p.lcsc)}${lifecycleMark(p)} | ${p.lcsc} | ${p.cls} | ${jlcFeeCell(p.extended, p.cls, !!jlc?.held)} | ${p.stock ?? "?"} | ${usd(p.unit)} | ${usd(p.unit === null ? null : p.unit * p.refs.length)} |`),
+		...lifecycleMd(priced),
 		"",
-		`Parts total: ${usd(boardUsd)} per board (LCSC unit prices).`,
+		// A total always carries its unpriced count (lead-6's G3 audit: a total moved by $313 in a day with no design change).
+		`Parts total: ${usd(boardUsd)} per board (LCSC list prices, an estimate)${priced.some((p) => p.unit === null) ? `, plus ${priced.filter((p) => p.unit === null).length} of ${priced.length} parts unpriced (the README's "Not priced")` : ""}.`,
 		...(jlc?.held ? ["", "## JLCPCB order", "", `No estimate: ${jlc.held} (JLCPCB's published prices aren't used while its terms forbid it). Its quote at upload is the price; assumes ${JLC.assembled} assembled boards out of 5 made.`] : []),
 		...(jlc && !jlc.held ? ["", "## JLCPCB order (an ESTIMATE from JLC's published rules, checked 16 Nov 2026; its quote at upload is the real number)", "", "| Line | Cost |", "|---|---|",
 			`| 5 bare boards (${board!.layers === 4 ? "4" : "2"}-layer, ${board!.widthMm} × ${board!.heightMm} mm) | ${jlc.pcbUsd !== null ? usd(jlc.pcbUsd) : board!.layers === 4 ? `4 layers (${board!.layersReason?.detail ?? "the wide rails on a power layer"}): JLC's quote at upload (no published 4-layer price for 5 boards)` : "over 100 × 100 mm: quote"} |`,
@@ -243,10 +248,10 @@ export async function buildPackage(env: Env, s: ContractSnapshot, outDir: string
 		"",
 		"## Cheaper at JLCPCB (each swap tried on the design's checks; nothing changed here)",
 		"",
-		...(cheaper.swaps.length ? cheaper.swaps.map((w) => `- **${w.ref}: ${w.from} → ${w.to} (${w.toLcsc})**, saves $${w.savesUsd.toFixed(2)}: ${w.why}`) : ["- No swap passes the design's checks."]),
+		...(cheaper.swaps.length ? cheaper.swaps.map(swapLine) : ["- No swap passes the design's checks."]),
 		...cheaper.stays.map((x) => `- ${x.ref} ${x.mpn} stays extended: ${x.reason}`),
-		...(jlc && jlc.totalUsd !== null && cheaper.swaps.length ? ["", `With the swaps: ${jlc.extended.length - cheaper.swaps.length} extended parts, JLCPCB total ${usd(Math.round((jlc.totalUsd - cheaper.swaps.reduce((t, w) => t + w.savesUsd, 0)) * 100) / 100)} (from ${usd(jlc.totalUsd)}).`] : []),
-		...(unbought.length ? ["", `Not assembled by JLCPCB (no LCSC number): ${unbought.map((p) => `${p.ref} ${p.mpn}`).join(", ")}: bought and soldered by hand.`] : []),
+		...(jlc && jlc.totalUsd !== null && cheaper.swaps.length ? ["", `With the swaps: ${jlc.extended.length - cheaper.swaps.length} extended parts, JLCPCB total ${usd(Math.round((jlc.totalUsd - cheaper.swaps.reduce((t, w) => t + (w.savesUsd ?? 0), 0)) * 100) / 100)} (from ${usd(jlc.totalUsd)}).`] : []),
+		...handPartsMd(unbought),
 		"",
 		...boughtPartsMd(robot),
 		...(s.values.mechanics ? robotPartNotes(s).map((n) => `- Not covered yet: ${n}`) : []),
@@ -258,6 +263,19 @@ export async function buildPackage(env: Env, s: ContractSnapshot, outDir: string
 	return result
 }
 
+// parts.md: a board part its maker marks NRND or EOL (catalog/parts.json lifecycle), a mark beside the part and one line
+// under the table, so the designer sees it, not only the buyer (lead-2, 8 Dec 2026). A notice: never a swap, never a hold.
+export const lifecycleMark = (p: { mpn: string; lcsc: string }) => {
+	const l = lifecycleOf(p)
+	return l ? ` (${l.status}: see below)` : ""
+}
+export function lifecycleMd(parts: readonly { mpn: string; lcsc: string; refs: string[] }[]): string[] {
+	return parts.flatMap((p) => {
+		const l = lifecycleOf(p)
+		return l ? ["", `${p.refs.join(" ")} ${orderName(p.mpn, p.lcsc)}: ${lifecycleText(l, p.mpn)}. A notice: it is still sold, order it as designed.`] : []
+	})
+}
+
 // parts.md's bought robot parts: every line robotPartLines lists for the design (a rover's mechanics, an arm's servos
 // and brick, or both), its shop and what the shop said.
 // The chosen part's shop link carries the user's affiliate tags (tools/affiliate.ts) when their settings name any, with
@@ -265,6 +283,12 @@ export async function buildPackage(env: Env, s: ContractSnapshot, outDir: string
 // A stepper machine's lines (src/cnc/parts-list.ts) add who chose each part and why, and the best-or-alternative choice
 // (the user, 30 Nov 2026): the best pick's line, then each alternative with what it gives up; a best pick that can't be
 // had now names the alternative to order now, or to wait, and the order gets both totals.
+// parts.md's JLC fee cell and swap line: while JLCPCB is held no dollar figure is shown, only the rule (lead-2, 8 Dec 2026:
+// "No dollar figure shown anywhere while JLCPCB is held; basic-over-extended stays as a rule").
+export const jlcFeeCell = (extended: boolean, cls: string, held: boolean): string =>
+	extended ? (held ? "a feeder fee (JLCPCB's quote)" : `$${JLC.extendedUsd} feeder`) : cls === "?" ? "?" : "none"
+export const swapLine = (w: JlcSwap): string =>
+	`- **${w.ref}: ${w.from} → ${w.to} (${w.toLcsc})**, saves ${w.savesUsd === null ? "one extended part's feeder fee" : `$${w.savesUsd.toFixed(2)}`}: ${w.why}`
 export function boughtPartsMd(robot: Awaited<ReturnType<typeof checkRobotParts>> | null, tags: AffiliateTags = loadAffiliateTags()): string[] {
 	const lines = robot?.lines ?? []
 	const link = (supplier: string | null, url: string | null, tag = true) => (url ? `[${supplier}](${mdUrl(tag ? tagged(url, tags) : url)})` : (supplier ?? "?"))
@@ -363,7 +387,7 @@ export function assemblyOrder(s: ContractSnapshot, stls: string[], scripted = fa
 	const steps = [
 		"Order the board from JLCPCB with the files in fab/ (gerbers zip, BOM, CPL; assembly on, top side). It arrives with its SMD parts on.",
 		...(parts.some((p) => !p.lcsc) ? [`Solder the hand-placed parts (no LCSC number): ${parts.filter((p) => !p.lcsc).map((p) => `${p.ref} ${p.mpn}`).join(", ")}.`] : []),
-		"Before anything else is connected: bench bring-up steps 1-3 in bringup.md (power, flash, self-test) on the bare board over USB-C.",
+		"Before anything else is connected: bringup.md's steps on the bare board over USB-C, from the look-over through the console (shorts, USB power, rails, flash).",
 	]
 	if (m) {
 		steps.push(
@@ -375,7 +399,8 @@ export function assemblyOrder(s: ContractSnapshot, stls: string[], scripted = fa
 			`Mount the distance sensor (${m.sensor.module}) on the front bracket and plug it into ${m.sensor.connector}.`,
 			...(m.safety?.estop ? [`Fit the emergency stop (${m.safety.estop.part}) in its deck and plug it into ${m.safety.estop.connector}: it breaks the motors' supply.`] : []),
 			...(m.safety?.start ? [`Plug the start cord into ${m.safety.start.connector}.`] : []),
-			"Plug the battery in last, wheels off the floor, and run the rest of bringup.md (motors, encoders, sensor, then a first drive).",
+			// Only what bringup.md has: its battery steps (polarity first). It holds no motor or encoder test (rover-1 walk, 8 Dec).
+			"Plug the battery in last, wheels off the floor: bringup.md's battery steps, the polarity check first. Then let the firmware start and watch both wheels before a first drive on the floor.",
 		)
 	}
 	// A plain product's case (printed/case.stl, lid.stl).
@@ -418,7 +443,7 @@ export function assemblyOrder(s: ContractSnapshot, stls: string[], scripted = fa
 	return ["# Assembly order", "", ...(scripted ? [SCRIPTED_BANNER, ""] : []), ...steps.map((t, i) => `${i + 1}. ${t}`), ""].join("\n")
 }
 
-function readme(s: ContractSnapshot, r: PackageResult, fabOk: boolean, stls: string[], fw: boolean): string {
+export function readme(s: ContractSnapshot, r: PackageResult, fabOk: boolean, stls: string[], fw: boolean): string {
 	// One total: the JLCPCB order (estimate) plus the robot parts a shop priced; without the estimate, the board's parts.
 	const boardSide = r.jlc?.totalUsd ?? r.boardUsd
 	const total = boardSide !== null || r.robotUsd !== null ? Math.round(((boardSide ?? 0) + (r.robotUsd ?? 0)) * 100) / 100 : null
@@ -439,7 +464,7 @@ function readme(s: ContractSnapshot, r: PackageResult, fabOk: boolean, stls: str
 		`| Assembly order | assembly.md | ${r.pictures?.files.length ? `with ${r.pictures.files.length} pictures (assembly/)` : r.pictures?.note ?? ""} |`,
 		"| Bench bring-up | bringup.md | |",
 		"",
-		`**Total: ${usd(total)}** = the JLCPCB order ${r.jlc?.totalUsd !== null && r.jlc ? `${usd(r.jlc.totalUsd)} (an estimate from JLC's published rules: 5 boards, 2 assembled; parts.md has the lines)` : `parts ${usd(r.boardUsd)} (no JLC estimate)`} + robot parts ${usd(r.robotUsd)}. Shipping, tax and filament are on top${r.unpriced.length ? `; ${r.unpriced.length} line(s) below have no price yet` : ""}.`,
+		`**Total: ${usd(total)}** = ${r.jlc?.totalUsd !== null && r.jlc ? `the JLCPCB order ${usd(r.jlc.totalUsd)} (an estimate from JLC's published rules: 5 boards, 2 assembled; parts.md has the lines)` : `board parts at LCSC list prices (an estimate) ${usd(r.boardUsd)}${r.jlc?.held ? "" : " (no JLC estimate)"}`} + robot parts ${usd(r.robotUsd)}.${r.jlc?.held ? " JLCPCB's fabrication, assembly and its own part prices are not included: its quote at upload gives them." : ""} Shipping, tax and filament are on top${r.unpriced.length ? `; plus ${r.unpriced.length} unpriced line(s), listed under "Not priced"` : ""}.`,
 		"",
 		...howToOrder(r),
 		...(r.missing.length ? ["## Missing", "", ...r.missing.map((m) => `- ${m}`), ""] : []),

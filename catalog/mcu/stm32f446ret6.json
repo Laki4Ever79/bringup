@@ -1041,7 +1041,7 @@
 	],
 	"priceUsd": {
 		"qty": 100,
-		"usd": 8.43,
-		"source": "LCSC C69336 $11.46 @1, $8.43 @100, 288 in stock, JLCPCB Extended (jlcpcb.com parts API, 14 Nov 2026)"
+		"usd": 7.3375,
+		"source": "LCSC's page (https://www.lcsc.com/product-detail/C69336.html), one read 7 Dec 2026: STM32F446RET6 $10.0737 @1, $7.3375 @100 (the step from 100), 1,000 in stock"
 	}
 }

@@ -28,13 +28,13 @@ import { defaultCheckCatalog, type CheckCatalog } from "../mechanics/checks.ts"
 import { byMpn, loadMechCatalog } from "../mechanics/catalog.ts"
 import { cncPartLines, pickOptions } from "../cnc/parts-list.ts"
 import { laidOut, solveChassis } from "../mechanics/solve.ts"
-import { armTargetsFromBrief } from "../mechanics/brief.ts"
+import { armTargetsFromBrief, motionFromBrief as briefTargets } from "../mechanics/brief.ts"
 import type { ArmSpec } from "../arm/types.ts"
 import { armInputNet } from "../contract/power-auto.ts"
 import { mustHavesFromBrief } from "../contract/must-haves.ts"
 import { pinIndex } from "../mcu/pins.ts"
 
-// The logger design the mock agents produce: ESP32-C3, SHT40 over I2C, USB-C power, LDO, LED.
+// The logger design the mock agents produce: ESP32-C3, AHT20 over I2C, USB-C power, LDO, LED.
 export const LOGGER_DESIGN: Omit<ContractValues, "parts" | "behavior" | "model" | "test" | "case" | "connectivity" | "links" | "motion" | "mechanics"> & { parts: ContractValues["parts"] } = {
 	// ESP32-C3 deep sleep about 10 µA; every 5 min it wakes for a 30 ms reading and a 300 ms BLE advertising burst at
 	// about 25 mA. Average: 25 mA × 330 ms / 300 s + 10 µA = 37.5 µA, before the LDO's own quiescent current.
@@ -56,7 +56,7 @@ export const LOGGER_DESIGN: Omit<ContractValues, "parts" | "behavior" | "model" 
 	],
 	parts: [
 		{ ref: "U1", role: "mcu", mpn: "ESP32-C3-MINI-1", lcsc: "C2838502", footprint: "esp32_c3_mini_1", pins: ["GPIO0", "GPIO1", "GPIO2", "GPIO3", "GPIO4", "GPIO5", "GPIO6", "GPIO7", "GPIO8", "GPIO9", "GPIO10", "GPIO18", "GPIO19", "EN", "3V3", "GND"], reason: "A BLE module, so a phone reads the latest reading and the history; its 4 MB flash holds the history and its native USB flashes it" },
-		{ ref: "U2", role: "sensor", mpn: "SHT40-AD1B-R2", lcsc: "C2909890", footprint: "sht4x_dfn4", pins: ["SDA", "SCL", "VDD", "VSS"], reason: "Measures temperature and humidity over I2C: ±0.2 °C and ±1.8 %RH typical, inside the ±0.2 °C and ±2 %RH asked for" },
+		{ ref: "U2", role: "sensor", mpn: "AHT20", lcsc: "C2757850", footprint: "aht20_dfn6", pins: ["NC_1", "VDD", "SCL", "SDA", "GND", "NC_6"], reason: "Measures temperature and humidity over I2C: ±0.3 °C and ±2 %RH typical, and LCSC lists it for assembly (the SHT40 it replaces no longer is, 8 Dec 2026)" },
 		{ ref: "U3", role: "ldo", mpn: "RT9080-33GJ5", lcsc: "C841192", footprint: "sot23_5_dbv", pins: ["VIN", "GND", "EN", "NC", "VOUT"], reason: "A 2 µA quiescent regulator for the 3.3 V rail, so one Li-ion cell lasts the 6 months asked for; rated for the module's 0.5 A" },
 		{ ref: "U4", role: "charger", mpn: "TP4054-42-SOT25R", lcsc: "C32574", footprint: "sot23_5_dbv", pins: ["CHRG", "GND", "BAT", "VCC", "PROG"], reason: "Charges the single Li-ion cell from the USB-C port's VBUS" },
 		{ ref: "J1", role: "usb-c", mpn: "TYPE-C-31-M-12", lcsc: "C165948", footprint: "usbcmidmount", pins: ["VBUS", "GND", "CC1", "CC2", "DP", "DN"], reason: "One ordinary USB-C port for charging and flashing, so no special cable is needed" },
@@ -139,8 +139,8 @@ function chipPart(id: string, ref = "U1") {
 
 // The third scripted design, for a brief that names an STM32 (briefs/logger-stm32.md): the logger on an STM32G031K8, a
 // chip without a radio, so the readings stay in its history (read out over its console or SWD). Its pins come from the
-// chip's profile: the SHT40 on I2C1 (PB7 = 23, PB6 = 22). Sleep in Stop 1 about 3.7 µA (DS12992 Table 29) plus the
-// sensor's idle; every 5 min an 80 ms wake at about 15 mA (5.2 mA core, the SHT40 measuring, the LED blink):
+// chip's profile: the AHT20 on I2C1 (PB7 = 23, PB6 = 22). Sleep in Stop 1 about 3.7 µA (DS12992 Table 29) plus the
+// sensor's idle; every 5 min an 80 ms wake at about 15 mA (5.2 mA core, the sensor measuring, the LED blink):
 // 15 mA × 80 ms / 300 s + 5 µA ≈ 9 µA average, before the LDO's own quiescent current.
 export const STM32_LOGGER_DESIGN: typeof LOGGER_DESIGN = {
 	requirements: {
@@ -238,8 +238,12 @@ export const CNC_DESIGN: typeof LOGGER_DESIGN = {
 		...CNC_MOTORS.map((m) => cncDriver(m.driver)),
 		// The brick's input: the Mini-Fit 2x3 header (27 A) for the GST280A24-C6P, the printer's brick (BRI-145, lead-2's
 		// choice (a), 6 Dec 2026: the GST160A's stock plug ends in a 7.5 A adapter and the 8 A barrel jack, under the 10 A
-		// it delivers continuously; one input design for both machines). Its VIN pins on the motors' rail.
-		catalogPart("DLL-5566-6A", "J2", { VIN: "VMOT", VIN_2: "VMOT", VIN_3: "VMOT", GND: "GND", GND_2: "GND", GND_3: "GND" }),
+		// it delivers continuously; one input design for both machines). Its VIN pins on their own net, into the input fuse.
+		catalogPart("DLL-5566-6A", "J2", { VIN: "@VIN_RAW", VIN_2: "@VIN_RAW", VIN_3: "@VIN_RAW", GND: "GND", GND_2: "GND", GND_3: "GND" }),
+		// The input fuse right behind the connector (BRI-145, lead-2: users swap bricks; the fuse is what stops a bigger
+		// supply): Littelfuse 0997020.WXN, 20 A, in a Keystone 3568 holder JLCPCB solders (lead-6's audit, 6 Dec 2026). Each
+		// clip's two legs on one net: IN and IN_2 the connector's, OUT and OUT_2 the motors' rail.
+		catalogPart("0997020.WXN", "F2", { IN: "@VIN_RAW", IN_2: "@VIN_RAW", OUT: "VMOT", OUT_2: "VMOT" }),
 		// Each motor's plug, its pins on the driver's output nets (catalog TMC2209-LA nets, src/cnc/board.ts).
 		...CNC_MOTORS.map((m) => catalogPart("B4B-XH-A(LF)(SN)", m.plug, { A1: `@${m.label}_A1`, A2: `@${m.label}_A2`, B1: `@${m.label}_B1`, B2: `@${m.label}_B2` })),
 		// The spindle switch (gap 6): the AHCT gate driver (its support: gate resistor, pull-down, flyback; catalog), the
@@ -291,7 +295,7 @@ const isStm32 = () => /\bSTM32\b/.test(state().contract.get("requirements")?.sum
 
 // The scripted rover (briefs/rover.md, docs/mechanics.md): the logger's board without its case, plus a DRV8833 driving
 // two Pololu 100:1 micro gearmotors from the cell (JM1 left, JM2 right), and a JST SH plug (JT1) for the VL53L0X
-// breakout standing at the chassis front, on the I2C bus with the SHT40 payload sensor. Always awake while driving:
+// breakout standing at the chassis front, on the I2C bus with the AHT20 payload sensor. Always awake while driving:
 // about 25 mA for the MCU with BLE advertising plus 19 mA for the VL53L0X ranging (ST datasheet Table 8) ≈ 45 mA
 // average; the cell's runtime is the mechanics check's, not a battery-life target.
 const ROVER_PINS = [
@@ -302,21 +306,24 @@ const ROVER_PINS = [
 	{ signal: "MOT_BIN1", gpio: 6, partRef: "U5", partPin: "BIN1" },
 	{ signal: "MOT_BIN2", gpio: 7, partRef: "U5", partPin: "BIN2" },
 ]
-export const ROVER_MOTION: ContractValues["motion"] = { speedMps: 0.3, runtimeMin: 30, edgeMm: 3, maxSlopeDeg: 5, stopBeforeWallMm: 150, payloadG: 20, maxSizeMm: [150, 120], maxMassG: 500 }
+export const ROVER_MOTION: ContractValues["motion"] = { speedMps: 0.3, runtimeMin: 30, edgeMm: 5, maxSlopeDeg: 5, stopBeforeWallMm: 150, payloadG: 20, maxSizeMm: [150, 120], maxMassG: 500 }
 export const ROVER_MECHANICS: ContractValues["mechanics"] = {
-	// 80 mm wheels and a 38 mm caster. The brief's edge is 3 mm (floor seams, tile and rug edges), not 1 cm: the caster
-	// carries about 43 % of the weight (its own 71 g, the plate and the board sit behind the axle); from rest the
-	// simulation pushes it up 1 cm only under about 28 % (the mech-climb check: 21 %). At cruise its momentum carries it
-	// over 1 cm, but a rover that stops on such an edge stays there (docs/mechanics.md). Door thresholds are out of scope.
-	drive: { kind: "differential", motor: "POLOLU-2367 100:1 MP 6V", wheel: "POLOLU-1430 wheel 80x10 mm", caster: "TENTE 1430POI038P60-46x38 swivel caster 38 mm", trackMm: 110, wheelbaseMm: 90, axleXMm: 40 },
+	// 80 mm wheels and TENTE's 40 mm Stylea castor (50 g) on a printed 10 mm riser. The brief's edge is 5 mm (floor
+	// seams, tile and rug edges; the user, 9 Dec 2026, for the recorded rover-1). The 38 mm plate caster (71 g) climbed
+	// 4.8 mm at best, so 5 mm failed on every layout; the lighter castor and the plate 3.5 mm lower (the riser lets it sit
+	// where the motors' printed cradles allow) put 34 % of the weight on it: from rest it climbs 5.6 mm with the check's
+	// margin, the tipping margin 12.4 mm (the solver's layout, its tighter margin widest). At cruise its momentum carries it over
+	// more, but a rover that stops on a higher edge stays there (docs/mechanics.md). Door thresholds are out of scope.
+	drive: { kind: "differential", motor: "POLOLU-2367 100:1 MP 6V", wheel: "POLOLU-1430 wheel 80x10 mm", caster: "TENTE 5920PJI040L51-10 Stylea swivel castor 40 mm", trackMm: 110, wheelbaseMm: 85, axleXMm: 30 },
 	battery: { pack: "ADAFRUIT-2011 LP-803860 2000 mAh", at: { xMm: 40, yMm: 0 } },
-	sensor: { module: "ADAFRUIT-3317 VL53L0X breakout (STEMMA QT)", at: { xMm: 73.6, yMm: 0, zMm: 66 }, connector: "JT1" },
-	// The plate's underside at the caster's 50.5 mm (the motors' brackets drop 10.5 mm to the 40 mm axle). Within the
+	sensor: { module: "ADAFRUIT-3317 VL53L0X breakout (STEMMA QT)", at: { xMm: 73.6, yMm: 0, zMm: 64.7 }, connector: "JT1" },
+	// The plate's underside at 47 mm, the lowest the motors' printed cradles allow (half the 10 mm body and a 2 mm wall
+	// over the 40 mm axle), the castor's 12 mm riser making up its 35 mm. Within the
 	// brief's 150 × 120 mm with the wheels: a 110 mm track and 10 mm wheels leave a 96 mm plate (the layout solver's
 	// answer for these parts; the old 150 × 110 plate on a 130 mm track was 140 mm wide and was laid out again each run).
 	// The board 20 mm back, the axle at 40 and a 90 mm wheelbase (the solver's answer, 19 Nov 2026): with the board at 0
 	// its standoffs stood in the pack and the pack's front in the sensor's bracket (the interference check found both).
-	chassis: { plateMm: [150, 96], thicknessMm: 3, material: "PLA", clearanceMm: 50.5, boards: [{ name: "main", at: { xMm: -20, yMm: 0 }, rotDeg: 0 }] },
+	chassis: { plateMm: [150, 96], thicknessMm: 3, material: "PLA", clearanceMm: 47, boards: [{ name: "main", at: { xMm: -20, yMm: 0 }, rotDeg: 0 }] },
 }
 export const ROVER_BOARD = {
 	requirements: { summary: "indoor rover that avoids walls and carries a temperature and humidity sensor", peripherals: ["i2c-sensor", "usb-c", "status-led", "motors", "distance-sensor"], batteryLifeDays: null, enclosure: "none" as const },
@@ -410,12 +417,13 @@ export const EUROBOT_BOARD = {
 		{ ref: "JV2", role: "servo", mpn: "PZ254V-11-03P", lcsc: "C492402", footprint: "pinrow3", pins: ["SIG", "V5", "GND"], reason: "The plug for servo 2, driven from U7 channel 1" },
 		{ ref: "JM3", role: "connector", mpn: "SM06B-SRSS-TB(LF)(SN)", lcsc: "C160405", footprint: "jst6_sh", pins: ["GND", "ENCB", "ENCA", "VCC", "M2", "M1"], reason: "The spare motor's plug, the same 6-pin plug as the drive motors" },
 		// The 2S pack ends in an XT60: the battery plug is the XT60PW-M that mates it, as the contract tools make it (power-auto.ts).
-		...ROVER_BOARD.parts.map((p) => (p.role === "battery" ? { ...p, mpn: "XT60PW-M", lcsc: "C98732", footprint: "xt60pw_m", pins: ["GND", "VBAT"], reason: "The 2S pack's XT60 mates it directly: 30 A, where a JST PH carries 2 A (two servos at stall: 5.07 A)" } : p)).map((p) => (p.ref === "JM1" || p.ref === "JM2" ? { ...p, mpn: "SM06B-SRSS-TB(LF)(SN)", lcsc: "C160405", footprint: "jst6_sh", pins: ["GND", "ENCB", "ENCA", "VCC", "M2", "M1"], reason: `The ${p.ref === "JM1" ? "left" : "right"} encoder gearmotor's 6-pin plug (motor and encoder), so each drive wheel is measured` } : p)),
+		...ROVER_BOARD.parts.map((p) => (p.role === "battery" ? { ...p, mpn: "XT60PW-M", lcsc: "C98732", footprint: "xt60pw_m", pins: ["GND", "VBAT"], reason: "The 2S pack's XT60 mates it directly: 35 A, where a JST PH carries 2 A (two servos at stall: 5.07 A)" } : p)).map((p) => (p.ref === "JM1" || p.ref === "JM2" ? { ...p, mpn: "SM06B-SRSS-TB(LF)(SN)", lcsc: "C160405", footprint: "jst6_sh", pins: ["GND", "ENCB", "ENCA", "VCC", "M2", "M1"], reason: `The ${p.ref === "JM1" ? "left" : "right"} encoder gearmotor's 6-pin plug (motor and encoder), so each drive wheel is measured` } : p)),
 		{ ref: "JE1", role: "estop", mpn: "B2B-XH-A(LF)(SN)", lcsc: "C158012", footprint: "pinrow2_p2.5_id1_od1.8", pins: ["VBAT", "VM"], reason: "The emergency stop's plug: its NC contact sits between the cell and the motor driver's VM, so pressing it cuts the motors' power at once" },
 		{ ref: "JS1", role: "start", mpn: "PZ254V-11-02P", lcsc: "C492401", footprint: "pinrow2", pins: ["START", "GND"], reason: "The pull-cord start's plug: it shorts START to GND until the cord is pulled" },
 	],
 	// The rules set no mass: 1500 g is this base's own target (it weighs about 1.2 kg with the beacon it must carry).
-	motion: { ...ROVER_MOTION!, maxSizeMm: [290, 290] as [number, number], maxMassG: 1500, rules: "eurobot-2026", encoders: true as const },
+	// The table is flat: the reference rover's old 3 mm edge, not rover-1's 5 (the brief names none).
+	motion: { ...ROVER_MOTION!, edgeMm: 3, maxSizeMm: [290, 290] as [number, number], maxMassG: 1500, rules: "eurobot-2026", encoders: true as const },
 	// Sized for the opponent's 400 g beacon at 430 mm (F.6) on a 70 mm printed mast at the centre (16 Nov): a 260 x 256 mm
 	// plate on a 270 mm track (280 mm with the wheels, inside the 290 mm square), the axle 75 mm ahead of centre and the
 	// caster 185 mm behind it (38 % of the weight on it), a two-cell pack and 150:1 12 V encoder gearmotors (64.8 of 72.6
@@ -524,7 +532,11 @@ export const PRINTER_DESIGN: typeof LOGGER_DESIGN = {
 		{ ...catalogPart("SN74AHCT1G125DBVR", "U12"), role: "heater-gate-driver" },
 		{ ...catalogPart("AO4354", "Q3", { S: "GND", S_2: "GND", S_3: "GND", G: "@HOTEND_GATE", D: "@HOTEND_N", D_2: "@HOTEND_N", D_3: "@HOTEND_N", D_4: "@HOTEND_N" }), role: "heater-hotend" },
 		{ ...catalogPart("AO4354", "Q4", { S: "GND", S_2: "GND", S_3: "GND", G: "@BED_GATE", D: "@BED_N", D_2: "@BED_N", D_3: "@BED_N", D_4: "@BED_N" }), role: "heater-bed" },
-		catalogPart("B2B-XH-A-E(LF)(SN)", "J4", { POS: "@VHEAT_SW", NEG: "@HOTEND_N" }),
+		// The hotend's plug on its own fused net (BRI-145 branch protection: a shorted lead stops at its fuse, not at the brick).
+		// A 10 A screw terminal (UL), not a 3 A XH: any fuse that carries the hotend's 1.67 A at 75 % is sure to open only at 5 A or
+		// more, and a fault under that can sit on the contact (lead-6's B1, 7 Dec 2026).
+		catalogPart("045102.5MRL", "F3", { IN: "@VHEAT_SW", OUT: "@HOTEND_F" }),
+		{ ...catalogPart("KF128R-5.08-2P", "J4", { POS: "@HOTEND_F", NEG: "@HOTEND_N" }), role: "hotend-plug" },
 		catalogPart("AO4409", "Q7"),
 		{ ...catalogPart("AO3400A", "Q8"), role: "heater-enable" },
 		{ ...catalogPart("AO3400A", "Q9"), role: "heater-interlock" },
@@ -535,8 +547,10 @@ export const PRINTER_DESIGN: typeof LOGGER_DESIGN = {
 		catalogPart("S2B-XH-A-1(LF)(SN)", "JT2"),
 		catalogPart("AO3400A", "Q5"),
 		catalogPart("AO3400A", "Q6"),
-		catalogPart("B2B-XH-A-BK(LF)(SN)", "JF1", { POS: "@VMOT_SW", NEG: "@FAN_HOTEND_N" }),
-		catalogPart("B2B-XH-A-BK(LF)(SN)", "JF2", { POS: "@VMOT_SW", NEG: "@FAN_PART_N" }),
+		// Both fans' plugs on one fused net off the motors' switched supply (BRI-145).
+		catalogPart("0451.800MRL", "F4", { IN: "@VMOT_SW", OUT: "@FAN_F" }),
+		catalogPart("B2B-XH-A-BK(LF)(SN)", "JF1", { POS: "@FAN_F", NEG: "@FAN_HOTEND_N" }),
+		catalogPart("B2B-XH-A-BK(LF)(SN)", "JF2", { POS: "@FAN_F", NEG: "@FAN_PART_N" }),
 	],
 	rails: CNC_DESIGN.rails!.map((r) => (r.name === "VMOT" ? { ...r, regulatorMaxMa: 11670 } : r)),
 }
@@ -610,10 +624,13 @@ export function motionFromBrief(brief: string): NonNullable<ContractValues["moti
 	if (EUROBOT.test(brief)) return EUROBOT_BOARD.motion
 	if (FOUR_WD.test(brief)) return ROVER4_BOARD.motion
 	const base = ROVER_MOTION!
+	// The edge in the brief's own words (briefs/rover-pi.md keeps 3 mm; rover-1's brief went to 5, 9 Dec 2026).
+	const edge = briefTargets(brief).edgeMm
 	const size = /(\d+(?:\.\d+)?)\s*[×x]\s*(\d+(?:\.\d+)?)\s*cm\b/.exec(brief)
 	const mass = /\bunder\s+(\d+(?:\.\d+)?)\s*(kg|g)\b/i.exec(brief)
 	return {
 		...base,
+		...(edge !== undefined ? { edgeMm: edge } : {}),
 		...(size ? { maxSizeMm: [Number(size[1]) * 10, Number(size[2]) * 10] as [number, number] } : {}),
 		...(mass ? { maxMassG: Number(mass[1]) * (mass[2].toLowerCase() === "kg" ? 1000 : 1) } : {}),
 	}
@@ -654,7 +671,10 @@ export function picksComputeMechanics(current: ContractValues["mechanics"] | und
 
 // The scripted HAT: a carrier brief (src/system/carrier.ts carrierBrief) read back into a design. Every number comes
 // from the brief, which is written from the module record, so any compute module's carrier gets its own.
-export const HAT_HEADER_MPN = "ADAFRUIT-2223"
+// The HAT's 40-pin header carries the module's whole 5 V supply on its two 5 V pins: a socket with a stated rating per
+// contact (Samtec ESQ, 5.7 A per pin), so the connector check (src/contract/connector-current.ts) can show the Pi 5's
+// 5 A under 70 % of it (lead-2, 2 Dec 2026). The ADAFRUIT-2223 it replaces states none.
+export const HAT_HEADER_MPN = "ESQ-120-14-G-D"
 // The HAT's 5 V input: a 2-pin screw terminal rated well above the module's 5 A (catalog/parts.json).
 export const HAT_INPUT_MPN = "KF301-5.0-2P"
 export interface HatBrief {
@@ -700,6 +720,7 @@ export function hatDesign(h: HatBrief) {
 	if (!input) throw new Error(`catalog/parts.json has no ${HAT_INPUT_MPN}`)
 	// The header's pins are the module's own numbers: the brief's 5 V pins carry the rail, its ground pins ground.
 	const headerNets = Object.fromEntries([...h.supply.pins.map((n) => [String(n), "5V"]), ...h.supply.ground.map((n) => [String(n), "GND"])])
+	const perContact = (header as { ratedAPerContact?: number }).ratedAPerContact
 	const and = (xs: number[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}` : String(xs[0]))
 	return {
 		requirements: { summary: `HAT for the ${h.module}: ${h.supply.volts} V from the robot's battery into its 40-pin header`, peripherals: [] as string[], batteryLifeDays: null, enclosure: "none" as const, size: { ...h.outline, exact: true } },
@@ -716,7 +737,7 @@ export function hatDesign(h: HatBrief) {
 				footprint: header.footprint,
 				pins: [...header.pins],
 				at: { xMm: h.header.xMm, yMm: h.header.yMm },
-				reason: `The ${h.module}'s 40-pin header, female, on the underside where the ${h.module}'s pins meet it: ${h.supply.volts} V in on pins ${and(h.supply.pins)}, ground on pins ${and(h.supply.ground)} (the carrier brief)`,
+				reason: `The ${h.module}'s 40-pin header, female, on the underside where the ${h.module}'s pins meet it: ${h.supply.volts} V in on pins ${and(h.supply.pins)}, ground on pins ${and(h.supply.ground)} (the carrier brief)${perContact ? `; ${h.supply.amps} A on ${h.supply.pins.length} contacts rated ${perContact} A each (catalog/parts.json) is ${Math.round((h.supply.amps / (perContact * h.supply.pins.length)) * 100)} % of what they carry` : ""}`,
 				nets: headerNets,
 			},
 			{
@@ -733,7 +754,7 @@ export function hatDesign(h: HatBrief) {
 	}
 }
 
-// "add a temperature/humidity sensor": the logger's SHT40 with its two I2C pull-ups, on the logger's I2C pins.
+// "add a temperature/humidity sensor": the logger's AHT20 with its two I2C pull-ups, on the logger's I2C pins.
 export const ADD_SENSOR_REQUEST = /add .*(temp|humid|sensor)/i
 const SENSOR_PARTS = LOGGER_DESIGN.parts.filter((p) => ["U2", "R5", "R6"].includes(p.ref))
 const SENSOR_PINS = LOGGER_DESIGN.pins.filter((p) => p.partRef === "U2")
@@ -1249,7 +1270,8 @@ export function mockScripts(): Record<string, Script> {
 				// An enclosed supply: the board's input becomes the named screw terminal (src/tools/cost.ts supply-terminal).
 				const term = /(\w+) is [^;]+; make it ([\w.-]+) \(pins VIN, GND/.exec(instruction)
 				if (stepsTaken(items) === 0 && kinds.has("supply-terminal") && term) {
-					const screw = { ...catalogPart(term[2], term[1], { VIN: "VMOT", GND: "GND" }), reason: "the enclosed supply's input: its +V/-V wires on a screw terminal" }
+					const vin = parts.find((p) => p.ref === term[1])?.nets?.VIN ?? "VMOT"
+					const screw = { ...catalogPart(term[2], term[1], { VIN: vin, GND: "GND" }), reason: "the enclosed supply's input: its +V/-V wires on a screw terminal" }
 					return propose("parts", parts.map((p) => (p.ref === term[1] ? screw : p)), `${term[1]}: ${term[2]}, the enclosed supply's screw terminal`)
 				}
 				const linkRef = /needs its connector: a part (\w+), role connector/.exec(instruction)?.[1]
@@ -1309,7 +1331,7 @@ export function mockScripts(): Record<string, Script> {
 			if (isBeacon() && (instruction.startsWith("The requirements or rails changed") || (instruction.startsWith("Change request from the engineer:") && ADD_SENSOR_REQUEST.test(instruction.split("\n")[1] ?? "")))) {
 				const value = withSwaps(ADD_SENSOR_REQUEST.test(instruction.split("\n")[1] ?? "") ? [...BEACON_DESIGN.parts, ...SENSOR_PARTS] : beaconParts())
 				const same = JSON.stringify(state().contract.get("parts")) === JSON.stringify(value)
-				return stepsTaken(items) === 0 && !same ? propose("parts", value, value.some((p) => p.role === "sensor") ? "the SHT40 temperature/humidity sensor and its I2C pull-ups" : "parts from the catalog") : say("parts chosen")
+				return stepsTaken(items) === 0 && !same ? propose("parts", value, value.some((p) => p.role === "sensor") ? "the AHT20 temperature/humidity sensor and its I2C pull-ups" : "parts from the catalog") : say("parts chosen")
 			}
 			// "placed on the board page (…): U2 (25, 27) → (30, 6) mm turned 90°; R5 (40, 20) → the layout's choice; J1
 			// left@15 → left@10 mm": the parts take their spots and turns (parts[].at) or go back to the layout's choice; the

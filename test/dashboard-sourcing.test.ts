@@ -24,11 +24,15 @@ test("sources show live stock and price where known, 'not checked' otherwise, ne
 	const r = sourcingRows(item)
 	assert.deepEqual(r.sources.map((s: any) => [s.supplier, s.stock, s.price, s.url !== null]), [
 		["LCSC/JLCPCB", "23k in stock", "$3.05", true],
-		["Digi-Key", "not checked", "not checked", true],
+		// A search link whose note says "not checked" says it once, in the note: its two columns stay empty.
+		["Digi-Key", "", "", true],
 		["Mouser", "not checked", "not checked", false],
 	])
 	assert.equal(r.sources[1].note, "search link, not checked")
 	assert.deepEqual(r.alternatives.map((a: any) => [a.mpn, a.stock, a.price]), [["ESP32-C3-WROOM-02", "out of stock", "$2.80"], ["X", "not checked", "not checked"]])
+	// A 48-pin switch written before the cap: six names and how many more.
+	const many = sourcingRows({ ref: "U1", mpn: "A", alternatives: [{ mpn: "B", changes: [`no ${Array.from({ length: 48 }, (_, i) => `P${i}`).join(", ")} pins: pins assigned to them must move`, "sleep current 5 → 8 µA"] }] })
+	assert.deepEqual(many.alternatives[0].changes, ["no P0, P1, P2, P3, P4, P5 and 42 more pins: pins assigned to them must move", "sleep current 5 → 8 µA"])
 	assert.deepEqual(sourcingRows({ ref: "R1", mpn: "0402" }), { sources: [], alternatives: [], suggestion: null }, "older bom.json without sourcing")
 })
 

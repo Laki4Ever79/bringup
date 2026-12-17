@@ -12,7 +12,9 @@ import { readableShop, shopHost } from "../src/tools/offers.ts"
 const NO_READABLE_SHOP_YET: Record<string, string> = {
 	"POLOLU-5139 100:1 MP 6V 12 CPR encoder": "The Pi Hut and Melopero don't list it; RobotShop and Core Electronics refuse; Robot Gear publishes no price",
 	"POLOLU-5219 150:1 HPCB 12V 12 CPR encoder": "The Pi Hut, Melopero and Kamami don't list it; RobotShop and Core Electronics refuse",
-	"TENTE 1430POI038P60-46x38 swivel caster 38 mm": "RS (au) refuses; Kramp's and TENTE's own product pages answer 404",
+	"POLOLU-3041 100:1 HPCB 12V": "Pololu refuses automated reads (HTTP 403); Kamami's bot check refuses too (HTTP 403, 8 Dec 2026); no way round either (lead-2)",
+	"TENTE 1430POI038P60-46x38 swivel caster 38 mm":"RS (au) refuses; Kramp's and TENTE's own product pages answer 404",
+	"TENTE 5920PJI040L51-10 Stylea swivel castor 40 mm": "no cleared shop sells it: lead-3's search (9 Dec 2026) found only RS Components, whose terms are unread; TENTE's own page lists no price. The user buys it by its orderSpec",
 	"BOTLAND-7292 swivel caster 25 mm": "only Botland, which refuses",
 	"IFUTURETECH 1in castor wheel": "only iFutureTech, which refuses",
 	"GENSACE-GEA22002S20X6 2S 2200 mAh 20C LiPo XT60": "only Gensace, which refuses",
@@ -38,14 +40,17 @@ const NO_READABLE_SHOP_YET: Record<string, string> = {
 	"MEANWELL-GST160A24-R7B 24V 6.67A 160W power supply + P1M quick adapter": "DigiKey refuses; Mouser not checked yet",
 }
 
-type Part = { mpn: string; buy?: { url?: string | null }[] }
+type Part = { mpn: string; buy?: { url?: string | null; heldHost?: string }[] }
 const catalog = JSON.parse(readFileSync("catalog/mechanics.json", "utf8")) as Record<string, unknown>
 const parts = Object.entries(catalog).flatMap(([section, v]) => (Array.isArray(v) ? (v as Part[]).map((p) => ({ section, ...p })) : []))
 
 test("every bought part has a shop link the live price check can read", () => {
 	assert.ok(parts.length > 40, `${parts.length}`)
 	const missing = parts.filter((p) => !(p.buy ?? []).some((b) => b.url && readableShop(b.url)))
-	const unexplained = missing.filter((p) => !(p.mpn in NO_READABLE_SHOP_YET))
+	// A part whose other listings are on held shops (heldHost: their terms forbid automated use, lead-6's sweep, 7 Dec 2026)
+	// is explained by those terms: the runtime drops those links (src/tools/shop-terms.ts).
+	const heldOnly = (p: Part) => (p.buy ?? []).some((b) => b.heldHost)
+	const unexplained = missing.filter((p) => !(p.mpn in NO_READABLE_SHOP_YET) && !heldOnly(p))
 	assert.deepEqual(
 		unexplained.map((p) => `${p.section}: ${p.mpn} (${(p.buy ?? []).map((b) => (b.url ? shopHost(b.url) : "no url")).join(", ") || "no link"})`),
 		[],

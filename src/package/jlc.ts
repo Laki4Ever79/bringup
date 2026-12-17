@@ -9,7 +9,10 @@ import { termsForbid } from "../tools/shop-terms.ts"
 // upload is the real number. A through-hole part JLCPCB fits by hand (its page's assemblyMode manualWeld): $0.0164 a manual
 // joint ($0.015 above 10,000 joints, $0.012 above 30,000) and one "Hand-soldering Labor" fee of $3.58 per order with hand
 // soldering (JLCPCB's price page, read 4 Dec 2026 by lead-6; "per order" is our reading of the page).
-export const JLC = { pcb5Usd: 2, pcbMaxMm: 100, setupUsd: 8.18, stencilUsd: 1.53, jointUsd: 0.0016, thtJointUsd: 0.0164, handLaborUsd: 3.58, extendedUsd: 3.07, assembled: 2, checked: "2026-12-04" }
+// While JLCPCB is held (jlcHeld) these figures are recorded 4 Dec 2026, not re-read, and never shown as money (lead-2, 8 Dec
+// 2026, on lead-6's split: "No dollar figure shown anywhere while JLCPCB is held; basic-over-extended stays as a rule; any
+// number needed internally is marked 'recorded <date>, not re-read'").
+export const JLC = { pcb5Usd: 2, pcbMaxMm: 100, setupUsd: 8.18, stencilUsd: 1.53, jointUsd: 0.0016, thtJointUsd: 0.0164, handLaborUsd: 3.58, extendedUsd: 3.07, assembled: 2, checked: "2026-12-04", recorded: "recorded 4 Dec 2026, not re-read" }
 // The manual joint rate for an order's count of hand-soldered joints (JLCPCB's tiers).
 export const thtJointRate = (joints: number) => (joints > 30000 ? 0.012 : joints > 10000 ? 0.015 : JLC.thtJointUsd)
 // held: why no JLCPCB figure is given (its terms forbid automated use: tools/shop-terms.ts, the user's BRI-147 G3 decision,

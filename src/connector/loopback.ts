@@ -7,7 +7,7 @@ import { createHash, randomBytes } from "node:crypto"
 import { createServer } from "node:http"
 import { hostname } from "node:os"
 import { STUDIO } from "../brand/names.js"
-import { cappedJson, PAIR_BODY_MAX, PUBLIC_NOTICE, safeAccount, saveToken, secureStudioUrl, TOKEN_SHAPE } from "./login.ts"
+import { cappedJson, confirmToken, PAIR_BODY_MAX, PUBLIC_NOTICE, safeAccount, saveToken, secureStudioUrl, TOKEN_SHAPE } from "./login.ts"
 import { printable } from "./safe-text.ts"
 
 // Whether a browser can open on this machine: a desktop session (Linux: an X or Wayland display), not a remote shell.
@@ -84,6 +84,7 @@ export async function loopbackLogin(url: string, open: (u: string) => void, opts
 		// Who the machine is linked to, as the person knows themselves (their GitHub login); the id stays the account.
 		const login = safeAccount(r.body.login) || undefined
 		saveToken({ url: base, token: r.body.token, account, ...(login ? { login } : {}) }, opts.path)
+		await confirmToken({ url: base, token: r.body.token, account }, f)
 		return { account, ...(login ? { login } : {}) }
 	} finally {
 		clearTimeout(timer)

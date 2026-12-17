@@ -60,11 +60,14 @@ test("the country changes the shop, never the part; parts.md shows delivery per 
 	assert.match(deliveryMd({ ...de, buyer: { country: null, from: "unknown" } }).join("\n"), /set your country \(BRINGUP_COUNTRY=DE/)
 })
 
-test("the catalog's shops (read from their pages, 30 Nov 2026): DigiKey's stated rate to Germany, a German buyer's stepper from the EU warehouse, a page that doesn't say counts as unknown", async () => {
+test("the catalog's shops (read from their pages, 30 Nov 2026): DigiKey held (no rate stored), goBILDA from the US, a German buyer's stepper from the EU warehouse, a page that doesn't say counts as unknown", async () => {
 	const { loadShops } = await import("../src/tools/buyer.ts")
 	const real = loadShops()
 	assert.ok(real.length >= 20)
-	assert.equal(shipFact("https://www.digikey.at/en/products/x", "DE", real).text, "from US; 25.00 EUR delivery; free over 75.00 EUR; crosses customs into DE: import VAT or duty may be due (UPS delivers duty paid everywhere; FedEx and DHL depend on the country)")
+	// DigiKey is held (its terms forbid automated use): its rate is no longer stored (lead-2, 7 Dec 2026), only why.
+	assert.equal(shipFact("https://www.digikey.at/en/products/x", "DE", real).text, "from US; cost not stored: the shop's terms forbid automated use (lead-2, 7 Dec 2026); crosses customs into DE: import VAT or duty may be due (UPS delivers duty paid everywhere; FedEx and DHL depend on the country)")
+	// goBILDA (read 7 Dec 2026): from the US, no international rate on its page, the buyer pays customs (lead-6's price check).
+	assert.equal(shipFact("https://www.gobilda.com/x", "DE", real).text, "from US; delivery not included, cost at checkout (the page states no international rate); crosses customs into DE: import VAT or duty may be due (the buyer pays all customs, duty and import charges on delivery); the shop's page doesn't say whether it ships to DE")
 	assert.equal(shipFact("https://www.omc-stepperonline.com/x", "DE", real).from, "DE")
 	assert.equal(shipFact("https://www.omc-stepperonline.com/x", "DE", real).customs, false)
 	assert.equal(shipFact("https://www.thepihut.com/x", "RS", real).ships, null, "the page lists GB, EU, US, CA and 'rest of world at checkout': unknown, not 'doesn't ship'")

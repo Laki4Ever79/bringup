@@ -515,8 +515,8 @@
 	"wakeAny": true,
 	"priceUsd": {
 		"qty": 1,
-		"usd": 19.12,
-		"source": "LCSC C5118826 flat $19.12, no stock shown (jlcsearch.tscircuit.com and jlcpcb.com part page, 11 Nov 2026); the E73-2G4M08S1C (C356849) is $5.95 @100 but its certification is unverified"
+		"usd": 19.0971,
+		"source": "LCSC's page (https://www.lcsc.com/product-detail/C5118826.html), one read 7 Dec 2026: MDBT50Q-1MV2 $19.0971 @1, $19.0971 @1 (the step from 1), 0 in stock"
 	},
 	"fccId": "SH6MDBT50Q",
 	"sources": [

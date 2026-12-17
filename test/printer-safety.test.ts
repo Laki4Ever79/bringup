@@ -99,8 +99,8 @@ test("P5: the hotend's plug is checked against its rating, as the bed's", () => 
 	const P = PRINTER_MACHINE as PrintSpec
 	const cat = defaultCheckCatalog()!
 	const run = (cnc: PrintSpec) => cncChecks({ ...PRINTER_DESIGN, cnc, cncTargets: PRINT_TARGETS } as ContractValues, cat).map((v) => v.message).filter((m) => /hotend draws|hotend's plug/.test(m))
-	assert.deepEqual(run(P), []) // 40 W / 24 V = 1.67 A on the XH's 3 A
-	assert.match(run({ ...P, hotend: { ...P.hotend, watts: 60 }, input: { ...P.input, volts: 12 } } as PrintSpec)[0], /hotend draws 5 A .* rated 3 A/)
+	assert.deepEqual(run(P), []) // 40 W / 24 V = 1.67 A on the screw terminal's 10 A (BRI-145: a 3 A XH can't be fused)
+	assert.match(run({ ...P, hotend: { ...P.hotend, watts: 360 }, input: { ...P.input, volts: 12 } } as PrintSpec)[0], /hotend draws 30 A .* rated 10 A/)
 })
 
 test("the bed's thermal cutoff: picked from its top temperature with the maker's holding margin; none that fits is refused", async () => {

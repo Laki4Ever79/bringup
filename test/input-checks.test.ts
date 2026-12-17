@@ -15,13 +15,18 @@ const base = defaultCheckCatalog()!
 const boardParts = base.boardParts as object[]
 // Fuses the tests name (the catalog has none until lead-6 audits real ones).
 const FUSES = [
-	{ mpn: "IN-20T", ratedA: 20, ratedDcV: 32, breakingA: 1000, timeLag: true },
-	{ mpn: "IN-20F", ratedA: 20, ratedDcV: 32, breakingA: 1000, timeLag: false },
-	{ mpn: "IN-30T", ratedA: 30, ratedDcV: 32, breakingA: 1000, timeLag: true },
-	{ mpn: "IN-NOBREAK", ratedA: 20, ratedDcV: 32, timeLag: true },
-	{ mpn: "BR-2.5", ratedA: 2.5, ratedDcV: 32 },
-	{ mpn: "BR-1", ratedA: 1, ratedDcV: 32 },
-	{ mpn: "BR-5", ratedA: 5, ratedDcV: 32 },
+	{ mpn: "IN-20T", ratedA: 20, ratedDcV: 32, breakingA: 1000, timeLag: true, mustOpenA: 27, maxOpenS: 600, i2t: 380 },
+	{ mpn: "IN-20F", ratedA: 20, ratedDcV: 32, breakingA: 1000, timeLag: false, mustOpenA: 27, maxOpenS: 600, i2t: 380 },
+	{ mpn: "IN-30T", ratedA: 30, ratedDcV: 32, breakingA: 1000, timeLag: true, mustOpenA: 40.5, maxOpenS: 600, i2t: 1130 },
+	{ mpn: "IN-NOBREAK", ratedA: 20, ratedDcV: 32, timeLag: true, mustOpenA: 27, i2t: 380 },
+	{ mpn: "IN-NOOPEN", ratedA: 20, ratedDcV: 32, breakingA: 1000, i2t: 380 },
+	{ mpn: "IN-WEAKHOLDER", ratedA: 20, ratedDcV: 32, breakingA: 1000, mustOpenA: 27, maxOpenS: 600, i2t: 380, holder: { mpn: "H-20", ratedA: 20 } },
+	{ mpn: "BR-2.5", ratedA: 2.5, ratedDcV: 32, mustOpenA: 3, breakingA: 10000, coldMohm: 28.6 },
+	{ mpn: "BR-1", ratedA: 1, ratedDcV: 32, mustOpenA: 2, breakingA: 300, coldMohm: 304.6 },
+	{ mpn: "BR-5", ratedA: 5, ratedDcV: 32, mustOpenA: 10, breakingA: 10000, coldMohm: 12.5 },
+	{ mpn: "BR-2.5-LATE", ratedA: 2.5, ratedDcV: 32, mustOpenA: 5, breakingA: 10000, coldMohm: 28.6 },
+	{ mpn: "BR-2.5-WEAK", ratedA: 2.5, ratedDcV: 32, mustOpenA: 3, breakingA: 300, coldMohm: 28.6 },
+	{ mpn: "BR-2.5-NOOPEN", ratedA: 2.5, ratedDcV: 32, breakingA: 10000, coldMohm: 28.6 },
 	{ mpn: "PTC-1.5", ratedA: 1.5, tripA: 3.5, resettable: true, ratedDcV: 32 },
 	{ mpn: "PTC-NOTRIP", ratedA: 1, resettable: true, ratedDcV: 32 },
 	{ mpn: "IN-20-LOWBREAK", ratedA: 20, ratedDcV: 32, breakingA: 10, timeLag: true },
@@ -60,7 +65,7 @@ test("the printer's draw: heaters and motors' peak 14.14 A, over the brick, so t
 test("today's printer is held: no input fuse; the hotend's and the fans' plugs with no fuse of their own; its 27 A header passes the GST280A's 15.75 A", () => {
 	const m = msgs(printer)
 	assert.equal(m.length, 3, m.join("\n"))
-	assert.match(m[0], /^input protection: the machine's input has no fuse\. .* time-lag, rated at least 15\.56 A .* at most 23\.63 A \(just above the supply's 15\.75 A sustained limit\), no more than the connector's 27 A, 30 V DC or more/)
+	assert.match(m[0], /^input protection: the machine's input has no fuse\. .* rated at least 15\.56 A .* at most 23\.63 A \(just above the supply's 15\.75 A sustained limit\), no more than the connector's 27 A, 30 V DC or more/)
 	assert.match(m[1], /^branch protection: J4 \(B2B-XH-A-E\(LF\)\(SN\)\) on VHEAT_SW: a thin-wire plug fed with no fuse of its own.* no larger than the plug's 3 A contact and at least 2\.22 A/)
 	assert.match(m[2], /^branch protection: JF1 .*, JF2 .* on VMOT_SW: a thin-wire plug fed with no fuse/)
 	assert.ok(inputChecks(printer, cat).every(isInputHold))
@@ -80,11 +85,14 @@ test("the printer protected as the rule asks passes", () => {
 })
 
 test("each wrong input fuse is named: fast-acting, no breaking capacity, over 1.5 × the limit and the connector, not in series", () => {
-	assert.ok(msgs(protectedPrinter("IN-20F")).some((x) => /F2 \(IN-20F\) is fast-acting/.test(x)))
+	// Speed is information only (lead-6, 6 Dec 2026): a fast-acting fuse is judged by its I²t, not held for its speed.
+	assert.ok(!msgs(protectedPrinter("IN-20F")).some((x) => /fast-acting/.test(x)))
+	assert.ok(msgs(protectedPrinter("IN-NOOPEN")).some((x) => /F2 \(IN-NOOPEN\) has no current it is sure to open at \(mustOpenA/.test(x)))
+	assert.ok(msgs(protectedPrinter("IN-WEAKHOLDER")).some((x) => /F2 \(IN-WEAKHOLDER\)'s holder H-20 is rated 20 A, under the 27 A the fuse may pass/.test(x)))
 	assert.ok(msgs(protectedPrinter("IN-NOBREAK")).some((x) => /F2 \(IN-NOBREAK\) has no breaking capacity \(breakingA\)/.test(x)))
 	const big = msgs(protectedPrinter("IN-30T"))
 	assert.ok(big.some((x) => /F2 \(IN-30T\), 30 A, is over 1\.5 × the supply's 15\.75 A sustained limit/.test(x)), big.join("\n"))
-	assert.ok(big.some((x) => /J2 \(DLL-5566-6A\) is rated 27 A, under the input fuse's 30 A/.test(x)), big.join("\n"))
+	assert.ok(big.some((x) => /J2 \(DLL-5566-6A\) is rated 27 A, under the input fuse's 40\.5 A, where its sheet first promises it opens \(within 600 s\)/.test(x)), big.join("\n"))
 	// On a branch of its own (its OUT not the supply rail): a part tagged input-fuse protects nothing there.
 	const off = protectedPrinter()
 	off.parts = off.parts.map((p: Part) => (p.ref === "F2" ? { ...p, nets: { IN: "VIN_RAW", OUT: "SOMEWHERE" } } : p))
@@ -97,7 +105,7 @@ test("each wrong input fuse is named: fast-acting, no breaking capacity, over 1.
 test("a branch fuse over its plug's contact is named", () => {
 	const v = protectedPrinter()
 	v.parts = v.parts.map((p: Part) => (p.ref === "F3" ? { ...p, mpn: "BR-5" } : p))
-	assert.ok(msgs(v).some((x) => /^branch protection: the branch fuse F3 \(BR-5\) on HOTEND_F is rated 5 A, over J4 .*'s 3 A contact/.test(x)))
+	assert.ok(msgs(v).some((x) => /^branch protection: the branch fuse F3 \(BR-5\) on HOTEND_F is sure to open only at 10 A \(rated 5 A\).*over J4 .*'s 3 A contact/.test(x)))
 })
 
 test("no input connector, or a supply with no overload data on record, is held, not passed (lead-6's I2)", () => {
@@ -172,4 +180,23 @@ test("N1: a branch fuse fed from a logic rail is held; N2: a part bridging a sup
 	const bypass = protectedPrinter("IN-20T", [part("R99", "resistor", "0R", { A: "@VMOT_SW", B: "@FAN_F" })])
 	assert.ok(msgs(bypass).some((x) => /^branch protection: R99 bridges a supply rail onto FAN_F, around the branch fuse F4/.test(x)), msgs(bypass).join("\n"))
 	assert.deepEqual(msgs(protectedPrinter()), [])
+})
+
+test("the audited input fuse (Littelfuse 0997020.WXN in a Keystone 3568, lead-6 6 Dec 2026), wired IN/IN_2 on VIN_RAW and OUT/OUT_2 on VMOT, passes; the header's nominal 27 A gets one warning", () => {
+	const v = protectedPrinter()
+	v.parts = v.parts.map((p: Part) => (p.ref === "F2" ? part("F2", INPUT_FUSE_ROLE, "0997020.WXN", { IN: "VIN_RAW", IN_2: "VIN_RAW", OUT: "VMOT", OUT_2: "VMOT" }) : p))
+	assert.deepEqual(msgs(v), [])
+	const w = inputChecks(v, cat).filter((x) => x.severity === "warn").map((x) => x.message)
+	assert.ok(w.some((x) => /J2 \(DLL-5566-6A\) is rated 27 A as 3 contacts × 9 A nominal; .* may let up to 27 A through it for up to 600 s/.test(x)), w.join("\n"))
+	// One leg on another net: not in series.
+	const split = { ...v, parts: v.parts.map((p: Part) => (p.ref === "F2" ? { ...p, nets: { ...p.nets, OUT_2: "ELSEWHERE" } } : p)) }
+	assert.ok(msgs(split).some((x) => /F2 \(0997020\.WXN\) isn't in series/.test(x)))
+})
+
+test("a branch fuse (lead-6's B1, B2, 7 Dec 2026): judged at the current it is sure to open at, and its breaking capacity against a short fed by the bulk capacitors through its own resistance", () => {
+	const with3 = (mpn: string) => { const v = protectedPrinter(); v.parts = v.parts.map((p: Part) => (p.ref === "F3" ? { ...p, mpn } : p)); return msgs(v) }
+	assert.deepEqual(msgs(protectedPrinter()), [])
+	assert.ok(with3("BR-2.5-LATE").some((x) => /F3 \(BR-2\.5-LATE\) on HOTEND_F is sure to open only at 5 A \(rated 2\.5 A\).*over J4 .*'s 3 A contact/.test(x)), with3("BR-2.5-LATE").join("\n"))
+	assert.ok(with3("BR-2.5-WEAK").some((x) => /breaks 300 A, under the 1049 A a short on HOTEND_F can draw \(30 V over its 28\.6 mΩ/.test(x)), with3("BR-2.5-WEAK").join("\n"))
+	assert.ok(with3("BR-2.5-NOOPEN").some((x) => /has no current it is sure to open at \(mustOpenA/.test(x)))
 })

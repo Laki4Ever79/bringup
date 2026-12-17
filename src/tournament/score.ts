@@ -40,12 +40,13 @@ function readTrace(path: string): { at: string; type: string }[] {
 		.map((l) => JSON.parse(l) as { at: string; type: string })
 }
 
-async function bomCost(snapshot: ContractSnapshot | null, fetchImpl?: typeof fetch): Promise<{ bomCostUsd: number | null; unpricedParts: number }> {
+async function bomCost(snapshot: ContractSnapshot | null, fetchImpl?: typeof fetch, gentle?: boolean): Promise<{ bomCostUsd: number | null; unpricedParts: number }> {
 	const parts = snapshot?.values.parts ?? []
 	let total = 0
 	let priced = 0
 	for (const part of parts) {
-		const live = (await searchParts(part.role, { fetch: fetchImpl })).find((c) => c.lcsc === part.lcsc)
+		// The design's own part, priced even if LCSC no longer lists it (notOrderable "keep"): a score prices what was built.
+		const live = (await searchParts(part.role, { fetch: fetchImpl, notOrderable: "keep", gentle })).find((c) => c.lcsc === part.lcsc)
 		if (live?.priceUsd != null) {
 			total += live.priceUsd
 			priced++
@@ -56,7 +57,8 @@ async function bomCost(snapshot: ContractSnapshot | null, fetchImpl?: typeof fet
 
 // Scores one finished run from what it left on disk: contract.json, report.md, trace.jsonl, plus the
 // tournament's variant.json and run.json. Missing files score as a failed run rather than throwing.
-export async function scoreRun(outDir: string, opts: { fetch?: typeof fetch } = {}): Promise<ScoreRow> {
+// gentle: false only for a test's injected fetch (gentle-get.ts: robots, pace and our name are for the real network).
+export async function scoreRun(outDir: string, opts: { fetch?: typeof fetch; gentle?: boolean } = {}): Promise<ScoreRow> {
 	const variant = readJson<{ name: string }>(join(outDir, "variant.json"))?.name ?? basename(outDir)
 	const snapshot = readJson<ContractSnapshot>(join(outDir, "contract.json"))
 	const report = existsSync(join(outDir, "report.md")) ? readFileSync(join(outDir, "report.md"), "utf8") : ""
@@ -69,7 +71,7 @@ export async function scoreRun(outDir: string, opts: { fetch?: typeof fetch } = 
 		variant,
 		settled: /^Status: settled/m.test(report),
 		violations: violations === undefined ? null : Number(violations),
-		...(await bomCost(snapshot, opts.fetch)),
+		...(await bomCost(snapshot, opts.fetch, opts.gentle)),
 		boardAreaMm2: outline ? outline.widthMm * outline.heightMm : null,
 		revisions: snapshot?.revision ?? null,
 		heldChanges: trace.filter((e) => e.type === "change.proposed").length,

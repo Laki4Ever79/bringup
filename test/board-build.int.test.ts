@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url"
 import { buildBoard } from "../src/tools/board.ts"
 import { detectEnvironment } from "../src/tools/env.ts"
 import { checkConsistency } from "../src/contract/consistency.ts"
+import { priceDesign } from "../src/tools/cost.ts"
 import { fixtureContract } from "./fixture.ts"
 import { tempDir, slow } from "./helpers.ts"
 
@@ -54,6 +55,8 @@ test("the logger board routes at every width from 45 to 70 mm", { skip: slow || 
 		[45, 50, 55, 60, 65, 70].map(async (width) => {
 			const s = fixtureContract()
 			s.values = { ...s.values, ...structuredClone(LOGGER_DESIGN), outline: { ...LOGGER_DESIGN.outline, widthMm: width, sizeReason: { kind: "engineer-size", detail: `the test sets ${width} mm wide` } } }
+			// The logger's parts replace the fixture's: priced again, as the contract tools do (cost-stale otherwise, BRI-141).
+			s.values.cost = (await priceDesign(s, { live: false }))!
 			try {
 				const board = await buildBoard(env, tempDir(), s, s.revision)
 				const v = checkConsistency(s, { board })

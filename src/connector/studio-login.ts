@@ -7,7 +7,7 @@
 // model is told only "waiting", never the code or its page. A client that can't prompt: refused, pointing to `connect`
 // in the person's own terminal. The flow runs in the MCP server's background; each call answers at once.
 import { SITE_STUDIO, STUDIO } from "../brand/names.js"
-import { login as codeLogin, openInBrowser, type PairCode, PUBLIC_NOTICE, readToken, STUDIO_URL, tokenPath } from "./login.ts"
+import { login as codeLogin, noBrowser, openInBrowser, type PairCode, PUBLIC_NOTICE, readToken, STUDIO_URL, tokenPath } from "./login.ts"
 import { hasDisplay, LoopbackTimeout, loopbackLogin } from "./loopback.ts"
 import { printable } from "./safe-text.ts"
 
@@ -102,7 +102,8 @@ export async function studioLogin(d: LoginDeps = {}): Promise<LoginStatus> {
 	}
 	const afterTimeout = promptOn && timedOut !== null && sameUrl(timedOut.url, url)
 	if (!afterTimeout && lastError && sameUrl(lastError.url, url) && now() - lastError.at < RETRY_FLOOR_MS) return { status: "failed", error: lastError.error, url }
-	if (afterTimeout || !(d.display ?? hasDisplay)()) {
+	// No browser wanted here (BRINGUP_NO_BROWSER, BROWSER=true) counts as none: nothing would open to approve.
+	if (afterTimeout || !(d.display ?? (() => hasDisplay() && !noBrowser()))()) {
 		const show = promptOn ? (d.prompt?.() ?? null) : null
 		if (!show) return { status: "failed", error: afterTimeout ? `the approve didn't come back to this machine; ask your user to run \`npx -y bringup-mcp connect\` themselves` : NO_DISPLAY, url }
 		return byCode(url, show, d)

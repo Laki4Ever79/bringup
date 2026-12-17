@@ -86,7 +86,7 @@ test("a missing critical fact switches to the next candidate, with the reason ke
 	if (r.status !== "learned") return
 	assert.equal(r.part.mpn, "BRG-AMP2")
 	assert.deepEqual(readLearned(s.root).map((p) => p.mpn), ["BRG-AMP2"])
-	assert.match(s.logs.find((l) => l.mpn === "BRG-AMP1")!.outcome, /missing critical: footprint/)
+	assert.match(s.logs.find((l) => l.mpn === "BRG-AMP1")!.outcome, /missing critical: footprint \(footprint: footprint source not permitted yet \(LCSC\/EasyEDA asked\)\)/, "an LCSC part without a footprint says EasyEDA is held")
 })
 
 test("three failures make the part unavailable, each with its reason", async () => {

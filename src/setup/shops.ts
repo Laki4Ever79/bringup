@@ -5,8 +5,9 @@
 // a database or shown to others (see KEYED_DISTRIBUTORS in src/learn/distributors.ts), so nothing a keyed API says goes
 // into run files or to Studio until the distributor approves (lead-2, 7 Dec 2026).
 import { existsSync, readFileSync } from "node:fs"
+import { join } from "node:path"
 import { homedir } from "node:os"
-import { digikey, mouser } from "../learn/distributors.ts"
+import { digikey, mouser, wipeNexarCache } from "../learn/distributors.ts"
 import { envPath, goodKey, readSecret, saveEnv } from "./ai.ts"
 import { SHOP_MPN, shopPricer } from "./shop-prices.ts"
 
@@ -18,6 +19,8 @@ export interface Shop {
 	signup: string
 	// Its terms, in one line, so the user knows where the figures go.
 	rule: string
+	// The API terms the user accepts as the licensee, said before the key is asked for (lead-6, N1).
+	terms?: string
 }
 
 export const SHOPS: Record<string, Shop> = {
@@ -26,6 +29,13 @@ export const SHOPS: Record<string, Shop> = {
 		vars: [["DIGIKEY_CLIENT_ID", "Client ID"], ["DIGIKEY_CLIENT_SECRET", "Client Secret"]],
 		signup: "https://developer.digikey.com/ : sign in, create an organisation and a Production app with Product Information, then copy its Client ID and Client Secret",
 		rule: "Your agreement with DigiKey applies: we show its figures on this machine only, named as DigiKey's, and don't save them, send them to Studio or give them to the AI",
+	},
+	nexar: {
+		label: "Nexar (Octopart)",
+		vars: [["NEXAR_CLIENT_ID", "Client ID"], ["NEXAR_CLIENT_SECRET", "Client Secret"]],
+		signup: "https://portal.nexar.com/ : sign up, create an app with the Supply scope, then copy its Client ID and Client Secret (the free plan has a small monthly part quota)",
+		terms: "https://nexar.com/api/legal",
+		rule: "Your agreement with Nexar applies: we show its figures on this machine only, with the part's Octopart link, keep each answer here at most 24 hours (~/.bringup/cache) and don't send them to Studio or give them to the AI",
 	},
 	mouser: {
 		label: "Mouser",
@@ -71,6 +81,11 @@ export async function checkShop(id: string, env: Record<string, string>, f: type
 			await digikey(env, watch)!.lookup(TEST_MPN)
 			return status === 401 || status === 403 ? "rejected" : "ok"
 		}
+		if (id === "nexar") {
+			// A working key gets a token; a part search would spend the user's monthly quota, so none is made.
+			const r = await watch("https://identity.nexar.com/connect/token", { method: "POST", signal: AbortSignal.timeout(15_000), headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ client_id: env.NEXAR_CLIENT_ID, client_secret: env.NEXAR_CLIENT_SECRET, grant_type: "client_credentials", scope: "supply.domain" }).toString() })
+			return r.ok ? "ok" : r.status === 400 || r.status === 401 || r.status === 403 ? "rejected" : "unreachable"
+		}
 		if (id === "mouser") {
 			const r = await watch(`https://api.mouser.com/api/v1/search/partnumber?apiKey=${encodeURIComponent(env.MOUSER_API_KEY)}`, { method: "POST", signal: AbortSignal.timeout(15_000), headers: { "content-type": "application/json" }, body: JSON.stringify({ SearchByPartRequest: { mouserPartNumber: TEST_MPN, partSearchOptions: "Exact" } }) })
 			// Mouser answers a bad key with 200 and an Errors list.
@@ -89,6 +104,7 @@ const USAGE = `Your own distributor API keys (they stay on this machine, in ~/.b
   npx -y bringup-mcp shops                 which shops have a key (never the key itself)
   npx -y bringup-mcp shops add digikey     add a key: asked for at a hidden prompt, checked with one lookup
   npx -y bringup-mcp shops add mouser
+  npx -y bringup-mcp shops add nexar       Octopart's data, kept here at most 24 hours
   npx -y bringup-mcp shops price <part>    live price and stock at each shop you have a key for
   npx -y bringup-mcp shops test <shop>     one lookup of ${TEST_MPN} (one request against your quota)
   npx -y bringup-mcp shops remove <shop>   forget the key
@@ -116,15 +132,16 @@ export async function shopsCli(argv: string[], o: { home?: string; fetch?: typeo
 	if (cmd === "price") {
 		const mpn = shopArg ?? ""
 		if (!SHOP_MPN.test(mpn) || rest.length) return out(USAGE), 2
-		const pricer = shopPricer(savedEnv(home), o.fetch)
+		const pricer = shopPricer(savedEnv(home), o.fetch, { cacheDir: join(home, ".bringup", "cache") })
 		if (!pricer.shops.length) return out("No shop keys yet: npx -y bringup-mcp shops add digikey (or mouser)."), 1
-		for (const p of await pricer.prices(mpn)) out(`${p.label.padEnd(8)} ${p.found ? `${p.priceUsd === null ? "price not stated" : `$${p.priceUsd}`}, ${p.stock === null ? "stock not stated" : `${p.stock} in stock`}${p.url ? `  ${p.url}` : ""}` : p.skipped ? `not asked (${p.skipped})` : "not listed"}  (from your ${p.label} API key, ${p.at})`)
+		for (const p of await pricer.prices(mpn)) out(`${p.label.padEnd(8)} ${p.found ? `${p.priceUsd === null ? "price not stated" : `$${p.priceUsd}`}, ${p.stock === null ? "stock not stated" : `${p.stock} in stock`}${p.url ? `  ${p.url}` : ""}` : p.skipped === "no answer" ? "no answer from the shop (try later)" : p.skipped ? `not asked (${p.skipped})` : "not listed"}${p.note ? ` (${p.note})` : ""}  (from your ${p.label} API key, ${p.at})`)
 		return 0
 	}
 	if (!["add", "test", "remove"].includes(cmd) || !shop || rest.length) return out(`${shopArg && !shop ? `"${shopArg}" isn't one of the shops.\n\n` : ""}${USAGE}`), 2
 	const id = shopArg.toLowerCase()
 	if (cmd === "remove") {
 		try { saveEnv({}, home, shop.vars.map(([v]) => v)) } catch (e) { return out(`Nothing was changed: ${(e as Error).message}`), 1 }
+		if (id === "nexar") wipeNexarCache(join(home, ".bringup", "cache"))
 		return out(`${shop.label}'s key is removed from this machine.`), 0
 	}
 	if (cmd === "test") {
@@ -135,6 +152,7 @@ export async function shopsCli(argv: string[], o: { home?: string; fetch?: typeo
 		return r === "ok" ? 0 : 1
 	}
 	out(`Get it at ${shop.signup}.`)
+	if (shop.terms) out(`The key is yours, under ${shop.label.split(" ")[0]}'s terms, which you accept with the shop: ${shop.terms}`)
 	const values: Record<string, string> = {}
 	for (const [v, what] of shop.vars) {
 		const k = (await (o.secret ?? readSecret)(`${shop.label} ${what}: `)).trim()

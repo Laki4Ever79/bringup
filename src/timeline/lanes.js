@@ -1,5 +1,6 @@
 import { BUILDS } from "../contract/builds.js"
 import { openViolations } from "../contract/violations.js"
+import { problemWords } from "./problems.js"
 // Lane state for the dashboard: one row per participant, updated from trace events.
 // Plain ES module whose one dependency is the builders' table (../contract/builds.js): the page imports it from
 // /lanes.js and the tests import it in Node.
@@ -108,7 +109,8 @@ function set(lanes, key, status, text, at, result = RESULT.has(status), detail) 
 
 const firstLine = (s) => String(s ?? "").split("\n")[0]
 // The first open violation's own message, in full (the tile wraps it), and how many more there are.
-const violationText = (v) => `${String(v[0].message ?? v[0].kind)}${v.length > 1 ? ` (and ${v.length - 1} more)` : ""}`
+// No message (a reader's copy: cloud/reader.ts): the kind in plain words, never its slug.
+const violationText = (v) => `${String(v[0].message ?? problemWords(v[0].kind))}${v.length > 1 ? ` (and ${v.length - 1} more)` : ""}`
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`
 
 // Applies one trace line to the lanes. Returns the keys of the lanes it changed, so the page redraws only those.

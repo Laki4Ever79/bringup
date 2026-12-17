@@ -1,7 +1,7 @@
-# Bringup-parts-check
+# Oposum-parts-check
 
-`Bringup-parts-check/1.0` is the price check in [Bringup](https://github.com/Laki4Ever79/bringup), an open-source tool
-that designs hardware. A design lists the parts to buy, each with a link to a shop's product page. When the person
+`Oposum-parts-check/1.0` is the price check in [Oposum](https://github.com/Laki4Ever79/bringup) (formerly Bringup), an
+open-source tool that designs hardware. It also reads a part maker's datasheet when a design needs a part's facts. A design lists the parts to buy, each with a link to a shop's product page. When the person
 working on the design asks for today's prices, this check opens those product pages and reads the price, stock and
 lead time the page publishes for search engines (its schema.org `Offer`).
 
@@ -21,9 +21,11 @@ lead time the page publishes for search engines (its schema.org `Offer`).
 Add this to your `robots.txt`:
 
 ```
-User-agent: Bringup-parts-check
+User-agent: Oposum-parts-check
 Disallow: /
 ```
+
+Rules written for its old name, `Bringup-parts-check`, are still obeyed.
 
 The check obeys it on its next daily read of your `robots.txt`. You can also allow some pages and disallow others; the
 check follows the usual rules (the longest matching path wins, `*` and `$` work).

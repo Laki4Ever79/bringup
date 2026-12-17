@@ -85,6 +85,24 @@ class ChassisTest(unittest.TestCase):
         caster = sorted((round(h["xMm"], 1), round(h["yMm"], 1)) for h in mounts["casterHoles"])
         self.assertEqual(caster, sorted([(-74.0, -11.5), (-46.0, -11.5), (-74.0, 11.5), (-46.0, 11.5)]))
 
+    def test_a_stem_casters_riser_hangs_from_the_plate_with_its_peg_and_no_bolt_holes(self):
+        # A furniture caster's blind hole (mechanics/riser.ts, rover-1's TENTE Stylea, 9 Dec 2026): a 10 mm boss down to
+        # the caster's top and a 10 mm peg under it, where a plate caster has its four bolt holes.
+        riser = {"heightMm": 10, "bossMm": 18, "pegMm": 10, "pegLenMm": 10}
+        base = {**SPEC, "motors": [{**m, "mount": {"kind": "cradle"}} for m in SPEC["motors"]]}
+        stem = {**base, "caster": {**SPEC["caster"], "holesMm": [], "riser": riser}}
+        part, mounts = build(stem)
+        plain, _ = build({**base, "caster": None})
+        self.assertEqual(mounts["casterHoles"], [])
+        import math
+        want = math.pi / 4 * (18 ** 2 * 10 + 10 ** 2 * 10)
+        self.assertAlmostEqual(part.volume - plain.volume, want, delta=want * 0.02)
+        self.assertAlmostEqual(part.bounding_box().min.Z, -20, delta=0.05)  # the peg's tip, under the 5 mm cradles
+        ref = next(r for r in chassis_refs(stem) if r["ref"] == "chassis#caster-mount")
+        self.assertEqual(ref["label"], "the caster's riser and peg")
+        with self.assertRaisesRegex(ChassisError, "riser"):
+            build({**stem, "caster": {**stem["caster"], "xMm": -80}})
+
     def test_the_part_spans_the_plate(self):
         part, mounts = build(SPEC)
         bb = part.bounding_box()

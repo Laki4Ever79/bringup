@@ -64,7 +64,7 @@ test("the reviewer gets each sensor's datasheet accuracy and the module's native
 	s.values = { ...s.values, ...structuredClone(LOGGER_DESIGN) }
 	const text = partFactsSection(s).join("\n")
 	assert.match(text, /^- U1 ESP32-C3-MINI-1: .*USB Serial\/JTAG .*GPIO18 \(USB_D-\) and GPIO19 \(USB_D\+\).*no USB-UART bridge/m)
-	assert.match(text, /^- U2 SHT40-AD1B-R2: typical accuracy ±1\.8 %RH and ±0\.2 °C/m)
+	assert.match(text, /^- U2 AHT20: .*typical accuracy ±2 %RH \(Table 1\) and ±0\.3 °C/m)
 	const shtc3 = catalog.find((p) => p.mpn === "SHTC3-TR-2.5KS")!
 	assert.match(shtc3.notes ?? "", /^typical accuracy ±2 %RH and ±0\.2 °C/)
 })

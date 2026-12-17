@@ -10,7 +10,7 @@ import { FREEROUTING_JAR, stackShortfall } from "../src/tools/freerouting.ts"
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { buildBoard } from "../src/tools/board.ts"
-import { slow, tempDir } from "./helpers.ts"
+import { markingTsci, slow, tempDir } from "./helpers.ts"
 import { fixtureContract } from "./fixture.ts"
 
 const printer = () => {
@@ -38,7 +38,8 @@ test("the scripted printer: 4 layers, its bed, heater supply and brick rail on t
 	const amps = heaterNetAmps(s)
 	assert.equal(amps.get("BED_N"), 6.25)
 	assert.ok(Math.abs(amps.get("HOTEND_N")! - 40 / 24) < 1e-9)
-	assert.deepEqual(heaterStack(s).map((h) => [h.net, h.widthMm, h.vias]), [["BED_N", 1.75, 7], ["BED_P", 1.75, 7], ["VHEAT_SW", 2.4, 9], ["VMOT", 2.85, 11]])
+	assert.deepEqual(heaterStack(s).map((h) => [h.net, h.widthMm, h.vias]), [["BED_N", 1.75, 7], ["BED_P", 1.75, 7], ["VHEAT_SW", 2.4, 9], ["VMOT", 2.85, 11], ["VIN_RAW", 2.85, 11]])
+	// VIN_RAW, from the brick's jack to the input fuse F2, carries VMOT's whole current (BRI-145, lead-6's F5).
 	// The regions of In2 keep the stack's width, not the 10 °C track's; the other rails keep theirs.
 	const need = planeNeed(s)
 	assert.equal(need.get("BED_N"), 1.75)
@@ -61,16 +62,16 @@ test("the vias' shortfall fails the layout, by net and pad row", () => {
 
 test("without Freerouting the printer's board is not built: no heater copper, a reason the user can act on", async () => {
 	// The free path (no jar, as BRINGUP_FREEROUTING=off): it stops before any tscircuit build, naming the nets.
-	const env = { root: "/nonexistent", tsci: "/nonexistent/tsci", kicad: null } as never
-	const t0 = Date.now()
+	const tsci = markingTsci()
+	const env = { root: "/nonexistent", tsci: tsci.bin, kicad: null } as never
 	await assert.rejects(buildBoard(env, tempDir(), printer(), 1), (e: Error) => {
-		assert.match(e.message, /heater and bed copper of this printer \(BED_N, BED_P, VHEAT_SW, VMOT\) needs the Freerouting router/)
+		assert.match(e.message, /heater and bed copper of this printer \(BED_N, BED_P, VHEAT_SW, VMOT, VIN_RAW\) needs the Freerouting router/)
 		assert.match(e.message, /would overheat/)
 		assert.match(e.message, /npm run setup/)
-		assert.match(e.message, /install Docker and rerun from a checkout$/)
+		assert.match(e.message, /npx bringup-mcp setup routing`.*then build again$/)
 		return true
 	})
-	assert.ok(Date.now() - t0 < 2000, "it ran tscircuit")
+	assert.equal(tsci.ran(), false, "it ran tscircuit")
 })
 
 test("a stacked net in pieces of In2 is one conductor only when its B.Cu corridor brings all its vias to every piece", () => {
@@ -96,7 +97,7 @@ test("with Freerouting the printer's board is Freerouting's or none: no tscircui
 	writeFileSync(join(root, FREEROUTING_JAR), "")
 	const env = { root, tsci: "/nonexistent/tsci", kicad: null } as never
 	const dir = tempDir()
-	await assert.rejects(buildBoard(env, dir, printer(), 1), /Freerouting's layout of the heater stack \(BED_N, BED_P, VHEAT_SW, VMOT\) didn't build/)
+	await assert.rejects(buildBoard(env, dir, printer(), 1), /Freerouting's layout of the heater stack \(BED_N, BED_P, VHEAT_SW, VMOT, VIN_RAW\) didn't build/)
 	const timing = JSON.parse(readFileSync(join(dir, "timing.json"), "utf8"))
 	const layouts = JSON.stringify(timing)
 	assert.match(layouts, /the heater stack, laid only by Freerouting: BED_N 6.25 A on a 1.75 mm B.Cu corridor over In2, vias every 1.3 mm/)
@@ -108,8 +109,10 @@ test("each heater corridor joins only the parts that carry its current, not the 
 	const refs = Object.fromEntries(heaterStack(s).map((h) => [h.net, [...h.refs].sort()]))
 	// Printer mock 1 (4 Dec 2026): VMOT's corridor over all 13 parts on the net walled B.Cu and In2 off, and Freerouting
 	// timed out on both builds.
-	assert.deepEqual(refs.VMOT, ["J2", "Q2", "Q7"])
-	assert.deepEqual(refs.VHEAT_SW, ["F1", "J4", "Q7"])
+	// The input fuse F2 (VIN_RAW to VMOT) and the hotend's branch fuse F3 (VHEAT_SW to the hotend's terminal, BRI-145)
+	// take the jack's and the plug's place on these nets: the corridor joins the fuse that passes the current.
+	assert.deepEqual(refs.VMOT, ["F2", "Q2", "Q7"])
+	assert.deepEqual(refs.VHEAT_SW, ["F1", "F3", "Q7"])
 	assert.deepEqual(refs.BED_N, ["J5", "Q4"])
 })
 

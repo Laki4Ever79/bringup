@@ -1,4 +1,5 @@
 import { PRODUCT } from "../brand/names.js"
+import { casterRiser, riserStressMPa } from "./riser.ts"
 import { mcuProfileOf } from "../mcu/profile.ts"
 import { armChecks } from "../arm/checks.ts"
 import { cncChecks } from "../cnc/checks.ts"
@@ -10,6 +11,7 @@ import { safetyChecks, startChecks } from "./safety.ts"
 import { resolve } from "node:path"
 import type { AgentRole, ContractSnapshot, FieldName, Part, PinAssignment as Pin } from "../contract/types.ts"
 import { loadCatalog } from "../tools/parts-search.ts"
+import { contactCapacity } from "../contract/connector-current.ts"
 import { plateLimitForBrief, blocksSensor, reachesSensorBracket, motorHalfUnder, motorUnderPlateMm, mountOnPlate, plateMaxWidthMm, wheelsRubPlate } from "../geometry/assembly-geom.js"
 import { checkBoards, withAssembly } from "./assembly.ts"
 import { byMpn, loadMechCatalog, type MechCatalog } from "./catalog.ts"
@@ -58,6 +60,7 @@ import { SERVO_STALL_A, SERVO_STALL_SOURCE, SERVO_SUPPLY_EFF } from "./servo-sta
 // A connector carrying a rail is asked for this much over its peak (the figure; over the plain rating is a violation).
 export const CONNECTOR_HEADROOM = 1.25
 export const CLIMB_MARGIN = 1.2 // the drive wheels' grip must push the caster up the edge with this margin (static; the simulation from rest climbs a little more, docs/mechanics.md)
+export const RISER_MARGIN = 3 // a printed stem-caster riser's bending stress under the layers' strength by this (riser.ts)
 export const LEVEL_TOLERANCE_MM = 3 // caster and wheels must hold the plate level within this
 
 const ROOT = resolve(import.meta.dirname, "../..")
@@ -81,15 +84,33 @@ export interface MechFigure {
 	ok: boolean
 	note?: string
 	sources?: Source[]
+	// The figure as a number, where code compares it (the caster's share of the weight, 0..1, for the layout solver).
+	amount?: number
+	// Its headroom as a fraction of its limit (0 at the limit, negative when it fails), where the layout solver weighs
+	// one check's slack against another's: the caster's load against the tipping margin.
+	margin?: number
 }
 
 // The figures behind the checks for one board's contract (empty without motion targets or a complete mechanics design).
 export function mechanicsFigures(c: ContractSnapshot): MechFigure[] {
 	const cat = defaultCheckCatalog()
+	return cat ? mechanicsFiguresWith(c, cat) : []
+}
+
+export function mechanicsFiguresWith(c: ContractSnapshot, cat: CheckCatalog): MechFigure[] {
 	const v = c.values as { motion?: MotionTargets }
 	const figures: MechFigure[] = []
-	if (cat) mechanicsCheckOver(v.motion, withAssembly(c.values), checkBoards(c), cat, figures)
+	mechanicsCheckOver(v.motion, withAssembly(c.values), checkBoards(c), cat, figures)
 	return figures
+}
+
+// The highest edge a caster of wheel radius rMm climbs from rest when it carries `share` of the weight: the drive
+// wheels push with at most mu times their load, and lifting the caster's load W takes W·√(r² − (r − h)²)/(r − h), times
+// the margin (the Caster climb check, solved for h).
+export function climbEdgeMm(rMm: number, share: number, mu: number, margin: number): number {
+	if (share <= 0) return rMm
+	const k = (mu * (1 - share)) / (margin * share)
+	return rMm - rMm / Math.sqrt(1 + k * k)
 }
 
 // The largest plate the brief's size allows, [length, width]: the wheels stand outside the plate's width, so the width
@@ -186,6 +207,7 @@ const USES: Record<string, [PartKey, string[]][]> = {
 	"Edge torque per wheel": [["motor", ["stallTorqueNm", "ratedV"]], ["wheel", ["diameterMm"]], ["pack", ["nominalV"]], ...MASSES],
 	"mech-climb": [["caster", ["wheelMm"]], ...MASSES],
 	"Caster climb": [["caster", ["wheelMm"]], ...MASSES],
+	"Caster riser": [["caster", ["heightMm", "socket"]], ...MASSES],
 	"mech-speed": [["motor", ["noLoadRpm", "stallTorqueNm", "stallA", "ratedV"]], ["wheel", ["diameterMm"]], ["pack", ["nominalV", "fullV"]], ...MASSES],
 	"Top speed": [["motor", ["noLoadRpm", "stallTorqueNm", "stallA", "ratedV"]], ["wheel", ["diameterMm"]], ["pack", ["nominalV"]], ...MASSES],
 	"Cruise duty": [["motor", ["noLoadRpm", "stallTorqueNm", "stallA", "ratedV"]], ["wheel", ["diameterMm"]], ["pack", ["fullV"]], ...MASSES],
@@ -351,7 +373,20 @@ function mechanicsCheckOverRaw(motion: MotionTargets | undefined, mech: Mechanic
 	else if (!skid && caster) {
 		const pushPerLoad = Math.sqrt(cr * cr - (cr - h) ** 2) / (cr - h)
 		const maxShare = est("floorMu") / (est("floorMu") + CLIMB_MARGIN * pushPerLoad)
-		fig("Caster climb", `${Math.round(casterShare * 100)} % of the weight`, `at most ${Math.round(maxShare * 100)} %`, casterShare <= maxShare, `${caster.wheelMm} mm caster, ${h} mm edge, ${CLIMB_MARGIN}× margin ${estNote("floorMu")}`)
+		fig("Caster climb", `${Math.round(casterShare * 100)} % of the weight`, `at most ${Math.round(maxShare * 100)} %`, casterShare <= maxShare, `${caster.wheelMm} mm caster, ${h} mm edge, ${CLIMB_MARGIN}× margin ${estNote("floorMu")}; from rest it climbs edges up to ${r1(climbEdgeMm(cr, casterShare, est("floorMu"), CLIMB_MARGIN))} mm (${r1(climbEdgeMm(cr, casterShare, est("floorMu"), 1))} mm without the margin)`)
+		figures[figures.length - 1].amount = casterShare
+		figures[figures.length - 1].margin = (maxShare - casterShare) / maxShare
+		// A stem caster's printed riser bends under the edge's push at the floor: at most what the drive wheels' grip
+		// pushes with (μ times their load), against PLA across its layers with RISER_MARGIN.
+		const riser = casterRiser(caster, mech.chassis.clearanceMm)
+		if (riser) {
+			const pushN = est("floorMu") * onWheels * massKg * G
+			const mpa = riserStressMPa(riser, caster.heightMm, pushN)
+			const limit = est("plaLayerMPa") / RISER_MARGIN
+			fig("Caster riser", `${r2(mpa)} MPa`, `at most ${r1(limit)} MPa`, mpa <= limit, `a ${riser.heightMm} mm printed riser, ø${riser.bossMm} mm, on a ø${riser.pegMm} mm peg, ${r1(riser.massG)} g; the push is the drive's grip, ${r2(pushN)} N, at the floor; ${RISER_MARGIN}× margin ${estNote("plaLayerMPa")}`)
+			if (mpa > limit)
+				push("mech-fit", `the ${d.caster}'s printed riser (${riser.heightMm} mm, ø${riser.bossMm} mm on a ø${riser.pegMm} mm peg) bends ${r2(mpa)} MPa when the wheels push the caster into an edge (${r2(pushN)} N), over ${r1(limit)} MPa (${RISER_MARGIN}× margin, ${estNote("plaLayerMPa")}): pick a taller caster, or a plate caster`)
+		}
 		if (casterShare > maxShare)
 			push("mech-climb", `the caster carries ${Math.round(casterShare * 100)} % of the weight; for the drive wheels to push its ${caster.wheelMm} mm wheel up the ${h} mm edge it may carry at most ${Math.round(maxShare * 100)} % (${CLIMB_MARGIN}× margin, ${estNote("floorMu")}): move weight (the battery) toward the axle, lengthen the wheelbase, or pick a bigger caster`)
 	}
@@ -422,9 +457,9 @@ function mechanicsCheckOverRaw(motion: MotionTargets | undefined, mech: Mechanic
 	// plug takes the pack's peak, the e-stop's plug both motors at stall, a motor plug one, a servo plug one servo's
 	// stall. The figure asks for CONNECTOR_HEADROOM over the peak; a peak over the plain rating is a violation (the
 	// Eurobot base with two servos drew 5.07 A through a 2 A JST PH battery plug).
-	const boardCat = loadCatalog(ROOT) as unknown as { mpn: string; ratedA?: number; source?: Record<string, { url: string; where: string }> }[]
-	const rated = (p: Part) => boardCat.find((c) => c.mpn === p.mpn)?.ratedA
-	const ratedSource = (p: Part) => boardCat.find((c) => c.mpn === p.mpn)?.source?.ratedA
+	// The rating as every connector's is read (src/contract/connector-current.ts contactCapacity: one contact a side here).
+	const rated = (p: Part) => contactCapacity(p.mpn, 1)?.amps
+	const ratedSource = (p: Part) => contactCapacity(p.mpn, 1)?.source
 	const conns: [Part, number, string][] = [
 		...parts.filter((p) => p.role === "battery").map((p): [Part, number, string] => [p, packNeedA, "the pack's peak"]),
 		...parts.filter((p) => p.role === "estop").map((p): [Part, number, string] => [p, n * full.stallA, `${n === 2 ? "both" : `all ${n}`} motors at stall`]),
@@ -437,7 +472,7 @@ function mechanicsCheckOverRaw(motion: MotionTargets | undefined, mech: Mechanic
 		fig(`Connector current ${p.ref}`, `${r2(peakA)} A`, `at most ${r2(r / CONNECTOR_HEADROOM)} A (${r} A rated, ${CONNECTOR_HEADROOM}x headroom)`, peakA * CONNECTOR_HEADROOM <= r, `${p.mpn}: ${what}`)
 		const src = ratedSource(p)
 		if (src) figures[figures.length - 1].sources = [{ mpn: p.mpn, field: "ratedA", url: src.url, where: src.where }, ...(p.role === "servo" ? [{ mpn: "MG996R", field: "stallA", ...SERVO_STALL_SOURCE }] : [])]
-		if (peakA > r) push("mech-current", `${p.ref} ${p.mpn} is rated ${r} A but carries ${r2(peakA)} A (${what}): use a connector rated for it (an XT60 pack's XT60PW-M takes 30 A)`, ["parts"], ["parts"])
+		if (peakA > r) push("mech-current", `${p.ref} ${p.mpn} is rated ${r} A but carries ${r2(peakA)} A (${what}): use a connector rated for it (an XT60 pack's XT60PW-M takes 35 A)`, ["parts"], ["parts"])
 	}
 
 	// Runtime at cruise: rolling resistance only (flat floors), plus the electronics.
@@ -464,6 +499,7 @@ function mechanicsCheckOverRaw(motion: MotionTargets | undefined, mech: Mechanic
 	const accelerating = insideMargin([com[0] - (com[2] * decel) / G, com[1]], poly)
 	const worst = Math.min(still, braking, accelerating)
 	fig("Tipping margin", `${r1(worst)} mm`, `at least ${TIP_MARGIN_MM} mm`, worst >= TIP_MARGIN_MM, `centre of mass to the support triangle's edge, still, braking and accelerating ${d.maxAccelMps2 && d.maxAccelMps2 < brakeDecel(onWheels) ? `at the firmware's ${d.maxAccelMps2} m/s² ramp` : estNote("floorMu")}`)
+	figures[figures.length - 1].margin = (worst - TIP_MARGIN_MM) / TIP_MARGIN_MM
 	if (worst < TIP_MARGIN_MM) {
 		const when = worst === still ? "" : worst === braking ? "when braking hard " : "when accelerating hard (or braking in reverse) "
 		const fix = worst === accelerating && worst < still ? "lengthen the wheelbase, or move weight (the battery) forward and down" : "lengthen the wheelbase, or move weight (the battery) back and down"
@@ -509,8 +545,11 @@ function mechanicsCheckOverRaw(motion: MotionTargets | undefined, mech: Mechanic
 	// it (they can drop lower on a spacer, not rise into the plate).
 	const axleLevel = wheel.diameterMm / 2 + motor.bodyMm[2] / 2
 	// Skid-steer: both axles' brackets set the height, so only the motors' minimum counts.
-	if (mech.chassis.clearanceMm < axleLevel - LEVEL_TOLERANCE_MM || (!skid && caster && Math.abs(caster.heightMm - mech.chassis.clearanceMm) > LEVEL_TOLERANCE_MM))
-		push("mech-fit", `the plate isn't level: its underside is ${mech.chassis.clearanceMm} mm up, the motors need at least ${r1(axleLevel)} mm and the ${d.caster} holds it at ${caster?.heightMm} mm (within ${LEVEL_TOLERANCE_MM} mm): set the clearance to the caster's height, or pick a caster that matches`)
+	// A stem caster stands on its printed riser (riser.ts): it holds the plate at its height plus the riser, which is
+	// printed to fit, so only a caster taller than the plate fails.
+	const casterHolds = caster?.socket ? Math.max(caster.heightMm, mech.chassis.clearanceMm) : caster?.heightMm
+	if (mech.chassis.clearanceMm < axleLevel - LEVEL_TOLERANCE_MM || (!skid && caster && Math.abs(casterHolds! - mech.chassis.clearanceMm) > LEVEL_TOLERANCE_MM))
+		push("mech-fit", `the plate isn't level: its underside is ${mech.chassis.clearanceMm} mm up, the motors need at least ${r1(axleLevel)} mm and the ${d.caster} holds it at ${caster?.heightMm} mm${caster?.socket ? " (a stem caster: its printed riser can raise it, not lower it)" : ""} (within ${LEVEL_TOLERANCE_MM} mm): set the clearance to the caster's height, or pick a caster that matches`)
 	// The sensor looks forward: nothing may stand in front of it across its width.
 	const sm = ms.find((m) => m.what === "sensor")
 	if (sm) for (const m of ms) if (m !== sm && !m.what.startsWith("wheel:") && blocksSensor(m, sm))

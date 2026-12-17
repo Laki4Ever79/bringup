@@ -73,12 +73,16 @@ static_assert(HAL_PIN_VALID(PIN_STATUS_LED), "PIN_STATUS_LED is not a GPIO on th
 #define HAS_LED 1
 #endif
 
-// The temperature/humidity sensor the contract's parts call for: pins.h defines SENSOR_SHTC3 or SENSOR_SHT40.
+// The temperature/humidity sensor the contract's parts call for: pins.h defines SENSOR_SHTC3, SENSOR_AHT20 or
+// SENSOR_SHT40 (the AHT20's driver is include/drivers/aht20.h, the same host tests).
 // Without either (pins.h from before the sensor was recorded) it is the SHT40. The driver is include/drivers/
 // sensirion.h, shared with the rover firmware and run on the host after every build (src/tools/driver-tests.ts).
 #include "drivers/sensirion.h"
+#include "drivers/aht20.h"
 #if defined(SENSOR_SHTC3)
 #define SENSOR_NAME "shtc3"
+#elif defined(SENSOR_AHT20)
+#define SENSOR_NAME "aht20"
 #else
 #define SENSOR_NAME "sht40"
 #endif
@@ -87,6 +91,8 @@ static bool readClimate(float *tempC, float *rh) {
 #ifdef HAS_I2C
 #if defined(SENSOR_SHTC3)
 	return shtc3Read(tempC, rh);
+#elif defined(SENSOR_AHT20)
+	return aht20Read(tempC, rh);
 #else
 	return sht4xRead(tempC, rh);
 #endif

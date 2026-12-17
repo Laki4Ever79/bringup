@@ -1,8 +1,10 @@
+import { gentleGet } from "../tools/gentle-get.ts"
 import { execFile } from "node:child_process"
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { promisify } from "node:util"
 import { KICAD_IMAGE } from "../tools/env.ts"
+import { termsForbid } from "../tools/shop-terms.ts"
 import type { Fact } from "./types.ts"
 
 const run = promisify(execFile)
@@ -11,7 +13,8 @@ const run = promisify(execFile)
 // converts it for tscircuit and checks pad sizes against the datasheet's land pattern). First the part's EasyEDA
 // footprint by its LCSC id (the endpoint easyeda2kicad uses), then a KiCad standard-library footprint named for the
 // package. Either counts only when its pads match the pins, allowing one exposed pad.
-const EASYEDA = (lcsc: string) => `https://easyeda.com/api/products/${encodeURIComponent(lcsc)}/components?version=6.4.19.5`
+// EasyEDA is held (tools/shop-terms.ts TERMS_HELD_SOURCES, the user's 7 Dec 2026 decision): never fetched while it is.
+export const EASYEDA = (lcsc: string) => `https://easyeda.com/api/products/${encodeURIComponent(lcsc)}/components?version=6.4.19.5`
 
 const padsFit = (pads: number, pins: number) => pads === pins || pads === pins + 1
 
@@ -71,11 +74,12 @@ function kicadFor(packageName: string, pinCount: number, bodyMm: number[] | unde
 
 export async function findFootprint(part: { lcsc?: string; packageName?: string; pins: string[]; bodyMm?: number[]; exposedPad?: boolean }, deps: { fetchImpl: typeof fetch; kicadIndex?: string[] }): Promise<Fact | null> {
 	if (!part.pins.length) return null
-	if (part.lcsc) {
+	if (part.lcsc && !termsForbid(EASYEDA(part.lcsc))) {
 		try {
 			const url = EASYEDA(part.lcsc)
-			const res = await deps.fetchImpl(url, { signal: AbortSignal.timeout(15_000) })
-			if (res.ok) {
+			const got = await gentleGet(url, { fetch: deps.fetchImpl, timeoutMs: 15_000, accept: "application/json" })
+			const res = "refused" in got ? null : got.res
+			if (res?.ok) {
 				const body = (await res.json()) as { result?: { packageDetail?: { title?: string; dataStr?: { shape?: string[] } } } }
 				const shapes = body.result?.packageDetail?.dataStr?.shape ?? []
 				const pads = shapes.filter((s) => s.startsWith("PAD~")).length
@@ -112,3 +116,6 @@ export async function kicadFootprintIndex(root: string): Promise<string[]> {
 		return []
 	}
 }
+
+// Why a part has no footprint when EasyEDA would have been asked for it but is held: the learner's reason says so.
+export const footprintHeldWhy = (lcsc: string | undefined): string | null => (lcsc ? termsForbid(EASYEDA(lcsc)) : null)

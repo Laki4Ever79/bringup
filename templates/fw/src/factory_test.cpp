@@ -70,9 +70,11 @@ static void testInputs() {
 
 #ifdef TEST_I2C_SENSOR
 // The sensor answers its address: proves SDA, SCL, their pull-ups and the sensor's supply in one step. Addresses as
-// main.cpp: SHTC3 0x70 (datasheet v4 Table 8), SHT40 0x44.
+// main.cpp: SHTC3 0x70 (datasheet v4 Table 8), AHT20 0x38 (Aosong datasheet §5.1), SHT40 0x44.
 #if defined(SENSOR_SHTC3)
 static const uint8_t SENSOR_ADDR = 0x70;
+#elif defined(SENSOR_AHT20)
+static const uint8_t SENSOR_ADDR = 0x38;
 #else
 static const uint8_t SENSOR_ADDR = 0x44;
 #endif

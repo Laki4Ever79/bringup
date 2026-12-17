@@ -12,9 +12,8 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { STUDIO } from "../brand/names.js"
 import { randomBytes } from "node:crypto"
-import { homedir, hostname } from "node:os"
+import { hostname } from "node:os"
 import { join } from "node:path"
-import { fileURLToPath } from "node:url"
 import { continueSeed } from "../runner/continue.ts"
 import { ASK_SYSTEMS, callModel, type AskPrompt } from "../runner/ask.ts"
 import { approveCommand, takeAsk, takeBuildYes, takeRealRun, YES_TTL_MS } from "./spend.ts"
@@ -24,14 +23,9 @@ import { approveRunPlan, estimateLine, makeRunPlan, markPlanStarted, pendingPlan
 import { providerProblem, resolveProvider } from "../inference/providers.ts"
 import { specErrors, type SystemSpec } from "../system/spec.ts"
 import { BOARD_NAME } from "../contract/names.ts"
-import { envPath } from "../env/paths.ts"
 
-// Where this machine's runs go, as the MCP server keeps them: a git checkout's out/, an npm install's ~/.bringup/runs;
-// BRINGUP_OUT overrides both.
-export function runsRoot(): string {
-	const root = fileURLToPath(new URL("../..", import.meta.url))
-	return envPath("BRINGUP_OUT") ?? (existsSync(join(root, ".git")) ? join(root, "out") : join(homedir(), ".bringup", "runs"))
-}
+// Where this machine's runs go (src/setup/design-needs.ts, where setup reads the designs' needs from them).
+export { runsRoot } from "../setup/design-needs.ts"
 
 export const TEXT_MAX = 2_000
 export const BRIEF_MAX = 20_000

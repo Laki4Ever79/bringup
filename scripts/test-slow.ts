@@ -3,6 +3,7 @@
 import { readdirSync, readFileSync } from "node:fs"
 import { spawnSync } from "node:child_process"
 import { join, resolve } from "node:path"
+import { isolatedCacheEnv } from "./test-affected.ts"
 
 const root = resolve(import.meta.dirname, "..")
 const files = readdirSync(join(root, "test"))
@@ -10,5 +11,5 @@ const files = readdirSync(join(root, "test"))
 	.filter((f) => /skip: slow\b/.test(readFileSync(join(root, "test", f), "utf8")))
 	.map((f) => join("test", f))
 console.log(`test:slow: ${files.length} files\n  ${files.join("\n  ")}`)
-const r = spawnSync("npx", ["tsx", "--test", "--test-concurrency=3", ...process.argv.slice(2), ...files], { cwd: root, stdio: "inherit", env: { ...process.env, BRINGUP_SLOW: "1", MOZAIK_CREDENTIALS_FILE: "/dev/null", MOZAIK_API_KEY: "" } })
+const r = spawnSync("npx", ["tsx", "--test", "--test-concurrency=3", ...process.argv.slice(2), ...files], { cwd: root, stdio: "inherit", env: { ...process.env, ...isolatedCacheEnv(), BRINGUP_SLOW: "1", MOZAIK_CREDENTIALS_FILE: "/dev/null", MOZAIK_API_KEY: "" } })
 process.exit(r.status ?? 1)

@@ -120,7 +120,7 @@ test("mechanics: the Pi fits the plate or is named; it mustn't stand in front of
 	assert.match(ok[0].message, /unknown height/)
 	assert.match(ok[0].message, /STEP model/, "the record's own note says why")
 	const off = mechanicsCheck(pi, { placed: at(60), plate, others: [] })
-	assert.match(off[0].message, /brain \(rpi-5, 85 × 56 mm: https:\/\/datasheets\.raspberrypi\.com\/rpi5\/raspberry-pi-5-mechanical-drawing\.pdf .*sticks out of the 180 × 110 mm plate/)
+	assert.match(off[0].message, /brain \(rpi-5, 85 × 56 mm: Raspberry Pi 5 mechanical drawing \(sheet raspberry-pi-5-mechanical-drawing\), .*sticks out of the 180 × 110 mm plate/)
 	assert.match(mechanicsCheck(pi, { placed: at(-40), plate, others: [main] })[0].message, /overlaps main/)
 	// The sensor looks forward from x 0: a Pi wholly ahead of it at its height blocks it, even counting the bare board.
 	const sensor = { xMm: 0, yMm: 0, zMm: 9, sizeMm: [3, 21, 18] as [number, number, number] }
@@ -200,7 +200,7 @@ test("the catalog's 2S pack and D36V50F5 for the Pi: 5 V ±4 % against 5.1 V is 
 	const rail = railCheck(pi, reg)
 	assert.deepEqual(rail.map((f) => f.level), ["warning"])
 	assert.match(rail[0].message, new RegExp(`rail is ${rec.outV} V ±${reg.outTolPct} % \\(${String(Math.round(rec.outV * (1 - reg.outTolPct! / 100) * 100) / 100).replace(".", "\\.")} V at worst\\).* asks for 5\\.1 V`))
-	assert.match(rail[0].message, /thepihut\.com/)
+	assert.match(rail[0].message, /pololu\.com\/product\/4091/)
 	// (2) The pack's cut-off against the regulator's minimum input: thin headroom, a warning that names both.
 	const f = powerBudget(pi, { battery: pack, motors: { part: motor, count: 2 }, regulator: reg })
 	const thin = f.filter((x) => /thin input headroom/.test(x.message))

@@ -44,7 +44,10 @@ test("a 1 A rail gets a wider track, no pour; a board within the default gets ne
 	assert.match(circuitFromContract(c), /<net name="V5V" nominalTraceWidth="[\d.]+mm" \/>/)
 	c.values.rails = [{ name: "5V", voltageV: 5, regulatorMaxMa: 300, loadMa: 300 }]
 	assert.equal(netTraceWidths(c).size, 0)
-	assert.doesNotMatch(circuitFromContract(c), /copperpour|nominalTraceWidth/)
+	const code = circuitFromContract(c)
+	assert.doesNotMatch(code, /nominalTraceWidth|copperpour connectsTo="net.V5V"/)
+	// Ground on both sides of a 2-layer board whatever the rails' widths (boardPours, BRI-173).
+	assert.deepEqual([...code.matchAll(/<copperpour connectsTo="net\.(\w+)" layer="(\w+)"/g)].map((m) => `${m[1]} ${m[2]}`), ["GND top", "GND bottom"])
 })
 
 test("the checks: a nets entry on a missing pin or rail, a rail wired to nothing, a second wide rail routed at width", () => {
@@ -67,4 +70,33 @@ test("the checks: a nets entry on a missing pin or rail, a rail wired to nothing
 test("through-hole footprints keep the bottom test pads off their holes", () => {
 	for (const fp of ["pinrow2_p5_id1.2_od2.6", "pinrow4", "jst2_ph", "pinrow40_rows2_female_pinnumbering(columnmajor)"]) assert.match(fp, THROUGH_HOLE_FOOTPRINT)
 	for (const fp of ["0402", "sot23_5", "jst4_sh", "usbcmidmount"]) assert.doesNotMatch(fp, THROUGH_HOLE_FOOTPRINT)
+})
+
+// BRI-181 (8 Dec 2026): the check counted parts on a rail, not a source. A 3V3 with only the MCU on it was called
+// "wired to nothing", and once a pull-up joined it (the download strap a duty cycle adds) it passed, with nothing
+// feeding it either way. Now a rail whose parts are all loads is refused, naming them; a regulator, a battery, a power
+// connector, a bought module or a generated inductor/diode on the rail feeds it.
+test("a rail with only loads on it has no source: refused with the loads named, whatever their count", async () => {
+	const { fixtureContract } = await import("./fixture.ts")
+	const noLdo = (duty: boolean) => {
+		const c = fixtureContract()
+		c.values.parts = c.values.parts!.filter((p) => p.role !== "sensor" && p.role !== "ldo")
+		if (duty) c.values.requirements = { ...c.values.requirements!, dutyCycle: { activeMs: 330, periodS: 60, sleepUa: 10 } }
+		return c
+	}
+	for (const duty of [false, true]) {
+		const v = supplyWiring(noLdo(duty)).filter((x) => x.kind === "rail-unwired")
+		assert.equal(v.length, 1, `duty ${duty}: ${JSON.stringify(v)}`)
+		assert.match(v[0].message, /rail 3V3 .*has no source: only loads are on it \(U1 \(mcu\)/)
+		assert.match(v[0].message, /role ldo/)
+	}
+	// With its regulator (the logger's RT9080), the rail is fed.
+	const fed = noLdo(true)
+	fed.values.parts!.push({ ref: "U3", role: "ldo", mpn: "RT9080-33GJ5", lcsc: "C841192", footprint: "sot23_5_dbv", pins: ["VIN", "GND", "EN", "NC", "VOUT"] })
+	assert.deepEqual(supplyWiring(fed).filter((x) => x.kind === "rail-unwired"), [])
+	// A source alone, with nothing drawing from it, is still refused (as before), and a rail nothing touches too.
+	const lone = hat()
+	lone.values.rails = [...lone.values.rails!, { name: "12V", voltageV: 12, regulatorMaxMa: 1000, loadMa: 100 }]
+	lone.values.parts = lone.values.parts!.map((p) => (p.ref === "J2" ? { ...p, nets: { ...p.nets, VIN: "12V" } } : p))
+	assert.match(supplyWiring(lone).find((x) => x.kind === "rail-unwired" && x.message.startsWith("rail 12V"))?.message ?? "", /rail 12V .*is fed by J2, but nothing on the board draws from it/)
 })

@@ -1,5 +1,6 @@
 // `npm run doctor`: which backend each tool will use on this machine (src/tools/env.ts, the same detection a run
 // uses) and which optional settings are present. It names settings, never prints their values.
+import { unreadHosts } from "../learn/docs.ts"
 import { providerProblem, resolveProvider } from "../inference/providers.ts"
 import { existsSync, readdirSync } from "node:fs"
 import { homedir } from "node:os"
@@ -43,7 +44,8 @@ export function doctorReport(env: Env, vars: Record<string, string | undefined>,
 	return [
 		"Tools (what a run will use)",
 		row("tscircuit", tool(env.tsci)),
-		row("KiCad 10", env.kicad === "local" ? "local kicad-cli" : env.kicad === "docker" ? `Docker (${KICAD_IMAGE})` : "missing: npm run setup (needs Docker)"),
+		row("KiCad 10", (env.kicad === "local" ? "local kicad-cli" : env.kicad === "docker" ? `Docker (${KICAD_IMAGE})` : "missing: npx bringup-mcp setup routing (your own KiCad 10, else Docker)") + (env.kicadWhy ? `; not your installed KiCad: ${env.kicadWhy}` : "")),
+		row("Freerouting", env.freerouting ? "ready" : "missing: npx bringup-mcp setup routing (boards tscircuit can't finish need it)"),
 		row("python/build123d", tool(env.python)),
 		row("PlatformIO", tool(env.pio)),
 		row("QEMU", ((have) => (have.length ? `local (${have.join(", ")})` : "missing (robots: npm run setup -- --robotics)"))(["riscv32", "xtensa"].filter((a) => existsSync(join(env.root, `tools/qemu/bin/qemu-system-${a}`))).map((a) => (a === "riscv32" ? "ESP32-C3" : "ESP32-S3")))),
@@ -63,5 +65,7 @@ export function doctorReport(env: Env, vars: Record<string, string | undefined>,
 		row("AI", ai && !aiProblem ? `${ai.label}${ai.keyVar && !ai.local ? ` (${ai.keyVar} set)` : ""}` : ai ? `${ai.label}: ${aiProblem}` : "not set: scripted mode only (--mock); BRINGUP_AI picks one (see docs/ai.md)"),
 		row("WOKWI_CLI_TOKEN", set("WOKWI_CLI_TOKEN") ? "set" : "not set (optional: Wokwi simulation)"),
 		row("BRINGUP_NTFY_TOPIC", set("BRINGUP_NTFY_TOPIC") ? "set" : "not set (optional: phone approvals)"),
+		// Makers the part learner read before anyone read their terms (lead-2, 8 Dec 2026): local, never sent anywhere.
+		...((q) => (q.length ? ["", "Makers read without a terms check (read gently; queued here for a terms read)", ...q.map(([h, e]) => row(h, `since ${e.firstAt.slice(0, 10)}: ${e.url}`))] : []))(Object.entries(unreadHosts(env.root))),
 	].join("\n")
 }

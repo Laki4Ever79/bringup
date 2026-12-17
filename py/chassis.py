@@ -74,7 +74,9 @@ def grid_holes(spec):
     sen = spec["sensor"]
     keep.append((sen["xMm"], sen["yMm"], sen["sizeMm"][2] + 4 * WALL, sen["sizeMm"][0] + 4 * WALL))
     c = spec.get("caster")
-    if c:
+    if c and c.get("riser"):
+        keep.append((c["xMm"], 0, c["riser"]["bossMm"] + 4, c["riser"]["bossMm"] + 4))
+    elif c and c["holesMm"]:
         xs = [c["xMm"] + dx for dx, _ in c["holesMm"]]
         ys = [dy for _, dy in c["holesMm"]]
         keep.append(((min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2, max(xs) - min(xs) + 8, max(ys) - min(ys) + 8))
@@ -138,7 +140,9 @@ def _check(spec):
     for bx, by in strap_geometry(spec)[0]:
         on_plate("battery strap's boss", bx, by, STRAP_BOSS, STRAP_BOSS)
     c = spec["caster"]  # None on a skid-steer rover (four driven wheels, no caster)
-    if c:
+    if c and c.get("riser"):
+        on_plate("caster's riser", c["xMm"], 0, c["riser"]["bossMm"], c["riser"]["bossMm"])
+    elif c and c["holesMm"]:
         xs = [c["xMm"] + dx for dx, _ in c["holesMm"]]
         ys = [dy for _, dy in c["holesMm"]]
         on_plate("caster's bolt holes", (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2, max(xs) - min(xs), max(ys) - min(ys))
@@ -186,6 +190,13 @@ def build(spec):
     c = spec["caster"]
     for dx, dy in (c["holesMm"] if c else []):
         part -= Pos(c["xMm"] + dx, dy, t / 2) * Cylinder(c["holeDiaMm"] / 2, t + 2)
+    # A stem caster's riser (chassis.ts, mechanics/riser.ts): a round boss down from the plate's underside to the
+    # caster's top, and under it the peg the caster's blind hole pushes onto.
+    r = c.get("riser") if c else None
+    if r:
+        if r["heightMm"] > 0:
+            part += Pos(c["xMm"], 0, -r["heightMm"] / 2) * Cylinder(r["bossMm"] / 2, r["heightMm"])
+        part += Pos(c["xMm"], 0, -r["heightMm"] - r["pegLenMm"] / 2) * Cylinder(r["pegMm"] / 2, r["pegLenMm"])
 
     # A cradle under the plate per motor, down to the axle (axleDropMm under the plate): a block around the body with
     # the body cut out, axis along y.
@@ -462,7 +473,11 @@ def chassis_refs(spec):
         refs.append({"ref": f"chassis#motor-mount:{side.replace(' ', '-')}", "kind": "motor-mount", "label": f"the {side} motor's {what}", "atMm": r3(m["xMm"], m["yMm"], t / 2 if kind == "bracket" else -drop / 2), "madeBy": _made_at("A cradle under the plate per motor")})
     c = spec.get("caster")
     if c:
-        refs.append({"ref": "chassis#caster-mount", "kind": "caster-mount", "label": "the caster's bolt holes", "atMm": r3(c["xMm"], 0, t / 2), "madeBy": _made_at("The caster's bolt holes")})
+        if c.get("riser"):
+            rz = -c["riser"]["heightMm"] - c["riser"]["pegLenMm"] / 2
+            refs.append({"ref": "chassis#caster-mount", "kind": "caster-mount", "label": "the caster's riser and peg", "atMm": r3(c["xMm"], 0, rz), "madeBy": _made_at("A stem caster's riser")})
+        else:
+            refs.append({"ref": "chassis#caster-mount", "kind": "caster-mount", "label": "the caster's bolt holes", "atMm": r3(c["xMm"], 0, t / 2), "madeBy": _made_at("The caster's bolt holes")})
     bat = spec["battery"]
     refs.append({"ref": "chassis#battery-rails", "kind": "battery-rails", "label": "the battery's rails", "atMm": r3(bat["xMm"], bat["yMm"], t + RAIL_H / 2), "madeBy": _made_at("Battery rails along")})
     for i, (bx, by) in enumerate(strap_geometry(spec)[0], 1):

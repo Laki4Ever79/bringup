@@ -13,6 +13,14 @@ import { CNC_AXES } from "./types.ts"
 // DLL-5566-6A Mini-Fit 2x3 header for a brick past that, the printer's 11.67 A). Code that found the jack by the barrel
 // jack's MPN lost the printer's header (its first full mock, 30 Nov 2026: J2 came back a DC-091-A250).
 export const isBrickJack = (p: Part) => p.role === "connector" && p.pins.includes("VIN")
+// The net the brick feeds: its jack's VIN net, followed through the input fuse when one sits behind the jack (BRI-145:
+// the jack's VIN on its own net, the fuse's OUT on the supply rail). Code that wired from the jack's VIN as if it were the
+// rail lost the logic's 5 V, the spindle buffer and the e-stop switch once the fuse went in.
+export function brickRail(parts: Part[]): string | undefined {
+	const vin = parts.find(isBrickJack)?.nets?.VIN
+	const fuse = vin ? parts.find((p) => p.role === "input-fuse" && Object.entries(p.nets ?? {}).some(([pin, n]) => /^IN(_\d+)?$/.test(pin) && n === vin)) : undefined
+	return fuse?.nets?.OUT ?? vin
+}
 
 export function cncMotors(s: ContractSnapshot): { label: string; axis: string; currentA: number; addr: number }[] {
 	const m = s.values.cnc
@@ -43,7 +51,7 @@ export function motorSupplyRail(s: ContractSnapshot): string | null {
 // motor rail (the brick's net). Null when the board has no motor rail yet.
 export function spindleDriverCtx(s: ContractSnapshot, part: Part, logic5V: string): ChipCtx | null {
 	if (part.role !== "spindle-driver") return null
-	const motor = switchedRail(s) ?? motorSupplyRail(s) ?? (s.values.parts ?? []).find(isBrickJack)?.nets?.VIN
+	const motor = switchedRail(s) ?? motorSupplyRail(s) ?? brickRail(s.values.parts ?? [])
 	// With the e-stop switch, the stop also disables the buffer (OE high: Y off, the gate's pull-down holds the spindle off).
 	return motor ? { in: logic5V, oe: hasEstopSwitch(s) ? "@ESTOP_TRIP" : "GND", motor: `@${motor}`, gate: "@SPINDLE_GATE", load: "@SPINDLE_N" } : null
 }

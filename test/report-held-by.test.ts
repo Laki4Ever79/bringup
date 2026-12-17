@@ -14,7 +14,10 @@ test("an unsettled report names the grounding findings and failed builds that he
 	const s = new BringupState(tempDir())
 	s.groundingFindings = [{ partRef: "JM1", kind: "pin-not-on-part", detail: "JM1 lists pin 1, which catalog X does not have", source: "catalog" }]
 	s.artifactFailures.firmware = "pio run failed\nline 2"
+	// A header line keeps the reason on the next line (cad's no-Freerouting rover, 9 Dec 2026: nothing after the colon).
+	s.artifactFailures.board = "tscircuit build failed (exit 1):\nthe board failed to route: 2 connection(s) left unconnected"
 	const held = heldBy(s)
+	assert.ok(held.includes("board build failed: tscircuit build failed (exit 1): the board failed to route: 2 connection(s) left unconnected"), held.join("\n"))
 	assert.ok(held.includes("grounding: JM1 pin-not-on-part: JM1 lists pin 1, which catalog X does not have"), held.join("\n"))
 	assert.ok(held.includes("firmware build failed: pio run failed"), held.join("\n"))
 	const report = readFileSync(writeReport(s.outDir, s, env, false, { noHardware: true }), "utf8")

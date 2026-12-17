@@ -48,6 +48,7 @@ test("the report says why the reset RC is there", () => {
 test("a design that doesn't list the RC gets it added", () => {
 	const s = design(LOGGER_DESIGN)
 	s.values.parts = s.values.parts!.filter((p) => p.ref !== "R10" && p.ref !== "C4")
-	const added = boardParts(s).filter((p) => p.added)
+	const en = new Set(supportParts(s).filter((sp) => /EN reset RC/.test(sp.job)).map((sp) => sp.ref))
+	const added = boardParts(s).filter((p) => p.added && en.has(p.ref))
 	assert.deepEqual(added.map((p) => p.value).sort(), ["10k", "1uF"])
 })

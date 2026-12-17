@@ -11,6 +11,10 @@ oposum.dev {
 	root * /srv/oposum-site
 	encode zstd gzip
 
+	# The parts-check bot's page (its user agent links here: src/tools/robots.ts BOT_INFO_URL): Studio's public docs page,
+	# one copy of the words (docs/parts-check.md).
+	redir /parts-check https://studio.oposum.dev/docs/parts-check 302
+
 	# Never serve this file or dotfiles, if they reach the root by accident.
 	@hidden path /Caddyfile.snippet /.*
 	respond @hidden 404

@@ -10,6 +10,7 @@
 //   ST's API asks that a binary reproduce ST's notice, so it is quoted here whenever a build uses it.
 // Marlin (its LICENSE) is GPL-3.0-or-later like grblHAL, built on the Arduino core for STM32 (docs/printer.md gap 11).
 import { gitArgs } from "../runner/git.ts"
+import { PRODUCT } from "../brand/names.js"
 import { execFileSync } from "node:child_process"
 
 export type FirmwareStack = "esp32-arduino" | "stm32-arduino" | "arduino" | "fluidnc" | "grblhal" | "marlin"
@@ -72,7 +73,7 @@ export function firmwareNotice(stack: FirmwareStack, o: { libs?: string[]; sourc
 	const lines = [
 		"NOTICE: the licences of the firmware in this folder",
 		"",
-		"Built by Bringup for this design. Bringup's own files here (the generated sources and settings) are Apache-2.0;",
+		`Built by ${PRODUCT} for this design. ${PRODUCT}'s own files here (the generated sources and settings) are Apache-2.0;`,
 		"the image also contains other people's code, under these licences. Whoever passes the image on owes these notices.",
 		"",
 	]

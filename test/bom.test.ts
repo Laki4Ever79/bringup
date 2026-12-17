@@ -31,7 +31,7 @@ function setup(f: typeof fetch, live = true, library?: Library) {
 	startRuntime(state, undefined, null)
 	const desk = createChangeDesk()
 	joinRuntime(desk)
-	const writer = createBomWriter({ fetch: f, debounceMs: 20, root, live, ...(library ? { library } : {}) })
+	const writer = createBomWriter({ gentle: false, fetch: f, debounceMs: 20, root, live, ...(library ? { library } : {}) })
 	joinRuntime(writer)
 	const setParts = () => {
 		const r = state.contract.propose({ field: "parts", value: LOGGER_DESIGN.parts, by: "parts", baseVersion: state.contract.version("parts") })
@@ -106,7 +106,10 @@ test("without live lookups the BOM makes no requests and says stock was not look
 	const n = LOGGER_DESIGN.parts.length
 	assert.equal(bom.readiness!.summary, `${n}/${n} at LCSC/JLCPCB · stock not checked (mock run)`)
 	assert.equal(bom.readiness!.warn, false)
-	assert.ok(bom.items.find((i) => i.role === "sensor")!.alternatives!.some((a) => a.mpn === "SHTC3-TR-2.5KS"), "alternatives still come from the catalog")
+	// The design's own AHT20 is never its own alternative, and the SHT40 and SHTC3 are never offered: LCSC's pages for
+	// them were gone on 8 Dec 2026 (catalog lcscCheck). With no other orderable sensor in the catalog, none is offered.
+	const alts = bom.items.find((i) => i.role === "sensor")!.alternatives!.map((a) => a.mpn)
+	for (const gone of ["AHT20", "SHTC3-TR-2.5KS", "SHT40-AD1B-R2"]) assert.ok(!alts.includes(gone), `${gone} offered: ${alts.join(", ")}`)
 })
 
 // A robot's bought mechanical parts sit in the same parts list (tools/robot-parts.ts), refreshed when the mechanics
@@ -122,7 +125,7 @@ test("a robot's mechanics put its motors, wheels, caster, battery and sensor in 
 	}
 	await waitFor(() => existsSync(t.path))
 	const bom = t.read()
-	assert.deepEqual(bom.robot?.lines.map((l) => `${l.qty}× ${l.item}`), ["2× motor", "2× wheel", "1× caster", "1× battery", "1× distance sensor", "6× board screw", "4× caster screw", "4× caster nut", "4× sensor screw", "4× sensor nut", "1× sensor cable", "4× clamp screw"])
+	assert.deepEqual(bom.robot?.lines.map((l) => `${l.qty}× ${l.item}`), ["2× motor", "2× wheel", "1× caster", "1× battery", "1× distance sensor", "6× board screw", "4× sensor screw", "4× sensor nut", "1× sensor cable", "4× clamp screw"])
 	assert.match(bom.robot?.summary ?? "", /not checked live \(mock run\)/)
 	// The fasteners, counted from the chassis, and what the design doesn't fasten yet.
 	assert.ok(bom.robot?.lines.some((l) => l.item === "board screw" && l.qty > 0))

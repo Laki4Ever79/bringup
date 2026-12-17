@@ -2,6 +2,48 @@
 	"_about": "Each shop's delivery facts, read from its own shipping pages on 2026-11-30 (src/tools/buyer.ts). A country a page doesn't list where the page hints at more ('maybeOthers') counts as unknown, never as 'doesn't ship'. Shops whose pages refused to load (gobilda, robotshop, pololu, mouser, botland, kamami, ifuturetech, gensace, melopero) aren't here: their lines say 'shipping not in the catalog yet'.",
 	"shops": [
 		{
+			"host": "gobilda.com",
+			"name": "goBILDA",
+			"shipsFrom": [
+				{
+					"country": "US"
+				}
+			],
+			"shipsTo": {
+				"only": [
+					"US"
+				],
+				"maybeOthers": true
+			},
+			"costs": [
+				{
+					"to": "worldwide",
+					"note": "delivery not included, cost at checkout (the page states no international rate)"
+				}
+			],
+			"source": {
+				"shipsTo": {
+					"url": "https://www.gobilda.com/shipping-information/",
+					"where": "domestic FedEx options for the US; International Shipping section without a list of countries"
+				},
+				"shipsFrom": {
+					"url": "https://www.gobilda.com/shipping-information/",
+					"where": "International Shipping: 'if your order is to ship outside of the USA'"
+				},
+				"costs": {
+					"url": "https://www.gobilda.com/shipping-information/",
+					"where": "domestic FedEx/UPS options listed; International Shipping states no rate"
+				},
+				"dutiesNote": {
+					"url": "https://www.gobilda.com/shipping-information/",
+					"where": "International Customs Duties and Taxes: 'All international customs, duty, and/or import charges are a customer's responsibility'"
+				}
+			},
+			"notes": "The page doesn't list the countries it ships to. lead-6 (7 Dec 2026) saw only a $50 flat international rate for FTC teams on a product page, not a general rate.",
+			"checked": "2026-12-07",
+			"dutiesNote": "the buyer pays all customs, duty and import charges on delivery"
+		},
+		{
 			"host": "ooznest.co.uk",
 			"name": "Ooznest",
 			"shipsFrom": [
@@ -12,37 +54,23 @@
 			"shipsTo": {
 				"worldwide": true
 			},
-			"costs": [
-				{
-					"to": "GB",
-					"amount": 5.25,
-					"currency": "GBP",
-					"freeOver": {
-						"amount": 120,
-						"currency": "GBP"
-					}
-				},
-				{
-					"to": "worldwide",
-					"note": "international: cost at checkout (DHL)"
-				}
-			],
+			"costs": [{"to": "GB", "note": "cost not stored: the shop's terms forbid automated use (lead-2, 7 Dec 2026)"}, {"to": "worldwide", "note": "cost not stored: the shop's terms forbid automated use (lead-2, 7 Dec 2026)"}],
 			"source": {
 				"shipsFrom": {
-					"url": "https://ooznest.co.uk/delivery/",
-					"where": "not stated outright; footer 'VAT: GB199412277', all domestic services are UK carriers (inference)"
+					"url": "",
+					"where": "Ooznest's page 'delivery', not stated outright; footer 'VAT: GB199412277', all domestic services are UK carriers (inference); read 30 Nov 2026 (no link: ooznest.co.uk's terms forbid one)"
 				},
 				"shipsTo": {
-					"url": "https://ooznest.co.uk/delivery/",
-					"where": "International section: 'Not all services are available to every location.'; Global Mail Tracked '(Temporarily Suspended)'"
+					"url": "",
+					"where": "Ooznest's page 'delivery', International section: 'Not all services are available to every location.'; Global Mail Tracked '(Temporarily Suspended)'; read 30 Nov 2026 (no link: ooznest.co.uk's terms forbid one)"
 				},
 				"costs": {
-					"url": "https://ooznest.co.uk/delivery/",
-					"where": "UK delivery table and free delivery rows; International section"
+					"url": "",
+					"where": "Ooznest's page 'delivery', UK delivery table and free delivery rows; International section; read 30 Nov 2026 (no link: ooznest.co.uk's terms forbid one)"
 				},
 				"dutiesNote": {
-					"url": "https://ooznest.co.uk/delivery/",
-					"where": "International / Taxes and Duties Paid section"
+					"url": "",
+					"where": "Ooznest's page 'delivery', International / Taxes and Duties Paid section; read 30 Nov 2026 (no link: ooznest.co.uk's terms forbid one)"
 				}
 			},
 			"notes": "UK restrictions: APC not available to Isle of Man, Scilly, Channel Islands; NI and Scottish Offshore Isles limited to 1600mm. Page banner (fetched 30 Nov 2026) says no despatch on 1-2 Dec due to a fulfilment-centre move. No international country list or prices on the page.",
@@ -100,37 +128,23 @@
 				"worldwide": true,
 				"maybeOthers": true
 			},
-			"costs": [
-				{
-					"to": "GB",
-					"currency": "GBP",
-					"freeOver": {
-						"amount": 50,
-						"currency": "GBP"
-					},
-					"note": "cost at checkout below the free-delivery threshold"
-				},
-				{
-					"to": "worldwide",
-					"note": "cost at checkout"
-				}
-			],
+			"costs": [{"to": "GB", "note": "cost not stored: the shop's terms forbid automated use (lead-2, 7 Dec 2026)"}, {"to": "worldwide", "note": "cost not stored: the shop's terms forbid automated use (lead-2, 7 Dec 2026)"}],
 			"source": {
 				"shipsFrom": {
-					"url": "https://e3d-online.com/policies/shipping-policy",
-					"where": "not stated; inferred from GBP pricing and UK Royal Mail service"
+					"url": "",
+					"where": "E3D's page 'shipping-policy', not stated; inferred from GBP pricing and UK Royal Mail service; read 30 Nov 2026 (no link: e3d-online.com's terms forbid one)"
 				},
 				"shipsTo": {
-					"url": "https://e3d-online.com/policies/shipping-policy",
-					"where": "'cannot deliver to PO Boxes or certain restricted countries'"
+					"url": "",
+					"where": "E3D's page 'shipping-policy', 'cannot deliver to PO Boxes or certain restricted countries'; read 30 Nov 2026 (no link: e3d-online.com's terms forbid one)"
 				},
 				"costs": {
-					"url": "https://e3d-online.com/policies/shipping-policy",
-					"where": "UK and International sections"
+					"url": "",
+					"where": "E3D's page 'shipping-policy', UK and International sections; read 30 Nov 2026 (no link: e3d-online.com's terms forbid one)"
 				},
 				"dutiesNote": {
-					"url": "https://e3d-online.com/policies/shipping-policy",
-					"where": "Duties & taxes section"
+					"url": "",
+					"where": "E3D's page 'shipping-policy', Duties & taxes section; read 30 Nov 2026 (no link: e3d-online.com's terms forbid one)"
 				}
 			},
 			"notes": "Ship-from country is not stated on the page; GB is an inference (E3D is UK-based, prices in GBP). No rates or zone tables published.",
@@ -156,20 +170,20 @@
 			],
 			"source": {
 				"shipsFrom": {
-					"url": "https://help.prusa3d.com/article/shipping-information_2297",
-					"where": "'All products purchased in our e-shop are currently being shipped from the Czech Republic'"
+					"url": "",
+					"where": "Prusa Research's page 'shipping-information_2297', 'All products purchased in our e-shop are currently being shipped from the Czech Republic'; read 30 Nov 2026 (no link: prusa3d.com's terms forbid one)"
 				},
 				"shipsTo": {
-					"url": "https://help.prusa3d.com/article/global-e_961017",
-					"where": "Global-e handles orders 'outside of the EU (where we're based)'; no excluded-country list found"
+					"url": "",
+					"where": "Prusa Research's page 'global-e_961017', Global-e handles orders 'outside of the EU (where we're based)'; no excluded-country list found; read 30 Nov 2026 (no link: prusa3d.com's terms forbid one)"
 				},
 				"costs": {
-					"url": "https://help.prusa3d.com/article/shipping-information_2297",
-					"where": "page has lead times only, no rates"
+					"url": "",
+					"where": "Prusa Research's page 'shipping-information_2297', page has lead times only, no rates; read 30 Nov 2026 (no link: prusa3d.com's terms forbid one)"
 				},
 				"dutiesNote": {
-					"url": "https://help.prusa3d.com/article/global-e_961017",
-					"where": "country list for duties-included prices; also https://help.prusa3d.com/article/vat-value-added-tax-customs-fees_1505"
+					"url": "",
+					"where": "Prusa Research's page 'global-e_961017', country list for duties-included prices; also; read 30 Nov 2026 (no link: prusa3d.com's terms forbid one)"
 				}
 			},
 			"notes": "shipsTo 'worldwide' is inferred from Global-e covering non-EU orders generally; no explicit country list or exclusions were on the fetched pages. A separate 'Orders to the UK' article exists but was not read.",
@@ -187,84 +201,23 @@
 			"shipsTo": {
 				"worldwide": true
 			},
-			"costs": [
-				{
-					"to": "US",
-					"amount": 4.99,
-					"currency": "USD",
-					"from": true
-				},
-				{
-					"to": "DE",
-					"amount": 25,
-					"currency": "EUR",
-					"freeOver": {
-						"amount": 75,
-						"currency": "EUR"
-					}
-				},
-				{
-					"to": "FR",
-					"amount": 25,
-					"currency": "EUR",
-					"freeOver": {
-						"amount": 75,
-						"currency": "EUR"
-					}
-				},
-				{
-					"to": "GB",
-					"amount": 22,
-					"currency": "GBP",
-					"freeOver": {
-						"amount": 65,
-						"currency": "GBP"
-					}
-				},
-				{
-					"to": "CH",
-					"amount": 23,
-					"currency": "CHF",
-					"freeOver": {
-						"amount": 70,
-						"currency": "CHF"
-					}
-				},
-				{
-					"to": "NO",
-					"amount": 275,
-					"currency": "NOK",
-					"freeOver": {
-						"amount": 830,
-						"currency": "NOK"
-					}
-				},
-				{
-					"to": "CA",
-					"amount": 15,
-					"currency": "CAD",
-					"freeOver": {
-						"amount": 100,
-						"currency": "CAD"
-					}
-				}
-			],
+			"costs": [{"to": "US", "note": "cost not stored: the shop's terms forbid automated use (lead-2, 7 Dec 2026)"}, {"to": "DE", "note": "cost not stored: the shop's terms forbid automated use (lead-2, 7 Dec 2026)"}, {"to": "FR", "note": "cost not stored: the shop's terms forbid automated use (lead-2, 7 Dec 2026)"}, {"to": "GB", "note": "cost not stored: the shop's terms forbid automated use (lead-2, 7 Dec 2026)"}, {"to": "CH", "note": "cost not stored: the shop's terms forbid automated use (lead-2, 7 Dec 2026)"}, {"to": "NO", "note": "cost not stored: the shop's terms forbid automated use (lead-2, 7 Dec 2026)"}, {"to": "CA", "note": "cost not stored: the shop's terms forbid automated use (lead-2, 7 Dec 2026)"}],
 			"source": {
 				"shipsFrom": {
-					"url": "https://www.digikey.com/en/help-support/delivery-information",
-					"where": "footer 'Local Support' address only"
+					"url": "",
+					"where": "DigiKey's page 'delivery-information', footer 'Local Support' address only; read 30 Nov 2026 (no link: digikey.com's terms forbid one)"
 				},
 				"shipsTo": {
-					"url": "https://www.digikey.com/en/help-support/delivery-information/international-shipping-rates",
-					"where": "destination dropdown lists many countries; no exclusions shown"
+					"url": "",
+					"where": "DigiKey's page 'international-shipping-rates', destination dropdown lists many countries; no exclusions shown; read 30 Nov 2026 (no link: digikey.com's terms forbid one)"
 				},
 				"costs": {
-					"url": "https://www.digikey.de/en/help-support/delivery-information",
-					"where": "'Germany/EUR Summary'; same page on digikey.fr, digikey.co.uk, digikey.ch, digikey.no, digikey.ca (each '<Country>/<Currency> Summary'); US rates from https://www.digikey.com/en/help-support/delivery-information/delivery-time-and-cost"
+					"url": "",
+					"where": "DigiKey's page 'delivery-information', 'Germany/EUR Summary'; same page on digikey.fr, digikey.co.uk, digikey.ch, digikey.no, digikey.ca (each '<Country>/<Currency> Summary'); US rates from; read 30 Nov 2026 (no link: digikey.de's terms forbid one)"
 				},
 				"dutiesNote": {
-					"url": "https://www.digikey.co.uk/en/help-support/delivery-information",
-					"where": "Incoterms lines under each country summary (also .de/.fr/.ch/.no/.ca)"
+					"url": "",
+					"where": "DigiKey's page 'delivery-information', Incoterms lines under each country summary (also .de/.fr/.ch/.no/.ca); read 30 Nov 2026 (no link: digikey.co.uk's terms forbid one)"
 				}
 			},
 			"notes": "Serbia: digikey.rs redirects to digikey.com, so no RSD summary exists; terms for RS must come from the USD international rates dropdown (not readable). A search snippet claimed DE threshold 50 EUR / 18 EUR fee but the fetched digikey.de page says 75/25; trust the fetched page. US free-shipping threshold not on fetched pages.",
@@ -294,16 +247,16 @@
 			],
 			"source": {
 				"shipsFrom": {
-					"url": "https://www.mwcomponents.com/shop-faqs",
-					"where": "'Most stock spring orders are made at and shipped from our Century Spring location in Commerce, CA'"
+					"url": "",
+					"where": "MW Components's page 'shop-faqs', 'Most stock spring orders are made at and shipped from our Century Spring location in Commerce, CA'; read 30 Nov 2026 (no link: mwcomponents.com's terms forbid one)"
 				},
 				"shipsTo": {
-					"url": "https://www.mwcomponents.com/shop-faqs",
-					"where": "no statement about shipping outside the US"
+					"url": "",
+					"where": "MW Components's page 'shop-faqs', no statement about shipping outside the US; read 30 Nov 2026 (no link: mwcomponents.com's terms forbid one)"
 				},
 				"costs": {
-					"url": "https://www.mwcomponents.com/shop-faqs",
-					"where": "shipping and handling FAQ entries"
+					"url": "",
+					"where": "MW Components's page 'shop-faqs', shipping and handling FAQ entries; read 30 Nov 2026 (no link: mwcomponents.com's terms forbid one)"
 				}
 			},
 			"notes": "shipsTo 'US only' is NOT stated; the FAQ simply never mentions international shipping. Treat non-US as unknown. No duties statement on the fetched page (a search snippet mentioned buyer responsibility for import clearance in the Terms, not fetched).",
@@ -562,55 +515,23 @@
 					"US"
 				]
 			},
-			"costs": [
-				{
-					"to": "US",
-					"amount": 9.99,
-					"currency": "USD",
-					"freeOver": {
-						"amount": 50,
-						"currency": "USD"
-					}
-				},
-				{
-					"to": "CA",
-					"amount": 19.99,
-					"currency": "USD",
-					"freeOver": {
-						"amount": 50,
-						"currency": "USD"
-					}
-				},
-				{
-					"to": "GB",
-					"amount": 9.99,
-					"currency": "USD",
-					"freeOver": {
-						"amount": 150,
-						"currency": "USD"
-					}
-				},
-				{
-					"to": "worldwide",
-					"note": "by zone at checkout"
-				}
-			],
+			"costs": [{"to": "US", "note": "cost not stored: the shop's terms forbid automated use (lead-2, 7 Dec 2026)"}, {"to": "CA", "note": "cost not stored: the shop's terms forbid automated use (lead-2, 7 Dec 2026)"}, {"to": "GB", "note": "cost not stored: the shop's terms forbid automated use (lead-2, 7 Dec 2026)"}, {"to": "worldwide", "note": "cost not stored: the shop's terms forbid automated use (lead-2, 7 Dec 2026)"}],
 			"source": {
 				"shipsFrom": {
-					"url": "https://www.sainsmart.com/policies/shipping-policy",
-					"where": "Eastern & Northern Europe and UK Express rows"
+					"url": "",
+					"where": "SainSmart's page 'shipping-policy', Eastern & Northern Europe and UK Express rows; read 30 Nov 2026 (no link: sainsmart.com's terms forbid one)"
 				},
 				"shipsTo": {
-					"url": "https://www.sainsmart.com/policies/shipping-policy",
-					"where": "zone country lists"
+					"url": "",
+					"where": "SainSmart's page 'shipping-policy', zone country lists; read 30 Nov 2026 (no link: sainsmart.com's terms forbid one)"
 				},
 				"costs": {
-					"url": "https://www.sainsmart.com/policies/shipping-policy",
-					"where": "'All rates below are in US dollars (USD).' zone tables"
+					"url": "",
+					"where": "SainSmart's page 'shipping-policy', 'All rates below are in US dollars (USD).' zone tables; read 30 Nov 2026 (no link: sainsmart.com's terms forbid one)"
 				},
 				"dutiesNote": {
-					"url": "https://www.sainsmart.com/policies/shipping-policy",
-					"where": "per-zone tax notes"
+					"url": "",
+					"where": "SainSmart's page 'shipping-policy', per-zone tax notes; read 30 Nov 2026 (no link: sainsmart.com's terms forbid one)"
 				}
 			},
 			"notes": "US/CA origin warehouses not named on the page ('may arrive from different fulfillment centers'). Serbia not in any zone. Western Europe ship-from not stated. Page says availability 'depends on the product, selected variant, and destination'.",
@@ -670,38 +591,23 @@
 			"shipsTo": {
 				"worldwide": true
 			},
-			"costs": [
-				{
-					"to": "GB",
-					"amount": 5,
-					"currency": "GBP",
-					"freeOver": {
-						"amount": 30,
-						"currency": "GBP"
-					},
-					"note": "5.00 GBP + VAT, free over 30.00 GBP ex VAT"
-				},
-				{
-					"to": "worldwide",
-					"note": "export cost at checkout; some products aren't shipped abroad"
-				}
-			],
+			"costs": [{"to": "GB", "note": "cost not stored: the shop's terms forbid automated use (lead-2, 7 Dec 2026)"}, {"to": "worldwide", "note": "cost not stored: the shop's terms forbid automated use (lead-2, 7 Dec 2026)"}],
 			"source": {
 				"shipsFrom": {
-					"url": "https://www.rapidonline.com/help/delivery-returns",
-					"where": "UK mainland pricing"
+					"url": "",
+					"where": "Rapid Electronics's page 'delivery-returns', UK mainland pricing; read 30 Nov 2026 (no link: rapidonline.com's terms forbid one)"
 				},
 				"shipsTo": {
-					"url": "https://www.rapidonline.com/help/export",
-					"where": "'we are unable to ship them overseas' product list"
+					"url": "",
+					"where": "Rapid Electronics's page 'export', 'we are unable to ship them overseas' product list; read 30 Nov 2026 (no link: rapidonline.com's terms forbid one)"
 				},
 				"costs": {
-					"url": "https://www.rapidonline.com/help/delivery-returns",
-					"where": "P&P section; export costs from https://www.rapidonline.com/help/export"
+					"url": "",
+					"where": "Rapid Electronics's page 'delivery-returns', P&P section; export costs from; read 30 Nov 2026 (no link: rapidonline.com's terms forbid one)"
 				},
 				"dutiesNote": {
-					"url": "https://www.rapidonline.com/help/export",
-					"where": "VAT options sentence"
+					"url": "",
+					"where": "Rapid Electronics's page 'export', VAT options sentence; read 30 Nov 2026 (no link: rapidonline.com's terms forbid one)"
 				}
 			},
 			"notes": "Conflict: delivery-returns page says orders outside the EU have a £25 minimum order value; export page says 'There is no minimum order value for export customers.' No explicit country list; 'worldwide' inferred from the export section.",
@@ -724,33 +630,23 @@
 				],
 				"maybeOthers": true
 			},
-			"costs": [
-				{
-					"to": "GB",
-					"amount": 3.9,
-					"currency": "GBP"
-				},
-				{
-					"to": "worldwide",
-					"note": "cost at checkout"
-				}
-			],
+			"costs": [{"to": "GB", "note": "cost not stored: the shop's terms forbid automated use (lead-2, 7 Dec 2026)"}, {"to": "worldwide", "note": "cost not stored: the shop's terms forbid automated use (lead-2, 7 Dec 2026)"}],
 			"source": {
 				"shipsFrom": {
-					"url": "https://thepihut.com/pages/delivery",
-					"where": "not stated on fetched page; GB inferred from UK Royal Mail domestic service"
+					"url": "",
+					"where": "The Pi Hut's page 'delivery', not stated on fetched page; GB inferred from UK Royal Mail domestic service; read 30 Nov 2026 (no link: thepihut.com's terms forbid one)"
 				},
 				"shipsTo": {
-					"url": "https://thepihut.com/pages/delivery",
-					"where": "'We ship to most of Europe and a handful of countries further afield.'; region table"
+					"url": "",
+					"where": "The Pi Hut's page 'delivery', 'We ship to most of Europe and a handful of countries further afield.'; region table; read 30 Nov 2026 (no link: thepihut.com's terms forbid one)"
 				},
 				"costs": {
-					"url": "https://thepihut.com/pages/delivery",
-					"where": "UK delivery and International table"
+					"url": "",
+					"where": "The Pi Hut's page 'delivery', UK delivery and International table; read 30 Nov 2026 (no link: thepihut.com's terms forbid one)"
 				},
 				"dutiesNote": {
-					"url": "https://thepihut.com/pages/delivery",
-					"where": "Duties and taxes section and later update note"
+					"url": "",
+					"where": "The Pi Hut's page 'delivery', Duties and taxes section and later update note; read 30 Nov 2026 (no link: thepihut.com's terms forbid one)"
 				}
 			},
 			"notes": "IOSS support article (support.thepihut.com) returned 403. Lithium-battery products may be UK-only. Unlisted countries at checkout are not served.",
@@ -812,34 +708,23 @@
 				],
 				"maybeOthers": true
 			},
-			"costs": [
-				{
-					"to": "CA",
-					"amount": 10,
-					"currency": "CAD",
-					"freeOver": {
-						"amount": 99,
-						"currency": "CAD"
-					},
-					"note": "in eligible Ontario and Quebec postcodes"
-				}
-			],
+			"costs": [{"to": "CA", "note": "cost not stored: the shop's terms forbid automated use (lead-2, 7 Dec 2026)"}],
 			"source": {
 				"shipsFrom": {
-					"url": "https://3dprintingcanada.com/pages/shipping-policy",
-					"where": "Hamilton, ON address 36 Ditton Dr."
+					"url": "",
+					"where": "3D Printing Canada's page 'shipping-policy', Hamilton, ON address 36 Ditton Dr.; read 30 Nov 2026 (no link: 3dprintingcanada.com's terms forbid one)"
 				},
 				"shipsTo": {
-					"url": "https://3dprintingcanada.com/pages/shipping-policy",
-					"where": "Canada carriers; US redirect to 3dprintingusa.com"
+					"url": "",
+					"where": "3D Printing Canada's page 'shipping-policy', Canada carriers; US redirect to 3dprintingusa.com; read 30 Nov 2026 (no link: 3dprintingcanada.com's terms forbid one)"
 				},
 				"costs": {
-					"url": "https://3dprintingcanada.com/pages/shipping-policy",
-					"where": "free shipping thresholds section"
+					"url": "",
+					"where": "3D Printing Canada's page 'shipping-policy', free shipping thresholds section; read 30 Nov 2026 (no link: 3dprintingcanada.com's terms forbid one)"
 				},
 				"dutiesNote": {
-					"url": "https://3dprintingcanada.com/pages/shipping-policy",
-					"where": "international section"
+					"url": "",
+					"where": "3D Printing Canada's page 'shipping-policy', international section; read 30 Nov 2026 (no link: 3dprintingcanada.com's terms forbid one)"
 				}
 			},
 			"notes": "Free-shipping promos exclude printers, laser engravers, dryers, wash/cure stations, hazmat, special orders, PO boxes, rural/remote codes, YT/NT/NU.",
@@ -903,20 +788,20 @@
 			],
 			"source": {
 				"shipsFrom": {
-					"url": "https://www.artekit.eu/delivery-and-payment/",
-					"where": "'shipped directly from our headquarters in Le Marche, Italy'"
+					"url": "",
+					"where": "Artekit's page 'delivery-and-payment', 'shipped directly from our headquarters in Le Marche, Italy'; read 30 Nov 2026 (no link: artekit.eu's terms forbid one)"
 				},
 				"shipsTo": {
-					"url": "https://www.artekit.eu/delivery-and-payment/",
-					"where": "'ships worldwide'"
+					"url": "",
+					"where": "Artekit's page 'delivery-and-payment', 'ships worldwide'; read 30 Nov 2026 (no link: artekit.eu's terms forbid one)"
 				},
 				"costs": {
-					"url": "https://www.artekit.eu/delivery-and-payment/",
-					"where": "shipping methods section"
+					"url": "",
+					"where": "Artekit's page 'delivery-and-payment', shipping methods section; read 30 Nov 2026 (no link: artekit.eu's terms forbid one)"
 				},
 				"dutiesNote": {
-					"url": "https://www.artekit.eu/delivery-and-payment/",
-					"where": "taxes section"
+					"url": "",
+					"where": "Artekit's page 'delivery-and-payment', taxes section; read 30 Nov 2026 (no link: artekit.eu's terms forbid one)"
 				}
 			},
 			"notes": "The flat '19% VAT' for all EU countries looks outdated (OSS requires destination-country VAT); quoted as on the page.",
@@ -993,20 +878,20 @@
 			],
 			"source": {
 				"shipsFrom": {
-					"url": "https://www.dfrobot.com/shipping",
-					"where": "FOB Shanghai; US warehouse section"
+					"url": "",
+					"where": "DFRobot's page 'shipping', FOB Shanghai; US warehouse section; read 30 Nov 2026 (no link: dfrobot.com's terms forbid one)"
 				},
 				"shipsTo": {
-					"url": "https://www.dfrobot.com/shipping",
-					"where": "carrier/destination sections; 'USA Site currently only ships to addresses within the United States'"
+					"url": "",
+					"where": "DFRobot's page 'shipping', carrier/destination sections; 'USA Site currently only ships to addresses within the United States'; read 30 Nov 2026 (no link: dfrobot.com's terms forbid one)"
 				},
 				"costs": {
-					"url": "https://www.dfrobot.com/shipping",
-					"where": "free shipping section"
+					"url": "",
+					"where": "DFRobot's page 'shipping', free shipping section; read 30 Nov 2026 (no link: dfrobot.com's terms forbid one)"
 				},
 				"dutiesNote": {
-					"url": "https://www.dfrobot.com/shipping",
-					"where": "duties and EU VAT sections"
+					"url": "",
+					"where": "DFRobot's page 'shipping', duties and EU VAT sections; read 30 Nov 2026 (no link: dfrobot.com's terms forbid one)"
 				}
 			},
 			"notes": "Zone 9 country list is linked but not on the page. No UK VAT/IOSS statement.",
@@ -1019,31 +904,23 @@
 			"shipsTo": {
 				"worldwide": true
 			},
-			"costs": [
-				{
-					"to": "worldwide",
-					"amount": 3.18,
-					"currency": "USD",
-					"note": "registered air mail",
-					"from": true
-				}
-			],
+			"costs": [{"to": "worldwide", "note": "cost not stored: the shop's terms forbid automated use (lead-2, 7 Dec 2026)"}],
 			"source": {
 				"shipsFrom": {
-					"url": "https://www.elecrow.com/shippinginfo",
-					"where": "only 'our warehouse', no location"
+					"url": "",
+					"where": "Elecrow's page 'shippinginfo', only 'our warehouse', no location; read 30 Nov 2026 (no link: elecrow.com's terms forbid one)"
 				},
 				"shipsTo": {
-					"url": "https://www.elecrow.com/shippinginfo",
-					"where": "no country list"
+					"url": "",
+					"where": "Elecrow's page 'shippinginfo', no country list; read 30 Nov 2026 (no link: elecrow.com's terms forbid one)"
 				},
 				"costs": {
-					"url": "https://www.elecrow.com/shippinginfo",
-					"where": "Air mail and Express sections"
+					"url": "",
+					"where": "Elecrow's page 'shippinginfo', Air mail and Express sections; read 30 Nov 2026 (no link: elecrow.com's terms forbid one)"
 				},
 				"dutiesNote": {
-					"url": "https://www.elecrow.com/shippinginfo",
-					"where": "duties paragraph"
+					"url": "",
+					"where": "Elecrow's page 'shippinginfo', duties paragraph; read 30 Nov 2026 (no link: elecrow.com's terms forbid one)"
 				}
 			},
 			"notes": "Ship-from not stated (Elecrow is Shenzhen-based, but the page does not say so). 'worldwide' inferred from Air mail 'to most of the world'; no explicit list.",
@@ -1102,29 +979,19 @@
 				],
 				"maybeOthers": true
 			},
-			"costs": [
-				{
-					"to": "GB",
-					"amount": 3.95,
-					"currency": "GBP",
-					"freeOver": {
-						"amount": 75,
-						"currency": "GBP"
-					}
-				}
-			],
+			"costs": [{"to": "GB", "note": "cost not stored: the shop's terms forbid automated use (lead-2, 7 Dec 2026)"}],
 			"source": {
 				"shipsFrom": {
-					"url": "https://www.franksfasteners.co.uk/pages/delivery-returns",
-					"where": "'We ship all over the UK!' (no ship-from stated; GB inferred)"
+					"url": "",
+					"where": "Frank's Fasteners's page 'delivery-returns', 'We ship all over the UK!' (no ship-from stated; GB inferred); read 30 Nov 2026 (no link: franksfasteners.co.uk's terms forbid one)"
 				},
 				"shipsTo": {
-					"url": "https://www.franksfasteners.co.uk/pages/delivery-returns",
-					"where": "'We ship all over the UK!'"
+					"url": "",
+					"where": "Frank's Fasteners's page 'delivery-returns', 'We ship all over the UK!'; read 30 Nov 2026 (no link: franksfasteners.co.uk's terms forbid one)"
 				},
 				"costs": {
-					"url": "https://www.franksfasteners.co.uk/pages/delivery-returns",
-					"where": "Delivery & Returns rate list"
+					"url": "",
+					"where": "Frank's Fasteners's page 'delivery-returns', Delivery & Returns rate list; read 30 Nov 2026 (no link: franksfasteners.co.uk's terms forbid one)"
 				}
 			},
 			"notes": "International delivery not addressed; 'only GB' inferred. Site has an EU currency selector but no delivery statement. NI, Scottish Highlands, offshore islands may pay extra for heavy items. No duties note.",
@@ -1205,20 +1072,20 @@
 			],
 			"source": {
 				"shipsFrom": {
-					"url": "https://www.mcmaster.com/termsandconditions",
-					"where": "Delivery clause"
+					"url": "",
+					"where": "McMaster-Carr's page 'termsandconditions', Delivery clause; read 30 Nov 2026 (no link: mcmaster.com's terms forbid one)"
 				},
 				"shipsTo": {
-					"url": "https://www.mcmaster.com/termsandconditions",
-					"where": "importer-of-record and non-US buyer clauses"
+					"url": "",
+					"where": "McMaster-Carr's page 'termsandconditions', importer-of-record and non-US buyer clauses; read 30 Nov 2026 (no link: mcmaster.com's terms forbid one)"
 				},
 				"costs": {
-					"url": "https://www.mcmaster.com/termsandconditions",
-					"where": "pricing clause"
+					"url": "",
+					"where": "McMaster-Carr's page 'termsandconditions', pricing clause; read 30 Nov 2026 (no link: mcmaster.com's terms forbid one)"
 				},
 				"dutiesNote": {
-					"url": "https://www.mcmaster.com/termsandconditions",
-					"where": "import/duties clause"
+					"url": "",
+					"where": "McMaster-Carr's page 'termsandconditions', import/duties clause; read 30 Nov 2026 (no link: mcmaster.com's terms forbid one)"
 				}
 			},
 			"notes": "No shipping page with countries or rates found; only Terms and Conditions read. Personal (hobbyist) buyers outside the US are effectively excluded.",
@@ -1257,6 +1124,537 @@
 			},
 			"notes": "'worldwide' inferred from 'international post'; no country list. No duties/VAT statement on the page.",
 			"checked": "2026-11-30"
+		},
+		{
+			"host": "opencircuit.shop",
+			"name": "Opencircuit",
+			"shipsFrom": [
+				{
+					"country": "NL"
+				}
+			],
+			"shipsTo": {
+				"only": [
+					"CN",
+					"HK",
+					"KR",
+					"IN",
+					"IL",
+					"CY",
+					"GR",
+					"UA",
+					"SA",
+					"BG",
+					"AE",
+					"MK",
+					"AU",
+					"BE",
+					"BA",
+					"BR",
+					"CA",
+					"CZ",
+					"DK",
+					"DE",
+					"EE",
+					"FR",
+					"ES",
+					"HR",
+					"IE",
+					"IS",
+					"IT",
+					"LV",
+					"LU",
+					"LT",
+					"HU",
+					"MY",
+					"MT",
+					"NL",
+					"NZ",
+					"NO",
+					"AT",
+					"PL",
+					"PT",
+					"RO",
+					"CH",
+					"SI",
+					"SK",
+					"ZA",
+					"RS",
+					"FI",
+					"SE",
+					"TR",
+					"GB",
+					"VN"
+				]
+			},
+			"costs": [
+				{
+					"to": "CN",
+					"amount": 45.0,
+					"currency": "EUR",
+					"freeOver": {
+						"amount": 1000.0,
+						"currency": "EUR"
+					}
+				},
+				{
+					"to": "HK",
+					"amount": 45.0,
+					"currency": "EUR",
+					"freeOver": {
+						"amount": 1000.0,
+						"currency": "EUR"
+					}
+				},
+				{
+					"to": "KR",
+					"amount": 45.0,
+					"currency": "EUR",
+					"freeOver": {
+						"amount": 1000.0,
+						"currency": "EUR"
+					}
+				},
+				{
+					"to": "IN",
+					"amount": 45.0,
+					"currency": "EUR",
+					"freeOver": {
+						"amount": 1000.0,
+						"currency": "EUR"
+					}
+				},
+				{
+					"to": "IL",
+					"amount": 45.0,
+					"currency": "EUR",
+					"freeOver": {
+						"amount": 1000.0,
+						"currency": "EUR"
+					}
+				},
+				{
+					"to": "CY",
+					"amount": 45.0,
+					"currency": "EUR",
+					"freeOver": {
+						"amount": 1000.0,
+						"currency": "EUR"
+					}
+				},
+				{
+					"to": "GR",
+					"amount": 20.95,
+					"currency": "EUR",
+					"freeOver": {
+						"amount": 250.0,
+						"currency": "EUR"
+					}
+				},
+				{
+					"to": "UA",
+					"amount": 45.0,
+					"currency": "EUR",
+					"freeOver": {
+						"amount": 1000.0,
+						"currency": "EUR"
+					}
+				},
+				{
+					"to": "SA",
+					"amount": 45.0,
+					"currency": "EUR",
+					"freeOver": {
+						"amount": 1000.0,
+						"currency": "EUR"
+					}
+				},
+				{
+					"to": "BG",
+					"amount": 45.0,
+					"currency": "EUR",
+					"freeOver": {
+						"amount": 1000.0,
+						"currency": "EUR"
+					}
+				},
+				{
+					"to": "AE",
+					"amount": 45.0,
+					"currency": "EUR",
+					"freeOver": {
+						"amount": 1000.0,
+						"currency": "EUR"
+					}
+				},
+				{
+					"to": "MK",
+					"amount": 45.0,
+					"currency": "EUR",
+					"freeOver": {
+						"amount": 1000.0,
+						"currency": "EUR"
+					}
+				},
+				{
+					"to": "AU",
+					"amount": 45.0,
+					"currency": "EUR",
+					"freeOver": {
+						"amount": 1000.0,
+						"currency": "EUR"
+					}
+				},
+				{
+					"to": "BE",
+					"amount": 6.95,
+					"currency": "EUR",
+					"freeOver": {
+						"amount": 100.0,
+						"currency": "EUR"
+					}
+				},
+				{
+					"to": "BA",
+					"amount": 45.0,
+					"currency": "EUR",
+					"freeOver": {
+						"amount": 1000.0,
+						"currency": "EUR"
+					}
+				},
+				{
+					"to": "BR",
+					"amount": 45.0,
+					"currency": "EUR",
+					"freeOver": {
+						"amount": 1000.0,
+						"currency": "EUR"
+					}
+				},
+				{
+					"to": "CA",
+					"amount": 45.0,
+					"currency": "EUR",
+					"freeOver": {
+						"amount": 1000.0,
+						"currency": "EUR"
+					}
+				},
+				{
+					"to": "CZ",
+					"amount": 13.0,
+					"currency": "EUR",
+					"freeOver": {
+						"amount": 150.0,
+						"currency": "EUR"
+					}
+				},
+				{
+					"to": "DK",
+					"amount": 11.5,
+					"currency": "EUR",
+					"freeOver": {
+						"amount": 150.0,
+						"currency": "EUR"
+					}
+				},
+				{
+					"to": "DE",
+					"amount": 6.95,
+					"currency": "EUR",
+					"freeOver": {
+						"amount": 100.0,
+						"currency": "EUR"
+					}
+				},
+				{
+					"to": "EE",
+					"amount": 15.95,
+					"currency": "EUR",
+					"freeOver": {
+						"amount": 250.0,
+						"currency": "EUR"
+					}
+				},
+				{
+					"to": "FR",
+					"amount": 9.95,
+					"currency": "EUR",
+					"freeOver": {
+						"amount": 150.0,
+						"currency": "EUR"
+					}
+				},
+				{
+					"to": "ES",
+					"amount": 12.5,
+					"currency": "EUR",
+					"freeOver": {
+						"amount": 150.0,
+						"currency": "EUR"
+					}
+				},
+				{
+					"to": "HR",
+					"amount": 45.0,
+					"currency": "EUR",
+					"freeOver": {
+						"amount": 1000.0,
+						"currency": "EUR"
+					}
+				},
+				{
+					"to": "IE",
+					"amount": 15.95,
+					"currency": "EUR",
+					"freeOver": {
+						"amount": 250.0,
+						"currency": "EUR"
+					}
+				},
+				{
+					"to": "IS",
+					"amount": 45.0,
+					"currency": "EUR",
+					"freeOver": {
+						"amount": 1000.0,
+						"currency": "EUR"
+					}
+				},
+				{
+					"to": "IT",
+					"amount": 12.5,
+					"currency": "EUR",
+					"freeOver": {
+						"amount": 150.0,
+						"currency": "EUR"
+					}
+				},
+				{
+					"to": "LV",
+					"amount": 15.95,
+					"currency": "EUR",
+					"freeOver": {
+						"amount": 250.0,
+						"currency": "EUR"
+					}
+				},
+				{
+					"to": "LU",
+					"amount": 9.95,
+					"currency": "EUR",
+					"freeOver": {
+						"amount": 150.0,
+						"currency": "EUR"
+					}
+				},
+				{
+					"to": "LT",
+					"amount": 15.95,
+					"currency": "EUR",
+					"freeOver": {
+						"amount": 250.0,
+						"currency": "EUR"
+					}
+				},
+				{
+					"to": "HU",
+					"amount": 12.5,
+					"currency": "EUR",
+					"freeOver": {
+						"amount": 150.0,
+						"currency": "EUR"
+					}
+				},
+				{
+					"to": "MY",
+					"amount": 45.0,
+					"currency": "EUR",
+					"freeOver": {
+						"amount": 1000.0,
+						"currency": "EUR"
+					}
+				},
+				{
+					"to": "MT",
+					"amount": 45.0,
+					"currency": "EUR",
+					"freeOver": {
+						"amount": 1000.0,
+						"currency": "EUR"
+					}
+				},
+				{
+					"to": "NL",
+					"amount": 3.5,
+					"currency": "EUR",
+					"freeOver": {
+						"amount": 100.0,
+						"currency": "EUR"
+					}
+				},
+				{
+					"to": "NZ",
+					"amount": 45.0,
+					"currency": "EUR",
+					"freeOver": {
+						"amount": 1000.0,
+						"currency": "EUR"
+					}
+				},
+				{
+					"to": "NO",
+					"amount": 45.0,
+					"currency": "EUR",
+					"freeOver": {
+						"amount": 1000.0,
+						"currency": "EUR"
+					}
+				},
+				{
+					"to": "AT",
+					"amount": 11.5,
+					"currency": "EUR",
+					"freeOver": {
+						"amount": 150.0,
+						"currency": "EUR"
+					}
+				},
+				{
+					"to": "PL",
+					"amount": 12.5,
+					"currency": "EUR",
+					"freeOver": {
+						"amount": 150.0,
+						"currency": "EUR"
+					}
+				},
+				{
+					"to": "PT",
+					"amount": 12.5,
+					"currency": "EUR",
+					"freeOver": {
+						"amount": 150.0,
+						"currency": "EUR"
+					}
+				},
+				{
+					"to": "RO",
+					"amount": 20.95,
+					"currency": "EUR",
+					"freeOver": {
+						"amount": 250.0,
+						"currency": "EUR"
+					}
+				},
+				{
+					"to": "CH",
+					"amount": 20.0,
+					"currency": "EUR",
+					"freeOver": {
+						"amount": 250.0,
+						"currency": "EUR"
+					}
+				},
+				{
+					"to": "SI",
+					"amount": 16.95,
+					"currency": "EUR",
+					"freeOver": {
+						"amount": 250.0,
+						"currency": "EUR"
+					}
+				},
+				{
+					"to": "SK",
+					"amount": 16.95,
+					"currency": "EUR",
+					"freeOver": {
+						"amount": 250.0,
+						"currency": "EUR"
+					}
+				},
+				{
+					"to": "ZA",
+					"amount": 45.0,
+					"currency": "EUR",
+					"freeOver": {
+						"amount": 1000.0,
+						"currency": "EUR"
+					}
+				},
+				{
+					"to": "RS",
+					"amount": 16.95,
+					"currency": "EUR",
+					"freeOver": {
+						"amount": 250.0,
+						"currency": "EUR"
+					}
+				},
+				{
+					"to": "FI",
+					"amount": 15.95,
+					"currency": "EUR",
+					"freeOver": {
+						"amount": 250.0,
+						"currency": "EUR"
+					}
+				},
+				{
+					"to": "SE",
+					"amount": 15.95,
+					"currency": "EUR",
+					"freeOver": {
+						"amount": 250.0,
+						"currency": "EUR"
+					}
+				},
+				{
+					"to": "TR",
+					"amount": 45.0,
+					"currency": "EUR",
+					"freeOver": {
+						"amount": 1000.0,
+						"currency": "EUR"
+					}
+				},
+				{
+					"to": "GB",
+					"amount": 15.95,
+					"currency": "EUR",
+					"freeOver": {
+						"amount": 250.0,
+						"currency": "EUR"
+					}
+				},
+				{
+					"to": "VN",
+					"amount": 45.0,
+					"currency": "EUR",
+					"freeOver": {
+						"amount": 1000.0,
+						"currency": "EUR"
+					}
+				}
+			],
+			"source": {
+				"shipsFrom": {
+					"url": "https://opencircuit.shop/orderinginformation",
+					"where": "Ordering Information: 'a European company with our warehouse in the Netherlands'"
+				},
+				"shipsTo": {
+					"url": "https://opencircuit.shop/orderinginformation",
+					"where": "Ordering Information, the shipping rates table (country, shipping costs, free from)"
+				},
+				"costs": {
+					"url": "https://opencircuit.shop/orderinginformation",
+					"where": "Ordering Information, the shipping rates table, e.g. 'Serbia (Srbija) € 16,95 € 250,-' (PostNL)"
+				}
+			},
+			"notes": "Read once 8 Dec 2026 (lead-3, lead-2's OK). Parcels by PostNL. The page says 'There are never customs fees for orders delivered within Europe' and states nothing on import charges outside the EU (Serbia, Switzerland, the UK, Norway are in its table). Its rows 'Santa Cruz or Melilla', 'Island' name no single country and are left out.",
+			"checked": "2026-12-08"
 		}
 	]
 }

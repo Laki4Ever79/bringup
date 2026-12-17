@@ -92,6 +92,7 @@ export const mockDistributor: Distributor = {
 
 export const mockPropose = async (need: PartNeed): Promise<string[]> => (MPN_BY_KIND[need.kind] ? [MPN_BY_KIND[need.kind]] : [])
 
-// The amplifier's footprint as the EasyEDA search would find it (examples/learn/easyeda-c999001.json: 11 pads).
+// The amplifier's footprint as the KiCad library search finds it for its QFN-10 package (EasyEDA is held, the user's
+// 7 Dec 2026 decision: learn/footprint.ts never asks it).
 export const mockFootprint = async (p: { lcsc?: string; pins: string[] }): Promise<Fact | null> =>
-	p.lcsc === "C999001" && (p.pins.length === 10 || p.pins.length === 11) ? { field: "footprint", value: "easyeda:C999001", status: "datasheet", critical: true, check: "pad-count", origin: "examples/learn/easyeda-c999001.json" } : null
+	p.lcsc === "C999001" && (p.pins.length === 10 || p.pins.length === 11) ? { field: "footprint", value: "kicad:Package_DFN_QFN:QFN-10-1EP_3x3mm_P0.5mm_EP1.65x2.38mm", status: "datasheet", critical: true, check: "pad-count", origin: "KiCad standard library Package_DFN_QFN:QFN-10-1EP_3x3mm_P0.5mm_EP1.65x2.38mm" } : null

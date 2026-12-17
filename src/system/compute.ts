@@ -7,6 +7,7 @@ import type { BatteryPack, MotorPart } from "../mechanics/catalog.ts"
 import type { AssemblyBoard, AssemblyPlate } from "./assembly.ts"
 import { blocksSensor, boardsOverlap, footprint, HAT_STACK_MM, HAT_STACK_SOURCE, hatBaseZ, offPlate, STANDOFF_DEFAULT_MM } from "../geometry/assembly-geom.js"
 import { field, type Cite, type Sourced } from "./bought.ts"
+import { withSourceNote } from "../tools/cite.ts"
 
 export type ComputeCheck = "compute-power" | "compute-rail" | "compute-header" | "compute-mechanics"
 export interface ComputeFinding {
@@ -71,7 +72,8 @@ export const DROPOUT_HEADROOM_V = 1
 // headroom) needs none on top.
 export const RAIL_MARGIN = 0.2
 
-const cite = (c: Cite | null | undefined) => (c ? `${c.url} (${c.where})` : "no source")
+// A citation without a link (src/tools/cite.ts) prints its words only.
+const cite = (c: Cite | null | undefined) => (c ? (c.url ? `${c.url} (${withSourceNote(c.where, c.url)})` : c.where) : "no source")
 const r2 = (n: number) => Math.round(n * 100) / 100
 const srcs = (...c: (Cite | null | undefined)[]) => c.filter((x): x is Cite => Boolean(x))
 const regCite = (r: CarrierRegulator) => (r.source === "default" || !r.source ? "the carrier's regulator (default figures, no datasheet yet)" : cite(r.source))

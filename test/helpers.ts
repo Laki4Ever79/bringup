@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs"
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { sweepStaleTemp } from "../src/tmp.ts"
 import { tmpdir } from "node:os"
 import { join as joinPath } from "node:path"
@@ -71,3 +71,12 @@ export async function waitFor(check: () => boolean, timeoutMs = WAIT_CEILING_MS)
 // Tests that take minutes (whole runs, firmware builds, emulators, sweeps) skip in `npm test`. They run in
 // `npm run test:slow`, and in `npm run test:affected` when their code changed (both set BRINGUP_SLOW=1).
 export const slow: string | false = process.env.BRINGUP_SLOW === "1" ? false : "slow: runs in npm run test:slow, or test:affected when its code changes"
+
+// A stand-in tscircuit CLI that leaves a mark and fails: a test that a build stops before tscircuit asks ran() instead of
+// timing the build (a 2 s bound fails on a busy machine, lead-2 9 Dec 2026).
+export function markingTsci(): { bin: string; ran: () => boolean } {
+	const d = tempDir()
+	const mark = joinPath(d, "ran"), bin = joinPath(d, "tsci")
+	writeFileSync(bin, `#!/bin/sh\ntouch '${mark}'\nexit 1\n`, { mode: 0o755 })
+	return { bin, ran: () => existsSync(mark) }
+}

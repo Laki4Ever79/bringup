@@ -2,16 +2,19 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symli
 import { recordRoutingFailure, ROUTING_FAILURE } from "../contract/space.ts"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { boardParts, noCopperUnder, capPaths, circuitFromContract, debugPort, layoutBoard, testPoints, LDO_FROM_USB_MM, moduleBlocked, moduleFreedAlongEdges, placeParts, planeRails, boardLayers, heaterStack, stackRetrySize, STACK_ROUTED_PINS_PER_CM2, HEATER_STACK, forgetLayerShortfall, recordLayerShortfall, routedWidths, DEFAULT_TRACE_MM, unreachableCaps, wideTracks, type PlacementOptions } from "../codegen/circuit.ts"
+import { boardParts, noCopperUnder, capPaths, circuitFromContract, debugPort, layoutBoard, testPoints, LDO_FROM_USB_MM, moduleBlocked, moduleFreedAlongEdges, offPlaneIn, placeParts, planeRails, boardLayers, heaterStack, stackRetrySize, STACK_ROUTED_PINS_PER_CM2, HEATER_STACK, forgetLayerShortfall, recordLayerShortfall, routedWidths, DEFAULT_TRACE_MM, unreachableCaps, wideTracks, type PlacementOptions } from "../codegen/circuit.ts"
 import { connectorClashes, pinPartsMissing, pinsWithoutMcu, WAITING_ON_CONTRACT, type BoardArtifact } from "../contract/consistency.ts"
 import type { ContractSnapshot } from "../contract/types.ts"
 import { holesFromCircuitJson, netsFromCircuitJson, partsFromCircuitJson, placementsFromCircuitJson } from "./board-nets.ts"
 import { kicadCli, toolPath, type Env } from "./env.ts"
 import { FAB_RULES, runDrc, BODY_KEEPOUT, type BodyCopper, type DrcSummary } from "./drc.ts"
-import { bodyKeepouts, freeroute, freeroutingAvailable, FREEROUTING_MISSING, heaterStackNeedsFreerouting, KICAD_JOINED, kicadJoinedRefused } from "./freerouting.ts"
+import { bodyKeepouts, freeroute, freeroutingAvailable, groundStep, FREEROUTING_MISSING, heaterStackNeedsFreerouting, KICAD_JOINED, kicadJoinedRefused, leadWithMissingRouter } from "./freerouting.ts"
+import type { PourIsland } from "./freerouting.ts"
 import { narrowNets, netCopper } from "./track-widths.ts"
+import { capPathsOnBoard, judgeGroundEnds } from "./copper-path.ts"
 import { bodyBox, keepoutBoxes, nudgeVias, viasInPads, type Box } from "./via-edge.ts"
 import { alternatePinLabels, hideReferences, pinLabelsToFab, raiseSilkText } from "./silk.ts"
+import { internalPadGroups, islandLines, markInternalPads, moduleOnlyIslands } from "./internal-pads.ts"
 import { run, tail } from "./exec.ts"
 import { clock, freeroutingPhases, StageTimes } from "./stage-times.ts"
 
@@ -40,6 +43,8 @@ export async function buildBoard(env: Env, dir: string, s: ContractSnapshot, rev
 	try {
 		const board = await buildBoardTimed(env, dir, s, revision, timing)
 		return { ...board, timing: timing.toJSON() }
+	} catch (error) {
+		throw leadWithMissingRouter(env.root, error)
 	} finally {
 		try {
 			mkdirSync(dir, { recursive: true })
@@ -107,6 +112,16 @@ async function buildBoardTimed(env: Env, dir: string, s: ContractSnapshot, revis
 		const four: BoardArtifact | Error = await onFour(`at 2 layers ${left} connection(s) stayed unconnected (rev ${revision}): ground and the wide rails move to planes`).catch((e: unknown) => (e instanceof Error ? e : new Error(String(e))))
 		if (!(four instanceof Error) && (four.drc?.unconnected ?? 0) === 0) return four
 		throw unrouted(s, left, four)
+	}
+	// A 2-layer board whose every layout kept DRC errors (all connected) gets the 4-layer try too, kept only when it has
+	// fewer faults; otherwise the 2-layer board and its findings stand. The rover's 49×29 free-tier board (repeat49, 10 Dec
+	// 2026): its GND pour islands had sent it to 4 layers, clean; once they were joined, one layout kept tscircuit's
+	// V3V3 via 0.08 mm from a GND track, and the 2-layer board came back with that error instead.
+	if (twoLayers && (board.drc?.errors ?? 0) > 0) {
+		const four = await onFour(`at 2 layers ${board.drc!.errors} DRC error(s) stayed on every layout (rev ${revision}): ground and the wide rails move to planes`).catch(() => null)
+		if (four && faults(four) < faults(board)) return four
+		if (four) forgetLayerShortfall(s)
+		return board
 	}
 	if (!twoLayers && (board.drc?.unconnected ?? 0) > 0) throw unrouted(s, board.drc!.unconnected, null)
 	const l = boardLayers(s)
@@ -458,7 +473,12 @@ export async function snapshotPictures(env: Env, work: string): Promise<string[]
 }
 
 async function buildIn(env: Env, work: string, s: ContractSnapshot, revision: number, dir: string, placement: PlacementOptions, timing: StageTimes): Promise<BoardArtifact> {
-	writeFileSync(join(work, "board.circuit.tsx"), circuitFromContract(s, placement))
+	const tsx = circuitFromContract(s, placement)
+	writeFileSync(join(work, "board.circuit.tsx"), tsx)
+	// The rails on this layout's In2: a rail its allocation took off the plane (planeAllocation) is routed at its width and
+	// judged as a track like any other.
+	const offPlane = offPlaneIn(tsx)
+	const onPlane = planeRails(s).filter((n) => !offPlane.includes(n))
 	// tscircuit resolves react and its own packages from the work dir: linked to the repo's pinned install
 	// (tools/node/node_modules), so a build needs no network and uses the versions the repo tested (a mock Eurobot's board
 	// failed overnight on "DNSResolveFailed downloading package manifest react", 18 Nov 2026).
@@ -475,7 +495,7 @@ async function buildIn(env: Env, work: string, s: ContractSnapshot, revision: nu
 	if (Object.keys(sizes).length && existsSync(kicadPcb)) await timing.time("body keepouts", () => bodyKeepouts(env.root, work, "dist/board/kicad/board.kicad_pcb", sizes))
 	// Placed only: Freerouting routes it (src/tools/freerouting.ts).
 	if (placement.routingDisabled && build.code === 0 && existsSync(circuitPath)) {
-		const why = await timing.time("freerouting", () => freeroute(env.root, work, "dist/board/kicad/board.kicad_pcb", new Map([...routedWidths(s, true)].filter(([n]) => !planeRails(s).includes(n))), boardLayers(s).layers === 4, heaterStack(s).map((h) => ({ ...h, viaPitchMm: HEATER_STACK.viaPitchMm }))))
+		const why = await timing.time("freerouting", () => freeroute(env.root, work, "dist/board/kicad/board.kicad_pcb", new Map([...routedWidths(s, true)].filter(([n]) => !onPlane.includes(n))), boardLayers(s).layers === 4, heaterStack(s).map((h) => ({ ...h, viaPitchMm: HEATER_STACK.viaPitchMm }))))
 		if (existsSync(join(work, "freerouting.log"))) for (const [k, t] of freeroutingPhases(readFileSync(join(work, "freerouting.log"), "utf8"))) timing.add(k, t.ms, t.n)
 		if (why) {
 			writeFileSync(join(dir, "build.log"), build.stdout + "\n" + build.stderr)
@@ -526,6 +546,22 @@ async function buildIn(env: Env, work: string, s: ContractSnapshot, revision: nu
 		throw new Error(`tscircuit build failed (exit 1):\n${inPads.join("\n")}\nfull log: ${join(dir, "build.log")}`)
 	}
 
+	// Ground: on a board tscircuit routed, each ground pad stitched to the plane where a via fits (Freerouting's boards
+	// are, in its ses step); then an island of pour with no via that reaches only a module's internally joined pads is
+	// joined through the module's own ground, named in ground.log (internal-pads.ts; lead-2, 9 Dec 2026).
+	let pour: PourIsland[] | null = null
+	if (existsSync(pcbFile)) {
+		const ground = await timing.time("ground", () => groundStep(env.root, work, pcbRel, ownRoute))
+		pour = ground?.islands ?? null
+		if (ground) {
+			const groups = internalPadGroups(elements as never)
+			const lone = moduleOnlyIslands(ground.islands, groups)
+			if (lone.size) writeFileSync(pcbFile, markInternalPads(readFileSync(pcbFile, "utf8"), new Map([...lone.keys()].map((ref) => [ref, groups.get(ref)!]))))
+			const log = [`stitch vias: ${ground.vias}`, ...ground.islands.map((i) => `island ${i.net} ${i.layer} ${i.areaMm2} mm² (pour network ${i.joined ?? "?"}): ${i.vias} via(s), pads ${i.pads.join(" ") || "none"}`), ...islandLines(lone)]
+			writeFileSync(join(work, "ground.log"), log.join("\n") + "\n")
+		}
+	}
+
 	const tExport = clock()
 	const step = await kicadCli(env, ["pcb", "export", "step", "-o", "board.step", pcbRel], work, 180_000)
 	const render = await kicadCli(env, ["pcb", "render", "-o", "board.png", "--side", "top", pcbRel], work, 180_000)
@@ -573,8 +609,11 @@ async function buildIn(env: Env, work: string, s: ContractSnapshot, revision: nu
 	cpSync(work, dir, { recursive: true, filter: (src) => !src.endsWith("/node_modules") })
 	// Each rail routed at its width, not the fab's default (only Freerouting routes a wide net at width; track-widths.ts).
 	// A rail on a 4-layer board's power plane is judged by its region (planeNecks), not its track.
-	const wide = new Map([...routedWidths(s, !!placement.routingDisabled)].filter(([n, w]) => w > DEFAULT_TRACE_MM && !planeRails(s).includes(n)))
+	const wide = new Map([...routedWidths(s, !!placement.routingDisabled)].filter(([n, w]) => w > DEFAULT_TRACE_MM && !onPlane.includes(n)))
 	const narrow = wide.size && existsSync(pcbFile) ? narrowNets(netCopper(readFileSync(pcbFile, "utf8"), wide)) : []
+	// The bounded capacitor traces measured on the copper itself, not on what tscircuit charged to them (BRI-179); a GND
+	// end judged on the pour read above (judgeGroundEnds).
+	const capLong = existsSync(pcbFile) ? judgeGroundEnds(capPathsOnBoard(s, readFileSync(pcbFile, "utf8")).long, pour) : []
 
 	return {
 		revision,
@@ -590,6 +629,7 @@ async function buildIn(env: Env, work: string, s: ContractSnapshot, revision: nu
 		placements: placementsFromCircuitJson(elements),
 		drc,
 		...(narrow.length ? { narrowNets: narrow } : {}),
+		...(capLong.length ? { longCapPaths: capLong } : {}),
 	}
 }
 

@@ -1,14 +1,19 @@
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { orderName } from "./order-name.ts"
 import { tmpdir } from "node:os"
 import { PRODUCT } from "../brand/names.js"
 import { basename, isAbsolute, join, relative, sep } from "node:path"
 import { crc32 } from "node:zlib"
-import { boardParts, type BoardPart } from "../codegen/circuit.ts"
+import { boardParts, MODULE_FOOTPRINT, solderedAs, USBC_FOOTPRINT, type BoardPart } from "../codegen/circuit.ts"
 import type { BoardArtifact } from "../contract/consistency.ts"
 import type { ContractSnapshot } from "../contract/types.ts"
 import { kicadCli, toolPath, type Env } from "./env.ts"
 import { bodyCopperNote } from "./drc.ts"
+import { catalogEntry, loadCatalog } from "./parts-search.ts"
+import { RESTOCK_WORDS } from "../timeline/cost-words.js"
+import { latestLcscRead } from "./lcsc-read.ts"
 import { run, tail } from "./exec.ts"
+import { selectorWords } from "../timeline/selector-words.js"
 
 // A fab package in JLCPCB's assembly format (PCBWay takes the same files): gerbers + drill, BOM and CPL.
 export interface FabPackage {
@@ -41,7 +46,7 @@ export function bomCsv(parts: BoardPart[]): string {
 	const rows = [...groups.values()].map((g) => {
 		const first = g[0]
 		const refs = g.map((p) => p.ref).sort(naturalRef).join(",")
-		return [first.value ?? first.mpn, refs, first.footprint, first.lcsc ?? ""].map((c) => quote(csvCell(c))).join(",")
+		return [first.value ?? orderName(first.mpn, first.lcsc), refs, first.footprint, first.lcsc ?? ""].map((c) => quote(csvCell(c))).join(",")
 	})
 	return ["Comment,Designator,Footprint,LCSC Part #", ...rows.sort((a, b) => naturalRef(a.split(",")[1], b.split(",")[1]))].join("\n") + "\n"
 }
@@ -156,8 +161,92 @@ export function kicadProjectLine(board: Pick<BoardArtifact, "dir" | "pcbPath" | 
 	return `KiCad project: ${name} in board revision ${board.revision}'s folder (board/rev-${board.revision})`
 }
 
-function readme(board: BoardArtifact, s: ContractSnapshot, parts: BoardPart[]): string {
+// The pre-order checklist, read from this board (BRI-173, 8 Dec 2026): it was fixed text, so it told the person ordering
+// that EN had no RC delay and the board no test points or mounting holes after the generator had added all three, and
+// named a TP4054 pin order as unchecked after it was. Each line now appears only when it holds for this board.
+export function preOrderChecklist(board: Pick<BoardArtifact, "nets" | "holes" | "layers" | "drc" | "longCapPaths">, parts: Pick<BoardPart, "ref" | "mpn" | "footprint">[]): string {
+	const items: string[] = []
+	// A supply pin's decoupling capacitor over its bound in copper (decoupling-copper-long, report-only for now: BRI-179).
+	// A GND end only when no piece of ground pour joins its pads (judgeGroundEnds "apart").
+	for (const c of (board.longCapPaths ?? []).filter((c) => (!c.ground || c.pour === "apart") && c.mm !== null))
+		items.push(
+			c.ground
+				? `WARNING: ${selectorWords(c.label)}: ${c.mm!.toFixed(2)} mm of track, over its ${c.bound} mm bound, and no ground pour joins the two pads;\n      the capacitor's return runs only through that loop. Shorten it in KiCad (move the capacitor or reroute the trace) before ordering.`
+				: `WARNING: ${selectorWords(c.label)}: ${c.mm!.toFixed(2)} mm of copper, over its ${c.bound} mm bound; the capacitor decouples the pin only\n      through that loop. Shorten it in KiCad (move the capacitor or reroute the trace) before ordering.`,
+		)
+	const has = (f: (p: Pick<BoardPart, "ref" | "mpn" | "footprint">) => boolean) => parts.some(f)
+	const members = (ref: string, pin: string) => Object.values(board.nets ?? {}).find((m) => m.includes(`${ref}.${pin}`)) ?? null
+	if (board.drc?.bodyCopper) items.push(`${bodyCopperNote(board.drc.bodyCopper)}.`)
+	// No module or ground-pour lines since BRI-173: the ESP32 modules' land patterns are Espressif's own footprints, every
+	// GND pad and the thermal pad are on GND, and every board pours ground (both sides on 2 layers, In1 on 4: boardPours).
+	if (has((p) => p.footprint === USBC_FOOTPRINT)) items.push("USB-C D+/D- pads are mapped by position to KiCad's HRO TYPE-C-31-M-12 footprint. A mirrored footprint would\n      swap D+ and D-. CC1/CC2 5.1k pull-downs and VBUS/GND are fitted.")
+	// A 2-pin JST-PH on a battery net: packs disagree on which wire is +.
+	const netsOf = (ref: string) => Object.entries(board.nets ?? {}).filter(([, m]) => m.some((x) => x.startsWith(`${ref}.`))).map(([n]) => n)
+	if (has((p) => /^jst2_ph/.test(p.footprint) && netsOf(p.ref).some((n) => /BAT/i.test(n))))
+		items.push("JST-PH battery polarity: pad 1 is VBAT (+). Battery packs disagree; check the pack with a meter before plugging it in.")
+	// EN tied straight to 3V3, or left on its own: a net with the MCU's EN and no resistor and capacitor on it.
+	for (const mcu of parts.filter((p) => /^ESP32/i.test(p.mpn))) {
+		const en = members(mcu.ref, "EN")
+		const rc = en ? en.filter((m) => /^R\d/.test(m)).length > 0 && en.filter((m) => /^C\d/.test(m)).length > 0 : false
+		if (!rc) items.push(`${mcu.mpn} EN has no RC delay${en && en.some((m) => /3V3/.test(m)) ? " (tied straight to 3V3)" : ""}; Espressif recommends 10k to 3V3 and 1uF to GND.`)
+	}
+	// No KiCad here (BRI-33): the fab checks didn't run, and the line says how to get them.
+	if (!board.drc) items.push("KiCad's DRC didn't run on this board (the fab checks need KiCad 10: npx bringup-mcp setup routing). Run it with\n      the fab's rules before ordering (JLC's minimum track is 0.127 mm on 2 layers; tscircuit routes 0.15 mm).")
+	items.push("CPL rotations are KiCad's. JLC's zero orientation differs per footprint, so check every part in JLC's placement\n      preview and correct rotations there.")
+	const missing = [
+		...(Object.values(board.nets ?? {}).some((m) => m.some((x) => /^TP\d+\./.test(x))) ? [] : ["no test points"]),
+		...(board.holes?.length ? [] : ["no mounting holes"]),
+	]
+	if (missing.length) items.push(`${missing[0][0].toUpperCase()}${missing.join(", ").slice(1)}.`)
+	return items.map((t) => `  [ ] ${t}\n`).join("")
+}
+
+// What to check for each part whose orientation matters, in JLC's placement preview (BRI-173, 8 Dec 2026). The CPL's
+// rotations are KiCad's (or tscircuit's), and JLC's zero orientation differs per footprint, so a polarised part can be
+// placed turned; JLC's own corrections aren't readable by us (its pages are held for automation). Each line names the
+// part, the rotation the CPL gives it, and the mark to match in the preview. Two-terminal unpolarised parts (resistors,
+// capacitors) are left out: either way round is right.
+export function placementChecks(cpl: string, parts: Pick<BoardPart, "ref" | "mpn" | "footprint">[]): string[] {
+	const rows = cpl.trim().split("\n").slice(1).map((l) => l.split(",")).filter((f) => f.length >= 5)
+	const out: string[] = []
+	for (const p of parts) {
+		const row = rows.find((f) => f[0] === p.ref)
+		if (!row) continue
+		const at = `rotation ${row[4]}°, ${row[3].toLowerCase()}`
+		const fp = p.footprint
+		const cue = fp === MODULE_FOOTPRINT ? "the antenna end lies along the board edge it overhangs, pin 1 at the silkscreen dot"
+			: fp === USBC_FOOTPRINT ? "the plug opening faces the board edge"
+			: /^jst|^pinrow|^xt|^dc0|^dll|^s\dB|^b\dB/i.test(fp) ? "the housing's opening faces where the cable comes in (outward), pin 1 at the silkscreen mark"
+			: /led/i.test(fp) || /^D\d/.test(p.ref) || /LED|SMBJ|B58|SS\d|1N\d/i.test(p.mpn) ? "the cathode (the part's mark) on the silkscreen's cathode side"
+			: /^(R|C|L|FB)\d/.test(p.ref) && !/^C\d/.test(p.ref) ? null
+			: /^C\d/.test(p.ref) ? (/tant|elec|polar/i.test(`${p.mpn} ${fp}`) ? "the + end on the silkscreen's +" : null)
+			: /^TP\d/.test(p.ref) ? null
+			: "pin 1 (the dot or bevel on the part) on the silkscreen's pin-1 dot"
+		if (cue) out.push(`${p.ref} ${p.mpn || fp} (${at}): ${cue}`)
+	}
+	return out
+}
+
+// The design's parts LCSC no longer listed at their newest read (lcsc-read.ts: the catalog's lcscCheck or the dated
+// listing, whichever is newer, the same read the cost card names): JLCPCB can't place them, so the order can't go ahead
+// as it is (BRI-173: the rover's SHT40, 8 Dec 2026). One checklist line each. A part still listed but at 0 in stock at that read
+// keeps its place and says so where the person orders (lead-2, 10 Dec 2026: the input fuse's holder, C5249699, 0 at
+// lead-3's read): JLCPCB can't place it until restocked.
+export function notOrderableLines(s: ContractSnapshot, root?: string): string[] {
+	const r = root ?? join(import.meta.dirname, "../..")
+	const cat = loadCatalog(r)
+	return (s.values.parts ?? []).flatMap((p) => {
+		const c = catalogEntry(cat, p)
+		const read = latestLcscRead(p.lcsc ?? c?.lcsc, c?.lcscCheck, r)
+		const as = solderedAs(p)
+		return read && !read.found ? [`  [ ] BLOCKS THE ORDER: ${p.ref} ${as.mpn} (${as.lcsc ?? "no LCSC number"}) is no longer sold at LCSC (${read.where}, checked ${read.checked}), so JLCPCB can't place it. Swap ${p.ref} for an orderable part of its role before you order.`]  : read?.found && read.stock === 0 ? [`  [ ] NOT IN STOCK: ${p.ref}${as.mpn !== p.mpn ? " holder" : ""} ${as.mpn} (${as.lcsc ?? "no LCSC number"}): 0 in stock at LCSC on ${read.checked}; ${RESTOCK_WORDS}`] : []
+	})
+}
+
+function readme(board: BoardArtifact, s: ContractSnapshot, parts: BoardPart[], cpl = ""): string {
+	const placed = placementChecks(cpl, parts)
 	const added = parts.filter((p) => p.added).map((p) => p.ref)
+	const blocked = notOrderableLines(s)
 	return `${PRODUCT} fab package: board revision ${board.revision}, JLCPCB assembly format (PCBWay accepts the same files)
 
 FILES
@@ -166,26 +255,11 @@ FILES
   cpl.csv      Designator, Mid X, Mid Y, Layer, Rotation (from KiCad's position export, mm)
 
 BOARD
-  ${board.widthMm} x ${board.heightMm} mm, 2 layers, ${parts.length} parts${added.length ? ` (added by codegen, not in the contract: ${added.join(", ")})` : ""}
+  ${board.widthMm} x ${board.heightMm} mm, ${board.layers ?? 2} layers, ${parts.length} parts${added.length ? ` (added by codegen, not in the contract: ${added.join(", ")})` : ""}
   ${kicadProjectLine(board)}
 
 CHECKLIST: known unverified items. Review the board in KiCad before ordering.
-${board.drc?.bodyCopper ? `  [ ] ${bodyCopperNote(board.drc.bodyCopper)}.\n` : ""}  [ ] ESP32-C3-MINI-1 land pattern is reconstructed from datasheet v2.2: pad numbering and sides are right, pad
-      offsets are approximate (about 0.5 mm). Compare with Espressif's land-pattern files.
-  [ ] Only module pad 1 is wired to GND; pads 2, 11, 14 and 36-53 (including the thermal pad) are not connected.
-      Add them to GND, or pour a ground plane.
-  [ ] USB-C D+/D- pads are mapped by position to KiCad's HRO TYPE-C-31-M-12 footprint. A mirrored footprint would
-      swap D+ and D-. CC1/CC2 5.1k pull-downs and VBUS/GND are fitted.
-  [ ] TP4054 charger pin order (CHRG, GND, BAT, VCC, PROG) is from the pin-compatible LTC4054 symbol, not checked
-      against the TP4054 datasheet. PROG 4.7k sets about 210 mA.
-  [ ] JST-PH battery polarity: pad 1 is VBAT (+). Battery packs disagree; check the pack before plugging in.
-  [ ] The button uses a THT stand-in footprint; replace it with the real land pattern. (The SHT40 and SHTC3 sit on Sensirion's own land patterns.)
-  [ ] ESP32-C3 EN is tied straight to 3V3; Espressif recommends a 10k / 1uF RC delay.
-  [ ] tscircuit routes 0.15 mm tracks. Run DRC with the fab's rules (JLC's minimum is 0.127 mm on 2 layers).
-  [ ] CPL rotations are KiCad's. JLC's zero orientation differs per footprint, so check every part in JLC's placement
-      preview and correct rotations there.
-  [ ] No ground pour, no test points, no mounting holes.
-
+${blocked.map((l) => `${l}\n`).join("")}${preOrderChecklist(board, parts)}${placed.length ? `\nPLACEMENT: in JLC's placement preview, check each part whose orientation matters (its rotation in cpl.csv, then the mark):\n${placed.map((l) => `  [ ] ${l}\n`).join("")}` : ""}
 Contract revision ${s.revision}. Generated by ${PRODUCT}.
 `
 }
@@ -238,8 +312,9 @@ export async function exportFabWithTscircuit(env: Env, board: BoardArtifact, s: 
 		const pkg: FabPackage = { dir, gerbersZip: join(dir, "gerbers.zip"), bom: join(dir, "bom.csv"), cpl: join(dir, "cpl.csv"), readme: join(dir, "README.txt") }
 		writeFileSync(pkg.gerbersZip, zipStore(gerberFiles))
 		writeFileSync(pkg.bom, bomCsv(parts))
-		writeFileSync(pkg.cpl, pnp ? cplFromTscircuit(pnp.data.toString("utf8")) : "Designator,Mid X,Mid Y,Layer,Rotation\n")
-		writeFileSync(pkg.readme, readme(board, s, parts).replace("(from KiCad's position export, mm)", "(from tscircuit's pick-and-place export, mm; KiCad wasn't installed)"))
+		const cpl = pnp ? cplFromTscircuit(pnp.data.toString("utf8")) : "Designator,Mid X,Mid Y,Layer,Rotation\n"
+		writeFileSync(pkg.cpl, cpl)
+		writeFileSync(pkg.readme, readme(board, s, parts, cpl).replace("(from KiCad's position export, mm)", "(from tscircuit's pick-and-place export, mm; KiCad wasn't installed)"))
 		return pkg
 	} finally {
 		rmSync(work, { recursive: true, force: true })
@@ -272,8 +347,9 @@ export async function exportFab(env: Env, board: BoardArtifact, s: ContractSnaps
 		const pkg: FabPackage = { dir, gerbersZip: join(dir, "gerbers.zip"), bom: join(dir, "bom.csv"), cpl: join(dir, "cpl.csv"), readme: join(dir, "README.txt") }
 		writeFileSync(pkg.gerbersZip, zipStore(gerberFiles))
 		writeFileSync(pkg.bom, bomCsv(parts))
-		writeFileSync(pkg.cpl, cplCsv(readFileSync(join(work, "pos.csv"), "utf8")))
-		writeFileSync(pkg.readme, readme(board, s, parts))
+		const cpl = cplCsv(readFileSync(join(work, "pos.csv"), "utf8"))
+		writeFileSync(pkg.cpl, cpl)
+		writeFileSync(pkg.readme, readme(board, s, parts, cpl))
 		return pkg
 	} finally {
 		rmSync(work, { recursive: true, force: true })

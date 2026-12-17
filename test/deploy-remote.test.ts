@@ -112,12 +112,13 @@ test("deploy-remote: built copies start from their build, a failed build doesn't
 		assert.match(readFileSync(join(d.app, "DEPLOYED"), "utf8"), /bbbbbbbb/)
 
 		// A stale build: the server exits 2, the deploy says so without waiting it out, and b2 runs again, built.
-		const t0 = Date.now()
 		const stale = d.deploy(pkg(d.t, "d4", { build: "stale" }), "dddddddd")
 		assert.equal(stale.status, 1)
 		assert.match(stale.stderr, /Deploy of dddddddd failed: Studio refused to start: its build is stale \(exit 2\)\./)
 		assert.match(stale.stderr, /Put the previous copy back \(bbbbbbbb, precompiled\)/)
-		assert.ok(Date.now() - t0 < 15_000, "a stale build is caught at once, not after the whole wait")
+		// Caught at once, not after the whole wait: a deploy that waited it out says "Failed the smoke check for 20 s" (the
+		// message, not a clock: the build step's own time varies with the machine's load).
+		assert.doesNotMatch(stale.stderr, /Failed the smoke check/, "a stale build is caught at once, not after the whole wait")
 		assert.equal(d.health(), "ok b2 built")
 		assert.match(readFileSync(join(d.app + ".failed", "DEPLOYED"), "utf8"), /dddddddd/)
 

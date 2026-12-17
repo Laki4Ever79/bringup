@@ -37,8 +37,8 @@ test("BRINGUP_FREEROUTING=off is a machine without the jar", () => {
 })
 
 test("the widening's reason names the bounded trace, or stays general", () => {
-	assert.equal(routingFailureReason(ROUTED_TOO_LONG), "a decoupling trace exceeded its 5 mm bound (.U6 > .VDDIO to .C9 > .pin1: 10.51 mm)")
-	assert.equal(routingFailureReason(BEFORE_ROUTING), "a decoupling trace exceeded its 5 mm bound (.C29 > .pin2 to net.GND: 13.07 mm apart)")
+	assert.equal(routingFailureReason(ROUTED_TOO_LONG), "a decoupling trace exceeded its 5 mm bound (U6 pin VDDIO to C9 pin 1: 10.51 mm)")
+	assert.equal(routingFailureReason(BEFORE_ROUTING), "a decoupling trace exceeded its 5 mm bound (C29 pin 2 to GND: 13.07 mm apart)")
 	assert.equal(routingFailureReason(UNROUTED), "tscircuit left pins without a trace")
 })
 

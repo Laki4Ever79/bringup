@@ -8,12 +8,15 @@ import type { ContractSnapshot } from "../contract/types.ts"
 import type { ArmSpec } from "../arm/types.ts"
 import { loadCatalog } from "./parts-search.ts"
 import { withheldWhy } from "./shop-terms.ts"
+import { unsourcedBoughtChecks } from "../contract/part-unverified.ts"
 import { checkOffer, offerUnitPrice, readableShop, shopHost, UNREADABLE_SHOPS, type Offer, type OfferCheck } from "./offers.ts"
-import { loadBounds, type Bounds } from "./price-bounds.ts"
+import { kindOfItem, loadBounds, withArticle, type Bounds } from "./price-bounds.ts"
 import { boardScrew, chassisSpec, CRADLE_WALL_MM, robotCables, type ChassisSpec } from "./chassis.ts"
+import { defaultCheckCatalog } from "../mechanics/checks.ts"
+import { withAssembly } from "../mechanics/assembly.ts"
 import type { HardwarePart } from "../mechanics/catalog.ts"
 import { resolve } from "node:path"
-import { cncPartLines, type Alternative } from "../cnc/parts-list.ts"
+import { cncListGaps, cncPartLines, type Alternative } from "../cnc/parts-list.ts"
 import { buyerCountry, hostOf, linksForBuyer, shipFact, type Buyer, type ShipFact } from "./buyer.ts"
 
 const ROOT = resolve(import.meta.dirname, "../..")
@@ -36,7 +39,12 @@ export interface BuyLink {
 	// used only when the live check gives no price, and labelled "listed" with its date.
 	// stock: what the page said on `checked` when it wasn't in stock (BRI-141 audit PR6); shipsFrom: a date the shop
 	// states it dispatches from (Olimex over the holidays).
-	listed?: { price: number; currency: string; checked: string; note?: string; tiers?: { min: number; max: number | null; price: number }[]; stock?: "out of stock" | "backorder" | "discontinued"; shipsFrom?: string; vat?: "inc" | "ex" }
+	listed?: { price: number; currency: string; checked: string; note?: string; tiers?: { min: number; max: number | null; price: number }[]; stock?: "out of stock" | "backorder" | "discontinued"; shipsFrom?: string; vat?: "inc" | "ex"; vatCountry?: string; delivery?: string; outlier?: string }
+	// outlier: the catalog's own caution on a listing read right but dear for its kind (a pack count to check before ordering):
+	// said on the line, and the listing never shapes its kind's price range (price-bounds.ts).
+	// delivery: the shop's own words on when it sends the part, as read on `checked` ("in its external warehouse, delivered in
+	// 5 to 7 days"): said next to the line's price, so the user sees why a listing was picked (lead-2, 9 Dec 2026).
+	// vatCountry: the country whose VAT a "vat: inc" price holds (a shop selling from it), for the export note (cost.ts).
 }
 
 // VAT a shop adds when it sells inside the buyer's own country (BRI-141 audit PR2): standard rates, as of 4 Dec 2026.
@@ -55,10 +63,16 @@ export const USD_PER: Record<string, number> = FALLBACK_RATES.usdPer
 
 const SYMBOL: Record<string, string> = { GBP: "£", EUR: "€" }
 // A price as the shop states it: £19.20, €12.50, or 99.20 PLN.
-export const money = (price: number, currency: string) => (SYMBOL[currency] ? `${SYMBOL[currency]}${price.toFixed(2)}` : `${price.toFixed(2)} ${currency}`)
+// exact: the price as the shop states it, to its 4 decimals (LCSC's $0.6261 a piece), not rounded to cents.
+export const money = (price: number, currency: string, exact = false) => {
+	const n = exact ? String(Math.round(price * 1e4) / 1e4) : price.toFixed(2)
+	return SYMBOL[currency] ? `${SYMBOL[currency]}${n}` : `${n} ${currency}`
+}
+// Whether a shop's piece price is stated below the cent (LCSC's ladders: $0.6261): kept as stated, never rounded to cents.
+export const subCent = (price: number) => Math.round(price * 100) / 100 !== Math.round(price * 1e4) / 1e4
 
 export interface RobotPartLine {
-	item: "motor" | "wheel" | "caster" | "battery" | "distance sensor" | "board screw" | "caster screw" | "caster nut" | "sensor screw" | "sensor nut" | "motor bracket" | "clamp screw" | "sensor cable" | "motor lead" | "power supply" | "mains inlet" | "mains fuse" | "earth lug" | "servo" | "power brick" | DriveTrainItem | CncItem
+	item: "motor" | "wheel" | "caster" | "battery" | "distance sensor" | "board screw" | "caster screw" | "caster nut" | "sensor screw" | "sensor nut" | "motor bracket" | "clamp screw" | "sensor cable" | "motor lead" | "power supply" | "mains inlet" | "mains fuse" | "input fuse" | "earth lug" | "servo" | "power brick" | DriveTrainItem | CncItem
 	mpn: string
 	qty: number
 	packs: number // packs to buy at the first link's pack size
@@ -71,6 +85,8 @@ export interface RobotPartLine {
 	chosen?: "design" | "brief" | "default"
 	covers?: string
 	alternatives?: Alternative[]
+	// What to buy at any shop and what to check on its listing (catalog orderSpec): shown when no shop may be linked.
+	orderSpec?: string
 }
 
 // A stepper machine's lines (src/cnc/parts-list.ts).
@@ -90,11 +106,20 @@ export interface RobotPartCheck extends RobotPartLine {
 	estimatedRate?: boolean // converted from the shop's currency at USD_PER
 	priceProblem?: string // why the price isn't trusted (left out of the total), or a page that disagreed with the catalog's rule
 	vat?: "inc" | "ex" // the price's tax basis as the shop states it (absent: the shop doesn't say)
+	vatCountry?: string // the country whose VAT an "inc" price holds (the listing's vatCountry)
 	recheck?: string // the live price is more than LISTED_GAP from the listed one: why to re-check it
 	vatAdded?: { country: string; rate: number } // the buyer's VAT added to an ex-VAT price from a shop in their own country
 	leadDays: number | null
 	checkedAt: string | null
 	note: string
+	// When the chosen shop sends it, in its own words with the read's date (deliveryWords): the listing's, or a live page's
+	// lead time. Absent when the shop doesn't say.
+	delivery?: string
+	// A cheaper listing of the SAME part passed over because its shop listed it unavailable (withPassedOver): kept in view
+	// with the price gap, so the user can wait for it instead (lead-2, 9 Dec 2026).
+	passedOver?: PassedOver
+	// Dear for its kind (linePrice outlier): said on the line and in the total's summary, kept in the total.
+	outlier?: string
 	// When the best pick can't be had now (out of stock, on backorder, discontinued) and an alternative can: order it now
 	// or wait (the user, 30 Nov 2026). Each alternative's own check, in rank order.
 	alternativeChecks?: (RobotPartCheck & { gives: string })[]
@@ -120,7 +145,7 @@ export interface RobotParts {
 	notes?: string[]
 }
 
-type WithBuy = { mpn: string; buy?: BuyLink[] }
+type WithBuy = { mpn: string; buy?: BuyLink[]; orderSpec?: string }
 
 // A bought drive-train part's line name, by its kind (mechanics.driveTrain, drivetrain.ts). A mesh is a pairing, not
 // a part.
@@ -182,7 +207,7 @@ export function robotPartLines(s: ContractSnapshot, cat: MechCatalog = loadMechC
 		const part = byMpn(list as never[], mpn) as WithBuy | undefined
 		const buy = part?.buy ?? []
 		const pack = buy[0]?.packQty ?? 1
-		return { item, mpn: part?.mpn ?? mpn, qty, packs: Math.ceil(qty / pack), buy }
+		return { item, mpn: part?.mpn ?? mpn, qty, packs: Math.ceil(qty / pack), buy, ...(part?.orderSpec ? { orderSpec: part.orderSpec } : {}) }
 	}
 	const drive = m.drive as { kind?: string; motor?: string; wheel?: string; caster?: string }
 	// The fasteners, counted from the chassis the robot gets (chassis.ts): a screw per board hole, the board's own (the
@@ -256,6 +281,50 @@ function screwFor(holeMm: number): number {
 	return [...M_SIZES].reverse().find((d) => d < holeMm) ?? M_SIZES[0]
 }
 
+// The bought parts the buy list can't name, each as an unpriced entry (gap: the words are its item and why), so a list
+// with lines left out never passes for a whole one (lead-2, 9 Dec 2026: cad's rover lost its six screw, nut and cable
+// lines without a word because its caster wasn't in adopt's catalog). Every path where robotPartLines drops a line
+// because a lookup found nothing: a rover's chassis that can't be laid out (chassisSpec null: then every fastener and
+// cable goes), each screw, nut or cable the catalog doesn't stock, and a stepper machine's fields with no line (cncListGaps).
+export type PartGap = { item: string; mpn: string; why: string; gap: true }
+export function partGaps(s: ContractSnapshot, cat: MechCatalog = loadMechCatalog(ROOT)): PartGap[] {
+	const gap = (item: string, why: string): PartGap => ({ item, mpn: "", why, gap: true })
+	if (s.values.cnc) return cncListGaps(s, cncPartLines(s, cat, inputJack(s))).map((g) => gap("machine part", `not listed: ${g.replace(/^the parts list has no line for /, "no line for ")}`))
+	const m = s.values.mechanics
+	if (!m) return []
+	const spec = chassisSpec(s)
+	if (!spec) {
+		// Why chassisSpec gave nothing: what it looks up, said by name (chassis.ts chassisSpec).
+		const mech = withAssembly(s.values)
+		const cc = defaultCheckCatalog()?.mech
+		const drive = (mech ?? m).drive as { kind?: string; motor?: string; wheel?: string; caster?: string }
+		const missing = !cc ? ["the mechanics catalog"] : [
+			["motor", cc.motors, drive.motor],
+			["wheel", cc.wheels, drive.wheel],
+			...(drive.kind === "skid4" ? [] : [["caster", cc.casters, drive.caster]]),
+			["battery", cc.batteries, (mech ?? m).battery?.pack],
+			["distance sensor", cc.sensors ?? [], (mech ?? m).sensor?.module],
+		].filter(([, list, mpn]) => !mpn || !byMpn(list as never[], mpn as string)).map(([what, , mpn]) => (mpn ? `the ${what} ${mpn}` : `a ${what}`))
+		const why = !s.values.motion ? "the design has no motion values yet" : missing.length ? `${missing.join(", ")} ${missing.length === 1 ? "isn't" : "aren't"} in the catalog` : "the chassis can't be laid out"
+		return [gap("chassis hardware (screws, nuts, cables)", `not listed: ${why}, so the chassis isn't laid out and its fasteners and cables aren't counted`)]
+	}
+	const hw = (cat.hardware ?? []) as HardwarePart[]
+	const out: PartGap[] = []
+	const threads = new Set([...(spec.boards ?? []).filter((b) => b.holes.length).map((b) => boardScrew(b.screwHoleMm ?? spec.boardScrew.boardHoleMm).threadMm), 2])
+	for (const t of threads) if (!hw.some((h) => h.kind === "screw" && h.selfTapping && h.threadMm === t)) out.push(gap("board screw", `not listed: the catalog has no M${t} self-tapping screw`))
+	const machine = (what: string, holeMm: number, holes: number) => {
+		if (!holes) return
+		const t = screwFor(holeMm)
+		if (!hw.some((h) => h.kind === "screw" && !h.selfTapping && h.threadMm === t)) out.push(gap(`${what} screw`, `not listed: the catalog has no M${t} machine screw`))
+		else if (!hw.some((h) => h.kind === "nut" && h.threadMm === t)) out.push(gap(`${what} nut`, `not listed: the catalog has no M${t} nut`))
+	}
+	if (spec.caster) machine("caster", spec.caster.holeDiaMm, spec.caster.holesMm.length)
+	machine("sensor", spec.sensor.holeDiaMm, spec.sensor.holes.length)
+	if (spec.motors.some((x) => x.mount.kind === "clamp" && x.mount.screwHoles.length) && !hw.some((h) => h.kind === "screw" && h.selfTapping && h.threadMm === 2)) out.push(gap("clamp screw", "not listed: the catalog has no M2 self-tapping screw"))
+	for (const c of robotCables(s, spec, cat.cables ?? [])) if (!c.cable) out.push(gap(c.kind === "stemma-qt" ? "sensor cable" : "motor lead", `not listed: the ${c.what}'s cable from ${c.from} needs ${c.needMm} mm, longer than any in the catalog`))
+	return out
+}
+
 // What the design doesn't fasten yet, said in the parts list instead of left out (the printed chassis holds these by
 // shape alone today, py/chassis.py).
 export function robotPartNotes(s: ContractSnapshot): string[] {
@@ -316,6 +385,9 @@ export interface LinePrice {
 	estimatedRate: boolean
 	basis: string // how the line was computed, for the parts list
 	problem: string | null
+	// A fastener dear for its kind (over SPREAD × its typical piece price, price-bounds.ts) or a listing the catalog marks:
+	// said on the line and kept in the total.
+	outlier?: string
 }
 
 // One line's price from its link's explicit rule (BuyLink.per) and the page's offer, else the catalog's listed price:
@@ -354,27 +426,40 @@ export function linePrice(l: RobotPartLine, link: BuyLink, offer: Offer | null, 
 	const unit = offerUnitPrice({ price: src.price, currency: src.currency, availability: "unknown", leadDays: null, tiers: src.tiers }, count)!
 	// A cut piece: the page's own formula when the catalog states it (restPerMm), else its length pro rata.
 	const each = !byLength ? unit : rule.restPerMm !== undefined ? unit + (l.cutMm! - rule.lengthMm) * rule.restPerMm : (unit * l.cutMm!) / rule.lengthMm
-	const shopPrice = { price: Math.round(each * 100) / 100, currency: src.currency }
+	// A piece costs what the shop states, to the shop's own precision (LCSC prices pieces in hundredths of a cent: lead-2,
+	// 10 Dec 2026: 100 × $0.6261 is $62.61, not $63.00); a computed cut length rounds to the cent the shop charges.
+	const exact = !byLength && subCent(each)
+	const shopPrice = { price: exact ? Math.round(each * 1e4) / 1e4 : Math.round(each * 100) / 100, currency: src.currency }
 	const rate = currentRates().usdPer[src.currency]
 	if (rate === undefined) return { ...none(`${src.price} ${src.currency}: no exchange rate for it`), shopPrice, source: src.source }
-	// The shop charges each piece (or cut piece) in whole pence/cents, the line that times the packs; USD at the rate.
+	// Each piece at the shop's stated price (a cut piece in whole pence/cents), the line rounded to the cent; USD at the rate.
 	// The cost check repeats exactly this (src/tools/cost.ts).
-	const unitUsd = Math.round(shopPrice.price * rate * 100) / 100
+	const unitUsd = exact ? Math.round(shopPrice.price * rate * 1e4) / 1e4 : Math.round(shopPrice.price * rate * 100) / 100
 	const lineUsd = lineUsdOf(shopPrice.price, packs, rate)
 	const tierNote = src.tiers && src.tiers.length > 1 ? ` (its price for ${count})` : ""
 	const basis = byLength
 		? rule.restPerMm !== undefined
 			? `${l.qty} × ${l.cutMm} mm at ${money(unit, src.currency)} for the first ${rule.lengthMm} mm + ${rule.restPerMm} ${src.currency}/mm (the shop's formula)${tierNote}`
 			: `${l.qty} × ${l.cutMm} mm at ${money(unit, src.currency)} per ${rule.lengthMm} mm${tierNote}`
-		: `${packs} × ${rule === "pack" ? `pack of ${link.packQty}` : "piece"} at ${money(unit, src.currency)}${tierNote}`
+		: `${packs} × ${rule === "pack" ? `pack of ${link.packQty}` : "piece"} at ${money(unit, src.currency, exact)}${tierNote}`
 	const estimatedRate = src.currency !== "USD"
 	const b = bounds?.items[l.item]
+	let outlier: string | undefined
 	if (b) {
 		const v = b.per === "metre" ? (l.cutMm ? (unitUsd / l.cutMm) * 1000 : null) : unitUsd / (rule === "pack" ? link.packQty ?? 1 : 1)
-		if (v !== null && (v < b.min || v > b.max))
-			return { packs, shopPrice, unitUsd, lineUsd: null, source: src.source, estimatedRate, basis, problem: `$${v.toFixed(2)} a ${b.per} is outside $${b.min}–$${b.max} for a ${l.item} (the catalog's ${b.from} listing${b.from > 1 ? "s" : ""} × ${bounds!.spread}): check the page; left out of the total` }
+		// Held, never dropped: the line stays in the cost as unpriced with this reason, counted and named beside the total
+		// (lead-2, 9 Dec 2026: "price held: $X a piece is outside … (N× its kind's typical $T), likely a misread").
+		if (v !== null && (v < b.min || v > b.max)) {
+			const r = b.typical ? v / b.typical : null
+			const vsTypical = r !== null ? `${r >= 1 ? `${Math.round(r)}×` : `1/${Math.round(1 / r)} of`} its kind's typical $${b.typical!.toFixed(2)}` : `the catalog's ${b.from} listing${b.from > 1 ? "s" : ""} × ${bounds!.spread}`
+			return { packs, shopPrice, unitUsd, lineUsd: null, source: src.source, estimatedRate, basis, problem: `price held: $${v.toFixed(2)} a ${b.per} is outside $${b.min}–$${b.max} for ${withArticle(l.item)} (${vsTypical}), likely a misread: check the page; left out of the total` }
+		}
+		if (v !== null && b.typical !== undefined && v > b.typical * bounds!.spread)
+			outlier = `an outlier for its kind: $${v.toFixed(2)} a piece, against a typical $${b.typical.toFixed(2)} for ${withArticle(kindOfItem(l.item))} in the catalog; a local hardware shop sells these for cents`
 	}
-	return { packs, shopPrice, unitUsd, lineUsd, source: src.source, estimatedRate, basis, problem: src.source === "listed" ? problem : null }
+	const marked = src.source === "listed" ? link.listed?.outlier : undefined
+	if (marked) outlier = outlier ? `${outlier}; ${marked}` : marked
+	return { packs, shopPrice, unitUsd, lineUsd, source: src.source, estimatedRate, basis, problem: src.source === "listed" ? problem : null, ...(outlier ? { outlier } : {}) }
 }
 
 function fromCheck(l: RobotPartLine, link: BuyLink, c: OfferCheck): RobotPartCheck {
@@ -408,11 +493,21 @@ function fromCheck(l: RobotPartLine, link: BuyLink, c: OfferCheck): RobotPartChe
 		...(p.estimatedRate && p.lineUsd !== null && !bulk ? { estimatedRate: true } : {}),
 		...(p.problem ? { priceProblem: p.problem } : {}),
 		...(link.listed?.vat ? { vat: link.listed.vat } : {}),
+		...(link.listed?.vat === "inc" && link.listed.vatCountry ? { vatCountry: link.listed.vatCountry } : {}),
 		...(recheck ? { recheck } : {}),
+		...(p.outlier && p.lineUsd !== null && !bulk ? { outlier: p.outlier } : {}),
 		leadDays: o?.leadDays ?? null,
 		checkedAt: c.checkedAt,
+		...deliveryWords(link, c.status === "live" ? (o?.leadDays ?? null) : null, c.checkedAt),
 		note: c.note + (p.lineUsd !== null ? ` · ${p.basis}${p.estimatedRate ? ` ≈ $${p.unitUsd!.toFixed(2)} each, estimated exchange rate` : ""}` : "") + (p.problem ? ` · ${p.problem}` : "") + listedNote + bulkNote + stockNote + shipsNote,
 	}
+}
+
+// When the chosen shop sends the part: a live page's stated lead time, else the listing's own words with their date.
+export function deliveryWords(link: BuyLink, leadDays: number | null, checkedAt: string | null): { delivery?: string } {
+	if (leadDays !== null) return { delivery: `ships in ${leadDays} day${leadDays === 1 ? "" : "s"} (${link.supplier}'s page${checkedAt ? `, ${checkedAt.slice(0, 10)}` : ""})` }
+	const d = link.listed?.delivery
+	return d ? { delivery: `${d} (${link.supplier}, ${link.listed!.checked})` } : {}
 }
 
 // Each line's links in order until one shop answers with an Offer; the first link's refusal is kept when none does.
@@ -422,7 +517,8 @@ async function checkLines(lines: RobotPartLine[], opts: { live: boolean; fetch?:
 		const blank = { status: "not checked" as const, supplier: l.buy[0]?.supplier ?? null, url: l.buy[0]?.url ?? null, unitUsd: null, lineUsd: null, leadDays: null, checkedAt: null }
 		if (!l.buy.length) {
 			const withheld = withheldWhy(l.mpn)
-			checked.push({ ...l, ...blank, note: withheld ?? "no shop link in catalog/mechanics.json", ...(withheld ? { priceProblem: withheld } : {}) })
+			const anywhere = l.orderSpec ? ` · buy at any shop: ${l.orderSpec}` : ""
+			checked.push({ ...l, ...blank, note: (withheld ?? "no shop in the catalog") + anywhere, ...(withheld ? { priceProblem: withheld + anywhere } : {}) })
 			continue
 		}
 		// Not checked live (a mock run, offline): the catalog's dated listed price, through the same arithmetic (BRI-141).
@@ -457,7 +553,50 @@ async function checkLines(lines: RobotPartLine[], opts: { live: boolean; fetch?:
 		const pick = found ?? answered ?? first!
 		checked.push(pick === first || !answered || pick === answered ? pick : { ...pick, note: `${pick.note} · ${first!.supplier}'s link: ${first!.status}` })
 	}
-	return checked
+	return checked.map((c, i) => withPassedOver(lines[i], c))
+}
+
+// gapUsd: the chosen line less this one, both ex VAT (a VAT-inclusive side taken out at its country's rate, said in
+// assumed); null with notComparable when a side's VAT can't be taken out (lead-2, 9 Dec 2026: like with like, or no number).
+export type PassedOver = { supplier: string; lineUsd: number; status: string; checked: string; vat?: "inc" | "ex"; exUsd?: number; gapUsd: number | null; assumed?: string; notComparable?: string }
+// A line's price ex VAT: as is when the shop states ex VAT; an incl.-VAT price less its country's rate (VAT_RATES),
+// labelled as assumed; null when the basis isn't stated or the country's rate isn't known.
+function exVat(usd: number, vat: "inc" | "ex" | undefined, country: string | undefined): { usd: number; assumed?: string } | null {
+	if (vat === "ex") return { usd }
+	const rate = vat === "inc" && country ? VAT_RATES[country.toUpperCase()] : undefined
+	if (rate === undefined) return null
+	return { usd: Math.round((usd / (1 + rate)) * 100) / 100, assumed: `assumed ${Math.round(rate * 1000) / 10} % ${country!.toUpperCase()} VAT` }
+}
+// The cheapest listing of the same part that's cheaper than the chosen one but listed unavailable (out of stock,
+// back-ordered, discontinued), with its dated status; none when the chosen line is the cheapest or unpriced. Compared ex
+// VAT on both sides; when one side's VAT can't be taken out, it's named as not comparable, with no gap.
+export function withPassedOver(l: RobotPartLine, c: RobotPartCheck): RobotPartCheck {
+	if (c.lineUsd === null) return c
+	const mine = exVat(c.lineUsd, c.vat, c.vatCountry)
+	let best: (PassedOver & { cmp: number }) | null = null
+	for (const b of l.buy) {
+		if (b.url === c.url || !b.listed || !listedUnavailable(b)) continue
+		const p = linePrice(l, b, null)
+		if (p.lineUsd === null) continue
+		const theirs = exVat(p.lineUsd, b.listed.vat, b.listed.vatCountry)
+		const both = mine && theirs
+		const cmp = both ? theirs.usd : p.lineUsd
+		if (cmp >= (both ? mine.usd : c.lineUsd) || (best && best.cmp <= cmp)) continue
+		const assumed = both ? [mine.assumed, theirs.assumed].filter(Boolean).join(", ") : ""
+		best = {
+			cmp,
+			supplier: b.supplier,
+			lineUsd: p.lineUsd,
+			status: b.listed.stock!,
+			checked: b.listed.checked,
+			...(b.listed.vat ? { vat: b.listed.vat } : {}),
+			...(both ? { exUsd: theirs.usd, gapUsd: Math.round((mine.usd - theirs.usd) * 100) / 100 } : { gapUsd: null, notComparable: c.vat && b.listed.vat ? "one price includes VAT" : "one price doesn't state its VAT basis" }),
+			...(assumed ? { assumed } : {}),
+		}
+	}
+	if (!best) return c
+	const { cmp: _cmp, ...passedOver } = best
+	return { ...c, passedOver }
 }
 
 // What a total is made of: lines priced from the shop's page today, from the catalog's dated listed price, converted at
@@ -473,6 +612,19 @@ export interface PriceCheck {
 	totalUsd: number | null
 }
 
+// Why a line has no price, saying what happened: no shop, a page read that stated none, a carton too big to count,
+// or no read at all (a mock prices from the catalog's dated listings only; a refused page is never read). It said
+// "the shop states no price" for all of these, unread pages included (lead-2, 8 Dec 2026).
+export function unpricedWhy(c: RobotPartCheck): string {
+	if (c.priceProblem) return c.priceProblem
+	if (!c.url) return "no shop in the catalog"
+	const carton = /sold only by the carton of (\d+)/.exec(c.note)?.[1]
+	if (c.unitUsd !== null) return `sold only by the carton${carton ? ` of ${carton}` : ""}: buy a small pack locally`
+	if (c.status !== "not checked") return "the shop states no price"
+	const refused = /^not checked: (.*?)(?: · |$)/.exec(c.note)?.[1]
+	return refused ? `no price read: ${refused}` : "no price read yet: the page wasn't read live and the catalog has no dated price for it"
+}
+
 export function priceCheckOf(checked: RobotPartCheck[], live: boolean, at: string): PriceCheck {
 	const priced = checked.filter((c) => c.lineUsd !== null)
 	return {
@@ -482,7 +634,7 @@ export function priceCheckOf(checked: RobotPartCheck[], live: boolean, at: strin
 		verified: priced.filter((c) => c.priceSource === "live").length,
 		listed: priced.filter((c) => c.priceSource === "listed").length,
 		estimated: priced.filter((c) => c.estimatedRate).length,
-		unpriced: checked.filter((c) => c.lineUsd === null).map((c) => ({ item: c.item, why: c.priceProblem ?? (c.url ? "the shop states no price" : "no shop in the catalog yet") })),
+		unpriced: checked.filter((c) => c.lineUsd === null).map((c) => ({ item: c.item, why: unpricedWhy(c) })),
 		totalUsd: priced.length ? Math.round(priced.reduce((s, c) => s + c.lineUsd!, 0) * 100) / 100 : null,
 	}
 }
@@ -564,6 +716,17 @@ export async function checkRobotParts(lines: RobotPartLine[], opts: { live: bool
 }
 
 // hardwareFit as violations: the mechanics engineer owns the parts the fasteners go through.
+// The bought parts' unsourced figures, as warnings (contract/part-unverified.ts), for the parts this design's list names.
+export function unsourcedPartChecks(s: ContractSnapshot, cat: MechCatalog = loadMechCatalog(ROOT)) {
+	let lines: RobotPartLine[] = []
+	try {
+		lines = robotPartLines(s, cat)
+	} catch {
+		return []
+	}
+	const entries = Object.values(cat).flatMap((v) => (Array.isArray(v) ? (v as { mpn?: string }[]).filter((x) => typeof x?.mpn === "string") : [])) as { mpn: string }[]
+	return unsourcedBoughtChecks(lines, entries)
+}
 export function hardwareChecks(s: ContractSnapshot, spec?: ChassisSpec | null, cat?: MechCatalog): { kind: "hardware-misfit"; message: string; fields: ["mechanics"]; affects: ["mechanics"] }[] {
 	return hardwareFit(s, spec === undefined ? chassisSpec(s) : spec, cat).map((message) => ({ kind: "hardware-misfit" as const, message: `fastener doesn't fit: ${message}`, fields: ["mechanics"] as ["mechanics"], affects: ["mechanics"] as ["mechanics"] }))
 }

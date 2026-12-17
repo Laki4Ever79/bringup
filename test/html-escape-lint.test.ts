@@ -71,3 +71,21 @@ test("the lint catches the audit's sinks and passes their fixes", () => {
 	assert.deepEqual(why("el.innerHTML = html`<b>${esc(x)}</b>${xs.map((x) => html`<i>${x}</i>`).join(\"\")}`"), ["esc() inside html`` escapes twice", "esc() outside a sink: let html`` escape it", "a .join() of markup shows as text: use joinHtml()"])
 	assert.deepEqual(why("el.innerHTML = html`${joinHtml(xs.map((x) => html`<i>${x}</i>`))}${ok ? html`<b>${y}</b>` : \"\"}`"), [])
 })
+
+// A sink's variable is followed in the scope that declares it, not across the page: page.html had one
+// el.innerHTML = text (html``-built) and five other functions' own text strings for textContent, all flagged (9 Dec 2026).
+test("the lint follows a sink's variable within the scope that declares it", () => {
+	const why = (js: string) => findUnescaped("x.js", js).map((x) => x.why)
+	const sinkTo = "a sink is given text, a plain template with values: use html``"
+	// The same name in two functions: one a sink of html``, one plain text for textContent. Nothing to flag.
+	assert.deepEqual(why("function a(x) { const text = html`<b>${x}</b>`; el.innerHTML = text }\nfunction b(y) { const text = `${y} left`; el.textContent = text }"), [])
+	// Destructured, as drawMachine does, and an arrow function next to it.
+	assert.deepEqual(why("function a(m) {\n\tconst { cls, text } = line(m)\n\tel.innerHTML = text\n}\nconst b = (y) => {\n\tlet text\n\ttext = `${y} left`\n\tel.textContent = text\n}"), [])
+	// A real sink is still caught: in its own function, through a let assigned later, from a nested callback, and at
+	// module level from a function that assigns the module's variable.
+	assert.deepEqual(why("function a(x) { const text = `${x} items`; el.innerHTML = text }\nfunction b(y) { const text = html`${y}`; el.innerHTML = text }"), [sinkTo])
+	assert.deepEqual(why("function a(x) {\n\tlet text = \"\"\n\tif (x) text = `${x}!`\n\txs.forEach((y) => { text += `${y}` })\n\tel.innerHTML = text\n}"), [sinkTo, sinkTo])
+	assert.deepEqual(why("let text = \"\"\nfunction set(x) { text = `${x}` }\nfunction draw() { el.innerHTML = text }"), [sinkTo])
+	// A parameter is its function's own: a caller's same-named string elsewhere isn't it.
+	assert.deepEqual(why("function draw(text) { el.innerHTML = text }\nfunction other(y) { const text = `${y}`; el.textContent = text }"), [])
+})

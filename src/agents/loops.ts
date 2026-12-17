@@ -140,6 +140,8 @@ export interface JudgingPoint {
 export const ARTIFACTS_OF: Readonly<Record<string, readonly string[]>> = {
 	"drc-errors": ["board"],
 	"track-width-narrow": ["board"],
+	"decoupling-copper-long": ["board"],
+	"plane-rail-off": [],
 	"outline-mismatch": ["board"],
 	"net-missing": ["board"],
 	"supply-unwired": ["board"],

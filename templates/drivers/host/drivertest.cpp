@@ -10,6 +10,7 @@
 #include "hw_pins.h"
 #endif
 #include "drivers/sensirion.h"
+#include "drivers/aht20.h"
 #include "drivers/drv8833.h"
 #include "drivers/vl53l0x.h"
 #include "drivers/lsm6ds3.h"
@@ -91,6 +92,29 @@ struct Shtc3Chip : SensirionChip {
 	bool onRead(size_t n, uint64_t now, std::vector<uint8_t> &out) override { return awake && answer(n, now, out); }
 };
 
+// An Aosong AHT20 (datasheet Jul 2024, §5): 0xAC 0x33 0x00 starts an 80 ms measurement; a read returns 7 bytes, the
+// status first. Read before the measurement is done it answers with the busy bit set (Table 9 bit 7) and the previous
+// data, as the datasheet's note on §5.2 says, not a NACK.
+struct Aht20Chip : HostChip {
+	uint32_t srh = 0, st = 0;
+	bool corruptCrc = false, calibrated = true;
+	uint32_t measureUs = 80000;
+	int64_t measuredAt = -1;
+	bool onWrite(const std::vector<uint8_t> &b, uint64_t now) override {
+		if (b.size() != 3 || b[0] != 0xAC || b[1] != 0x33 || b[2] != 0x00) return false;
+		measuredAt = (int64_t)now;
+		return true;
+	}
+	bool onRead(size_t n, uint64_t now, std::vector<uint8_t> &out) override {
+		if (n != 7) return false;
+		const bool busy = measuredAt >= 0 && now < (uint64_t)measuredAt + measureUs;
+		const uint8_t status = (uint8_t)((busy ? 0x80 : 0) | 0x10 | (calibrated ? 0x08 : 0));
+		out = {status, (uint8_t)(srh >> 12), (uint8_t)(srh >> 4), (uint8_t)(((srh & 0x0F) << 4) | ((st >> 16) & 0x0F)), (uint8_t)(st >> 8), (uint8_t)st};
+		out.push_back((uint8_t)(aht20Crc8(out.data(), 6) ^ (corruptCrc ? 0x01 : 0)));
+		return true;
+	}
+};
+
 static bool crcExample() {
 	const uint8_t beef[2] = {0xBE, 0xEF};
 	EXPECT(crc8(beef, 2) == 0x92, "crc8(0xBEEF) = 0x%02X, the datasheet says 0x92", crc8(beef, 2));
@@ -161,6 +185,62 @@ static bool shcCrc() {
 	float t, rh;
 	EXPECT(!shtc3Read(&t, &rh), "a reading with a wrong CRC was accepted");
 	EXPECT(!shc.awake, "a failed read left the chip awake (0.3 µA asleep, far more awake)");
+	return true;
+}
+#endif
+
+#ifdef TEST_AHT20
+static Aht20Chip aht;
+static bool ahtReads() {
+	aht = Aht20Chip();
+	aht.srh = 0x80000;  // 2^19 of 2^20: 50 %RH
+	aht.st = 0x2FFAB;   // the datasheet's own example (§5.2 step 4): 196523 / 2^20 · 200 - 50 = -12.516, printed as -12.5 °C
+	Wire.chips[0x38] = &aht;
+	float t = 0, rh = 0;
+	EXPECT(aht20Read(&t, &rh), "the read failed");
+	EXPECT(near(t, -12.516f, 0.001f) && near(rh, 50.0f, 0.01f), "read %.3f °C %.3f %%RH", t, rh);
+	EXPECT(Wire.writes.size() == 1 && Wire.writes[0].first == 0x38 && sameBytes(Wire.writes[0].second, {0xAC, 0x33, 0x00}), "not one measure command 0xAC 0x33 0x00 to 0x38");
+	return true;
+}
+static bool ahtWaits() {
+	aht = Aht20Chip();
+	aht.srh = 0x80000;
+	aht.st = 0x60000;
+	Wire.chips[0x38] = &aht;
+	float t, rh;
+	EXPECT(aht20Read(&t, &rh), "the read failed");
+	const uint64_t before = host::nowUs();
+	EXPECT(aht20Read(&t, &rh), "the second read failed");
+	EXPECT(host::nowUs() - before >= 80000, "waited %llu us, the datasheet asks 80 ms", (unsigned long long)(host::nowUs() - before));
+	return true;
+}
+static bool ahtBusy() {
+	aht = Aht20Chip();
+	aht.measureUs = 120000;  // slower than the 80 ms waited: still busy when read
+	Wire.chips[0x38] = &aht;
+	float t, rh;
+	EXPECT(!aht20Read(&t, &rh), "a busy (stale) reading was accepted");
+	return true;
+}
+static bool ahtCrc() {
+	aht = Aht20Chip();
+	aht.corruptCrc = true;
+	Wire.chips[0x38] = &aht;
+	float t, rh;
+	EXPECT(!aht20Read(&t, &rh), "a reading with a wrong CRC was accepted");
+	return true;
+}
+static bool ahtUncalibrated() {
+	aht = Aht20Chip();
+	aht.calibrated = false;
+	Wire.chips[0x38] = &aht;
+	float t, rh;
+	EXPECT(!aht20Read(&t, &rh), "raw (uncalibrated) data were accepted");
+	return true;
+}
+static bool ahtAbsent() {
+	float t, rh;
+	EXPECT(!aht20Read(&t, &rh), "a read with no chip on the bus succeeded");
 	return true;
 }
 #endif
@@ -281,6 +361,14 @@ int main() {
 #ifdef TEST_SHTC3
 	run("shtc3 wakes, measures and sleeps", shcSequence);
 	run("shtc3 crc rejects a corrupted reading and sleeps", shcCrc);
+#endif
+#ifdef TEST_AHT20
+	run("aht20 reads the chip's temperature and humidity (the datasheet's -12.5 °C example)", ahtReads);
+	run("aht20 waits for its 80 ms measurement", ahtWaits);
+	run("aht20 rejects a busy chip's stale reading", ahtBusy);
+	run("aht20 crc rejects a corrupted reading", ahtCrc);
+	run("aht20 rejects uncalibrated data", ahtUncalibrated);
+	run("aht20 reports no chip as a failed read", ahtAbsent);
 #endif
 #ifdef TEST_DRV8833
 	run("drv8833 forward drives IN1", drvForward);

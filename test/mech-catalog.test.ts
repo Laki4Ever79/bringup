@@ -1,6 +1,7 @@
 // The drive parts' catalog (catalog/mechanics.json) and the board parts a rover needs (catalog/parts.json).
 import { test } from "node:test"
 import assert from "node:assert/strict"
+import { citationOk } from "../src/tools/cite.ts"
 import { resolve } from "node:path"
 import { readFileSync } from "node:fs"
 import { byMpn, loadMechCatalog } from "../src/mechanics/catalog.ts"
@@ -22,7 +23,7 @@ test("every number of every drive part has a source: a URL and where on it", () 
 				if (k === "source" || k === "mpn" || k === "buy" || typeof v === "string" || typeof v === "boolean") continue
 				// A discontinued mark carries its own dated source (BRI-141: {checked, source}).
 				if (k === "discontinued" && typeof (v as { source?: unknown })?.source === "string") continue
-				assert.ok(source[k]?.url && source[k]?.where, `${part.mpn}: ${k} has no source`)
+				assert.ok(citationOk(source[k]), `${part.mpn}: ${k} has no source`)
 			}
 		}
 	}

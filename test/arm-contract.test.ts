@@ -5,6 +5,7 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { armShapeError, armTargetsShapeError } from "../src/arm/shape.ts"
 import { ARM_JOINTS, type ArmSpec, type ArmTargets } from "../src/arm/types.ts"
+import { citationOk } from "../src/tools/cite.ts"
 import { servoAt, type MechCatalog, type ServoPart } from "../src/mechanics/catalog.ts"
 import { mechanicsChecks } from "../src/mechanics/checks.ts"
 import { DesignContract } from "../src/contract/contract.ts"
@@ -102,7 +103,7 @@ test("catalog: every servo value has a source or an estimates entry", () => {
 	assert.deepEqual(servos.map((s) => s.mpn), ["SG90", "MG996R", "DS3218MG", "STS3215 C001 7.4V"])
 	const keys = ["minV", "maxV", "stallNm", "stallA", "secPer60", "rangeDeg", "massG", "bodyMm", "earsMm", "holesMm", "holeDiaMm", "spline"]
 	for (const s of servos) {
-		for (const k of [...keys, ...(s.pulseUs ? ["pulseUs"] : [])]) assert.ok(s.source[k]?.url && s.source[k]?.where, `${s.mpn}.${k} has no source`)
+		for (const k of [...keys, ...(s.pulseUs ? ["pulseUs"] : [])]) assert.ok(citationOk(s.source[k]), `${s.mpn}.${k} has no source`)
 		for (const e of s.estimates ?? []) assert.ok(s.source[e], `${s.mpn}: estimate ${e} names no source key`)
 		assert.ok(s.minV < s.maxV && s.stallNm.length > 0 && s.stallA.length > 0 && s.secPer60.length > 0, s.mpn)
 		for (const list of [s.stallNm, s.stallA, s.secPer60]) assert.ok(list.every((p, i) => i === 0 || p.v > list[i - 1].v), `${s.mpn}: voltages ascend`)

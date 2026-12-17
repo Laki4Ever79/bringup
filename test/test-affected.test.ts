@@ -53,3 +53,60 @@ test("type-only imports don't count; --wide and --deep follow longer chains", ()
 test("a changed test runs itself", () => {
 	assert.deepEqual(names(affectedTests(["test/board.test.ts"], graph, root, 1, {})), ["board"])
 })
+
+// A doc a test reads by name (readFileSync of docs/x.md) is reached by no import, so a docs-only change ran none of its
+// tests: 26bebe65 reworded docs/shop-keys.md and left nexar.test red on adopt (lead-2, 8 Dec 2026). Every such read in
+// the real tests must be in the hand list.
+test("every docs file a test reads by name selects that test", async () => {
+	const { readdirSync, readFileSync } = await import("node:fs")
+	const { HAND } = await import("../scripts/test-affected.ts")
+	const ROOT = join(import.meta.dirname, "..")
+	const READ = /readFileSync|new URL|resolve\(|join\(/
+	const NAMED = [/["'`](?:\.\.\/)?docs\/([\w./-]+\.md)["'`]/g, /["'`]docs["'`]\s*,\s*["'`]([\w.-]+\.md)["'`]/g]
+	const missing: string[] = []
+	for (const f of readdirSync(join(ROOT, "test")).filter((n) => n.endsWith(".test.ts"))) {
+		for (const line of readFileSync(join(ROOT, "test", f), "utf8").split("\n")) {
+			if (!READ.test(line)) continue
+			for (const re of NAMED) for (const m of line.matchAll(re)) {
+				const doc = `docs/${m[1]}`
+				if (/(^|\/)(zz-|x\.md|a\.md)/.test(doc)) continue // fixtures a test writes itself
+				if (!affectedTests([doc], new Map(), ROOT, 1, HAND).includes(`test/${f}`)) missing.push(`${doc} → test/${f}`)
+			}
+		}
+	}
+	assert.deepEqual([...new Set(missing)], [])
+})
+
+// lead-2, 9 Dec 2026: a catalog data file is read at run time, so no import reaches its tests; the hand list maps each
+// catalog/*.json to every test that names it, and this keeps it so (a change to the parts catalog listed 27 tests and missed some).
+test("every test that names a catalog data file is in that file's hand-list entry", async () => {
+	const { readdirSync, readFileSync } = await import("node:fs")
+	const { HAND } = await import("../scripts/test-affected.ts")
+	const root = join(import.meta.dirname, "..")
+	const tests = readdirSync(join(root, "test")).filter((f) => f.endsWith(".test.ts"))
+	const missing: string[] = []
+	for (const data of readdirSync(join(root, "catalog")).filter((f) => f.endsWith(".json"))) {
+		const listed = HAND[`catalog/${data}`] ?? []
+		for (const t of tests) {
+			const name = t.slice(0, -".test.ts".length)
+			if (readFileSync(join(root, "test", t), "utf8").includes(data) && !listed.includes(name)) missing.push(`catalog/${data}: ${name}`)
+		}
+	}
+	assert.deepEqual(missing, [])
+})
+
+// lead-2, 9 Dec 2026: a gate never falls through to the whole suite. `tsx --test` with an empty file list runs every
+// test; --run (npm run test:light) with nothing selected refuses and exits non-zero instead.
+test("--run with no files selected refuses and exits 2; it never runs the whole suite", async () => {
+	const { emptyRunRefusal } = await import("../scripts/test-affected.ts")
+	assert.match(emptyRunRefusal([], false)!, /^no files selected: nothing run/)
+	assert.match(emptyRunRefusal(["test/board.int.test.ts"], false)!, /^no light files selected/)
+	assert.equal(emptyRunRefusal(["test/board.int.test.ts"], true), null)
+	assert.equal(emptyRunRefusal(["test/cost.test.ts"], false), null)
+	// The CLI itself, on a changed path no test covers: refused before any test starts.
+	const { spawnSync } = await import("node:child_process")
+	const r = spawnSync(process.execPath, ["--import", "tsx", "scripts/test-affected.ts", "--run", "no-such-dir/nothing-covers-this.txt"], { encoding: "utf8", env: { ...process.env, NODE_TEST_CONTEXT: "" } })
+	assert.equal(r.status, 2, r.stderr)
+	assert.match(r.stderr, /no files selected: nothing run/)
+	assert.doesNotMatch(r.stdout + r.stderr, /test files: \d+ passed/)
+})

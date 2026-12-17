@@ -1,5 +1,5 @@
 {
- "_about": "JLCPCB basic 0402 1 % resistors: the values a computed support (a feedback divider, an RT resistor) may use, so every one is a part JLCPCB stocks and assembles without a setup fee. Source: https://jlcsearch.tscircuit.com/resistors/list.json?package=0402&is_basic=true (26 Nov 2026).",
+ "_about": "JLCPCB basic 0402 1 % resistors: the values a computed support (a feedback divider, an RT resistor) may use, so every one is a part JLCPCB stocks and assembles without a setup fee. Source: JLCPCB's basic-parts list, read through jlcsearch on 26 Nov 2026 (no link: jlcsearch.tscircuit.com is held, BRI-147 G3); the basic status is unsourced until JLCPCB's own list may be read.",
  "resistors": [
   {
    "ohms": 10,

@@ -6,11 +6,11 @@ import { motionBriefChecks, motionFromBrief } from "../src/mechanics/brief.ts"
 import type { ContractSnapshot } from "../src/contract/types.ts"
 
 const rover = readFileSync(resolve(import.meta.dirname, "../briefs/rover.md"), "utf8")
-const right = { speedMps: 0.3, runtimeMin: 30, edgeMm: 3, maxSlopeDeg: 10, stopBeforeWallMm: 150, payloadG: 20, maxSizeMm: [150, 120] as [number, number], maxMassG: 500 }
+const right = { speedMps: 0.3, runtimeMin: 30, edgeMm: 5, maxSlopeDeg: 10, stopBeforeWallMm: 150, payloadG: 20, maxSizeMm: [150, 120] as [number, number], maxMassG: 500 }
 const snap = (motion: unknown) => ({ revision: 1, values: { motion } }) as unknown as ContractSnapshot
 
 test("the rover brief's targets are read from its own words", () => {
-	assert.deepEqual(motionFromBrief(rover), { speedMps: 0.3, runtimeMin: 30, edgeMm: 3, stopBeforeWallMm: 150, payloadG: 20, maxMassG: 500, maxSizeMm: [150, 120] })
+	assert.deepEqual(motionFromBrief(rover), { speedMps: 0.3, runtimeMin: 30, edgeMm: 5, stopBeforeWallMm: 150, payloadG: 20, maxMassG: 500, maxSizeMm: [150, 120] })
 })
 
 test("motion that copies the brief raises nothing", () => {
@@ -24,7 +24,7 @@ test("real rover run 9's motion (edge 10, stop 50, runtime 60, payload 100) goes
 	assert.equal(v.length, 1)
 	assert.deepEqual(v[0].affects, ["architect"])
 	assert.deepEqual(v[0].fields, ["motion"])
-	for (const s of ["edgeMm 10 where the brief says 3 mm", "stopBeforeWallMm 50 where the brief says 150 mm", "runtimeMin 60 where the brief says 30 min", "payloadG 100 where the brief says 20 g"]) assert.match(v[0].message, new RegExp(s))
+	for (const s of ["edgeMm 10 where the brief says 5 mm", "stopBeforeWallMm 50 where the brief says 150 mm", "runtimeMin 60 where the brief says 30 min", "payloadG 100 where the brief says 20 g"]) assert.match(v[0].message, new RegExp(s))
 })
 
 test("no motion or no brief: nothing to compare (a board without motion, such as the climate board on a rover, is never checked)", () => {

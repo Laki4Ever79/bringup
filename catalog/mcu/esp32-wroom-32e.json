@@ -523,8 +523,8 @@
 	"fccId": "2AC7Z-ESP32WROOM32E",
 	"priceUsd": {
 		"qty": 100,
-		"usd": 2.71,
-		"source": "LCSC C701341 ESP32-WROOM-32E-N4 $3.76 @1, $2.71 @100, 52,600 in stock, JLCPCB Extended (jlcpcb.com parts API, 14 Nov 2026)"
+		"usd": 2.734,
+		"source": "LCSC's page (https://www.lcsc.com/product-detail/C701341.html), one read 7 Dec 2026: ESP32-WROOM-32E-N4 $3.7992 @1, $2.734 @100 (the step from 100), 12,385 in stock"
 	},
 	"sources": [
 		"ESP32-WROOM-32E & WROOM-32UE datasheet v2.1, Table 3 pin definitions (38 pads; GPIO6–11 go to the module's SPI flash and are not led out, pads 17–22 NC; GPIO34–39 input only; IO16 taken by PSRAM on the -N4R2/-N8R2 variants, free on -N4), pad 39 the ground pad (§11.1, soldering it optional)",

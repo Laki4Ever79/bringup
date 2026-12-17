@@ -70,6 +70,7 @@ test("the XC6206's own dropout leaves no headroom at 180 mA from a 3.7 V cell; t
 	const at37 = async (mpn: string) => {
 		const report = await simulate((c) => {
 			c.values.rails = [{ name: "VDD_3V3", voltageV: 3.3, regulatorMaxMa: 300, loadMa: 180 }]
+			c.values.parts = c.values.parts!.filter((p) => p.role !== "ldo")
 			c.values.parts!.push({ ref: "U3", role: "ldo", mpn, lcsc: null, footprint: "sot23", pins: ["GND", "VOUT", "VIN"] })
 		})
 		return report.scenarios.find((x) => x.name === "liion-3v7")!

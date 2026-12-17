@@ -1,3 +1,4 @@
+import { casterRiser } from "./riser.ts"
 import { byMpn, type BatteryPack, type MechCatalog, type MotorPart } from "./catalog.ts"
 // The beacon support's flat top, printed solid, and the beacon's centre of mass above it (ESTIMATE: half an 80 mm-tall
 // beacon; Eurobot General Rules 1.2 F.6 sets only its mass, 400 g with its tag, and the 430 mm top it sits on).
@@ -186,7 +187,8 @@ export function mounts(mech: Mechanics, boards: { name: string; outline: { width
 		if (motor) out.push({ what: `motor:${side}`, xMm: ax, yMm: s * (d.trackMm / 2 - (wheel?.widthMm ?? 8) / 2 - motor.bodyMm[0] / 2), zMm: r, sizeMm: [motor.bodyMm[1], motor.bodyMm[0], motor.bodyMm[2]], massG: motor.massG })
 		if (wheel) out.push({ what: `wheel:${side}`, xMm: ax, yMm: (s * d.trackMm) / 2, zMm: r, sizeMm: [wheel.diameterMm, wheel.widthMm, wheel.diameterMm], massG: wheel.massG })
 	}
-	if (caster && !isSkid(d)) out.push({ what: "caster", xMm: d.axleXMm - d.wheelbaseMm, yMm: 0, zMm: caster.heightMm / 2, sizeMm: [caster.wheelMm, caster.wheelMm, caster.heightMm], massG: caster.massG })
+	// A stem caster's printed riser (riser.ts) goes with it: its mass loads the caster as the caster's own does.
+	if (caster && !isSkid(d)) out.push({ what: "caster", xMm: d.axleXMm - d.wheelbaseMm, yMm: 0, zMm: caster.heightMm / 2, sizeMm: [caster.wheelMm, caster.wheelMm, caster.heightMm], massG: caster.massG + (casterRiser(caster, c.clearanceMm)?.massG ?? 0) })
 	if (pack) out.push({ what: "battery", xMm: mech.battery.at.xMm, yMm: mech.battery.at.yMm, zMm: plateTop + pack.sizeMm[2] / 2, sizeMm: pack.sizeMm, massG: pack.massG })
 	// The battery strap and its two bosses (py/chassis.py strap: a 2 mm bar 10 mm wide over the pack, legs to 6 mm bosses
 	// 7 mm square beside the rails), in PLA.

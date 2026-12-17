@@ -105,5 +105,9 @@ test("the arm's In2 rail regions leave its antenna band out (bar the module's ow
 	for (const r of cut) for (const p of r.outline) assert.ok(inside(notch, { x: p.x * 0.999, y: p.y * 0.999 }), `${r.net} at ${p.x},${p.y} is in the band`)
 	const cells = (rs: typeof cut) => rs.reduce((t, r) => t + r.cells, 0)
 	assert.ok(cells(cut) < cells(whole), "the band's cells are taken off")
-	assert.deepEqual(cut.map((r) => r.neckMm), whole.map((r) => r.neckMm), "no rail's neck narrows")
+	// No rail's neck under its need for the band (BRI-189: the layout with each buck's inductor beside SW takes VSERVO3's
+	// from 5 to 3 mm there, against 1.35 mm needed; before, no neck changed at all).
+	const { planeNeed } = await import("../src/codegen/circuit.ts")
+	const need = planeNeed(s)
+	for (const r of cut) assert.ok(r.neckMm >= Math.min(need.get(r.net) ?? 0, whole.find((w) => w.net === r.net)?.neckMm ?? Infinity) - 1e-6, `${r.net}'s neck ${r.neckMm} mm, need ${need.get(r.net)}`)
 })

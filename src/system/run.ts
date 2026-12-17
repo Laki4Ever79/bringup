@@ -20,6 +20,7 @@ import { linkTests as runLinkTests, type LinkTest } from "./linktest.ts"
 import { cableMarkdown, systemReport, wirevizYaml } from "./outputs.ts"
 import { benchPlan, benchPlanMarkdown } from "./bench-plan.ts"
 import type { SystemLink, SystemSpec } from "./spec.ts"
+import { missingPaths } from "./spec.ts"
 import { SystemTrace } from "./trace.ts"
 import { boughtChecks } from "./bought-checks.ts"
 import { boughtContract, boughtOutlines, moduleById } from "./bought.ts"
@@ -87,6 +88,10 @@ export async function runSystem(o: SystemRunOptions): Promise<SystemResult> {
 	sweepStaleTemp()
 	const { outDir } = o
 	let spec = o.spec
+	// A brief or run folder that isn't there fails now, by name, never as boards that wait forever. Only when real board
+	// processes start (a test's own start reads no brief).
+	const missing = o.start ? [] : missingPaths(spec)
+	if (missing.length) throw new Error(missing.join("; "))
 	const trace = new SystemTrace(outDir)
 	const followBoards = () => {
 		for (const b of spec.boards.filter((x) => x.brief)) trace.follow(b.name, boardDir(outDir, b.name))

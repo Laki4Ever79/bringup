@@ -17,6 +17,8 @@ import { runSystem } from "../src/system/run.ts"
 import { fixtureContract } from "./fixture.ts"
 import { tempDir, slow } from "./helpers.ts"
 import type { ContractSnapshot } from "../src/contract/types.ts"
+// The C3's GPIO2 strap pull-up (catalog strapPullUp) is on every C3 board, bus or not: these count the bus's.
+const isStrapPullUp = (job: string) => /^U\d+\.GPIO2 pull-up/.test(job)
 
 const uartSpec = (): SystemSpec => ({
 	name: "two loggers",
@@ -95,19 +97,19 @@ test("the generator wires a link connector: GND always, VCC only when the link c
 	const controller = board(i2cSpec(), "a")
 	assert.match(circuitFromContract(controller), /from="\.JL1 > \.IO1" to="net\.I2C_SDA"/)
 	assert.match(circuitFromContract(controller), /from="\.JL1 > \.IO2" to="net\.I2C_SCL"/)
-	assert.equal(supportParts(controller).filter((sp) => /pull-up/.test(sp.job)).length, 2)
+	assert.equal(supportParts(controller).filter((sp) => /pull-up/.test(sp.job) && !isStrapPullUp(sp.job)).length, 2)
 	// The target with its own bus (I2C pins for the connector) fits no bus pull-ups: the controller's serve the bus. Its
 	// I2C_SDA is on GPIO8, the download strap, which floats with the cable unplugged (as when its recovery pads are used),
 	// so that one line keeps its own 10k (5k with the controller's in parallel, fine for I2C).
 	const target = board(i2cSpec(), "b")
-	const targetPullups = supportParts(target).filter((sp) => /pull-up/.test(sp.job))
+	const targetPullups = supportParts(target).filter((sp) => /pull-up/.test(sp.job) && !isStrapPullUp(sp.job))
 	assert.deepEqual(targetPullups.map((sp) => [sp.job.replace(/ \(.*/, ""), sp.a]), target.values.pins!.some((p) => p.gpio === 8 && p.signal === "I2C_SDA") ? [["U1.GPIO8 pull-up", { net: "I2C_SDA" }]] : [])
 	// A target with no bus of its own gets I2C_SDA/I2C_SCL straight on the connector, and no bus pull-ups (only the
 	// download strap's, on GPIO8 when it is free).
 	const bare = board(i2cSpec(), "b", false)
 	assert.deepEqual(bare.values.pins!.filter((p) => p.partRef === "JL1").map((p) => [p.signal, p.partPin]), [["I2C_SDA", "IO1"], ["I2C_SCL", "IO2"]])
 	assert.deepEqual(linkChecks(bare), [])
-	assert.deepEqual(supportParts(bare).filter((sp) => /pull-up/.test(sp.job) && !sp.job.startsWith("U1.GPIO8 pull-up")), [])
+	assert.deepEqual(supportParts(bare).filter((sp) => /pull-up/.test(sp.job) && !sp.job.startsWith("U1.GPIO8 pull-up") && !isStrapPullUp(sp.job)), [])
 	const h = linkHeader(plain)
 	assert.match(h, /#define LINK_L1_UART 1/)
 	assert.match(h, /#define LINK_L1_BAUD 115200/)
@@ -130,9 +132,9 @@ test("between boards: UART crossover and speed, the I2C bus's controller, addres
 	const i2c = i2cSpec()
 	assert.deepEqual(systemChecks(i2c, { a: board(i2c, "a"), b: board(i2c, "b", false) }), [])
 	assert.ok(systemChecks(i2c, { a: board(i2c, "a"), b: board(i2c, "b") }).some((f) => f.kind === "i2c-target-has-bus"))
-	// The target at the SHT40's address (0x44) collides with the controller's own sensor.
-	const clash = i2cSpec({ i2c: { controller: "a", targets: { b: 0x44 }, pullupsOn: "a" } })
-	assert.ok(systemChecks(clash, { a: board(clash, "a"), b: board(clash, "b", false) }).some((f) => f.kind === "i2c-address" && /0x44/.test(f.message)))
+	// The target at the AHT20's address (0x38) collides with the controller's own sensor.
+	const clash = i2cSpec({ i2c: { controller: "a", targets: { b: 0x38 }, pullupsOn: "a" } })
+	assert.ok(systemChecks(clash, { a: board(clash, "a"), b: board(clash, "b", false) }).some((f) => f.kind === "i2c-address" && /0x38/.test(f.message)))
 	// 3 m of cable at 100 kHz: past the rise-time budget (an estimate, labelled as one).
 	const long = i2cSpec({ cable: { lengthMm: 3000 } })
 	const tooLong = systemChecks(long, { a: board(long, "a"), b: board(long, "b", false) }).find((f) => f.kind === "i2c-cable-too-long")

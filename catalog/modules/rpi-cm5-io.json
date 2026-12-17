@@ -64,8 +64,8 @@
 				"heightMm": 90
 			},
 			"source": {
-				"url": "https://datasheets.raspberrypi.com/cm5/cm5io-datasheet.pdf",
-				"where": "section 6.1 Mechanical layout, Figure 2: outline 160 mm × 90 mm"
+				"url": "",
+				"where": "Raspberry Pi cm5io datasheet (sheet cm5io-datasheet), section 6.1 Mechanical layout, Figure 2: outline 160 mm × 90 mm; recorded 15 Nov 2026 (no link: raspberrypi.com's terms forbid one)"
 			}
 		},
 		"holes": {
@@ -112,12 +112,12 @@
 				}
 			],
 			"source": {
-				"url": "https://pip-assets.raspberrypi.com/categories/1098-design-files/documents/RP-008099-DD-1-CM5%20IO%20Board,%20revision%202,%20KiCAD%20files..zip",
-				"where": "CM5IO.kicad_pcb (rev 2): H1-H8, footprint MountingHole_2.7mm_M2.5_DIN965, drill 2.7, page coordinates less (79, -160) with y flipped"
+				"url": "",
+				"where": "Raspberry Pi design files (sheet RP-008099-DD-1), CM5IO.kicad_pcb (rev 2): H1-H8, footprint MountingHole_2.7mm_M2.5_DIN965, drill 2.7, page coordinates less (79, -160) with y flipped; recorded 25 Nov 2026 (no link: raspberrypi.com's terms forbid one)"
 			},
 			"also": {
-				"url": "https://datasheets.raspberrypi.com/cm5/cm5io-datasheet.pdf",
-				"where": "Figure 2 (page 10): 3.50/3.50 to the lower-left hole, 61.50 to the hole by J9, 11.00/8.00 and 11.00/77.00 to the holes left of HDMI0 and below CAM/DISP 0, 52.50 to the HAT holes' row"
+				"url": "",
+				"where": "Raspberry Pi cm5io datasheet (sheet cm5io-datasheet), Figure 2 (page 10): 3.50/3.50 to the lower-left hole, 61.50 to the hole by J9, 11.00/8.00 and 11.00/77.00 to the holes left of HDMI0 and below CAM/DISP 0, 52.50 to the HAT holes' row; recorded 15 Nov 2026 (no link: raspberrypi.com's terms forbid one)"
 			},
 			"note": "eight holes, not six: H6 and H8 at x 132.5 were missing (the datasheet's Figure 2 chain ends at 132.5 too). The CM5 module's own four Ø2.7 holes are at (83.5, 38.5), (116.5, 38.5), (83.5, 86.5), (116.5, 86.5)"
 		},
@@ -125,8 +125,8 @@
 			"value": 17.9,
 			"unit": "mm",
 			"source": {
-				"url": "https://pip-assets.raspberrypi.com/categories/1098-design-files/documents/RP-008099-DD-1-CM5%20IO%20Board,%20revision%202,%20KiCAD%20files..zip",
-				"where": "measured from the design files' 3D model: J12 (stacked USB 3.0 Type-A, USB3stacked.STEP) 16.3 above the 1.6 mm board's top face"
+				"url": "",
+				"where": "Raspberry Pi design files (sheet RP-008099-DD-1), measured from the design files' 3D model: J12 (stacked USB 3.0 Type-A, USB3stacked.STEP) 16.3 above the 1.6 mm board's top face; recorded 25 Nov 2026 (no link: raspberrypi.com's terms forbid one)"
 			},
 			"note": "above the bottom face; the design files' README warns some models are approximations. Next tallest: Ethernet U3 at 13.45 above the top face"
 		},
@@ -141,12 +141,12 @@
 					"pin1": "lower-left of the header"
 				},
 				"source": {
-					"url": "https://datasheets.raspberrypi.com/cm5/cm5io-datasheet.pdf",
-					"where": "Figure 2: J8 'Raspberry Pi HAT' on the 52.50 row, square pin-1 pad at its lower left"
+					"url": "",
+					"where": "Raspberry Pi cm5io datasheet (sheet cm5io-datasheet), Figure 2: J8 'Raspberry Pi HAT' on the 52.50 row, square pin-1 pad at its lower left; recorded 15 Nov 2026 (no link: raspberrypi.com's terms forbid one)"
 				},
 				"positionSource": {
-					"url": "https://pip-assets.raspberrypi.com/categories/1098-design-files/documents/RP-008099-DD-1-CM5%20IO%20Board,%20revision%202,%20KiCAD%20files..zip",
-					"where": "CM5IO.kicad_pcb: J8 PinHeader_2x20, pad centre (32.5, 52.5), pin 1 at (8.37, 51.23)"
+					"url": "",
+					"where": "Raspberry Pi design files (sheet RP-008099-DD-1), CM5IO.kicad_pcb: J8 PinHeader_2x20, pad centre (32.5, 52.5), pin 1 at (8.37, 51.23); recorded 25 Nov 2026 (no link: raspberrypi.com's terms forbid one)"
 				}
 			},
 			"pins": {
@@ -197,8 +197,8 @@
 					"where": "table 'Pin names, types, and typical functions' (the standard layout for B+ and later and all Zero models)"
 				},
 				"also": {
-					"url": "https://datasheets.raspberrypi.com/cm5/cm5io-datasheet.pdf",
-					"where": "section 4.2 Raspberry Pi HAT connector: 'a standard 40-pin Raspberry Pi HAT connector' exposing 'GPIO, I2C, SPI, UART, PWM, and power rails as defined in the Raspberry Pi HAT specification'"
+					"url": "",
+					"where": "Raspberry Pi cm5io datasheet (sheet cm5io-datasheet), section 4.2 Raspberry Pi HAT connector: 'a standard 40-pin Raspberry Pi HAT connector' exposing 'GPIO, I2C, SPI, UART, PWM, and power rails as defined in the Raspberry Pi HAT specification'; recorded 15 Nov 2026 (no link: raspberrypi.com's terms forbid one)"
 				}
 			}
 		},
@@ -234,8 +234,8 @@
 					"side": "bottom",
 					"atMm": 121.25,
 					"source": {
-						"url": "https://datasheets.raspberrypi.com/cm5/cm5io-datasheet.pdf",
-						"where": "Figure 2 (p.10): bottom chain 3.5 + 19.5 + 25 + 26 + 19 + 15 + 13.25 = 121.25 to the card's centreline; KiCad J7 agrees"
+						"url": "",
+						"where": "Raspberry Pi cm5io datasheet (sheet cm5io-datasheet), Figure 2 (p.10): bottom chain 3.5 + 19.5 + 25 + 26 + 19 + 15 + 13.25 = 121.25 to the card's centreline; KiCad J7 agrees; recorded 15 Nov 2026 (no link: raspberrypi.com's terms forbid one)"
 					}
 				},
 				{
@@ -262,12 +262,12 @@
 				}
 			],
 			"source": {
-				"url": "https://datasheets.raspberrypi.com/cm5/cm5io-datasheet.pdf",
-				"where": "Figure 2: bottom chain 3.50 + 19.50 + 25.00 + 26.00 + 19.00 + 15.00 to the connector centres; top: 11.50 to CAM/DISP 0, + 36.0 to CAM/DISP 1"
+				"url": "",
+				"where": "Raspberry Pi cm5io datasheet (sheet cm5io-datasheet), Figure 2: bottom chain 3.50 + 19.50 + 25.00 + 26.00 + 19.00 + 15.00 to the connector centres; top: 11.50 to CAM/DISP 0, + 36.0 to CAM/DISP 1; recorded 15 Nov 2026 (no link: raspberrypi.com's terms forbid one)"
 			},
 			"also": {
-				"url": "https://datasheets.raspberrypi.com/cm5/cm5io-datasheet.pdf",
-				"where": "section 1.3 Features: two HDMI 2.0, two MIPI DSI/CSI-2 FPC, Gigabit Ethernet, two USB 3.0 Type-A, one USB 2.0 Type-C, M.2 M key, microSD (CM5Lite), 40-pin HAT"
+				"url": "",
+				"where": "Raspberry Pi cm5io datasheet (sheet cm5io-datasheet), section 1.3 Features: two HDMI 2.0, two MIPI DSI/CSI-2 FPC, Gigabit Ethernet, two USB 3.0 Type-A, one USB 2.0 Type-C, M.2 M key, microSD (CM5Lite), 40-pin HAT; recorded 15 Nov 2026 (no link: raspberrypi.com's terms forbid one)"
 			},
 			"note": "the microSD's chain ends at 121.25 but that line doesn't reach the slot's centre clearly, so it's left unset"
 		},
@@ -279,13 +279,13 @@
 			},
 			"unit": "V",
 			"source": {
-				"url": "https://datasheets.raspberrypi.com/cm5/cm5io-datasheet.pdf",
-				"where": "section 2.1 PSU input: J11 'negotiates 5 V at 5 A using USB Power Delivery'"
+				"url": "",
+				"where": "Raspberry Pi cm5io datasheet (sheet cm5io-datasheet), section 2.1 PSU input: J11 'negotiates 5 V at 5 A using USB Power Delivery'; recorded 15 Nov 2026 (no link: raspberrypi.com's terms forbid one)"
 			},
 			"note": "min is the CM5 module's: 'The 5 V rail should rise monotonically to at least 4.75 V and remain above this level during operation' (CM5 datasheet 3.1). No operating maximum is published; 6.0 V is the absolute maximum (CM5 datasheet Table 7), a damage limit",
 			"also": {
-				"url": "https://datasheets.raspberrypi.com/cm5/cm5-datasheet.pdf",
-				"where": "section 3.1 Power-up sequencing"
+				"url": "",
+				"where": "Raspberry Pi cm5 datasheet (sheet cm5-datasheet), section 3.1 Power-up sequencing; recorded 15 Nov 2026 (no link: raspberrypi.com's terms forbid one)"
 			}
 		},
 		"currentA": {
@@ -293,8 +293,8 @@
 				"value": 0.9,
 				"unit": "A",
 				"source": {
-					"url": "https://datasheets.raspberrypi.com/cm5/cm5-datasheet.pdf",
-					"where": "section 3.3 Power consumption: 'Operating power consumption is typically around 900 mA'"
+					"url": "",
+					"where": "Raspberry Pi cm5 datasheet (sheet cm5-datasheet), section 3.3 Power consumption: 'Operating power consumption is typically around 900 mA'; recorded 15 Nov 2026 (no link: raspberrypi.com's terms forbid one)"
 				},
 				"note": "the CM5 module alone at 5 V; the IO board's peripherals (USB, HDMI, fan, NVMe) come on top. Idle is typically 400 mA"
 			},
@@ -302,8 +302,8 @@
 				"value": 5.0,
 				"unit": "A",
 				"source": {
-					"url": "https://datasheets.raspberrypi.com/cm5/cm5io-datasheet.pdf",
-					"where": "section 2.1: negotiates 5 V at 5 A; 'If the connected PSU for CM5IO doesn't provide 5 A, CM5 displays a warning'"
+					"url": "",
+					"where": "Raspberry Pi cm5io datasheet (sheet cm5io-datasheet), section 2.1: negotiates 5 V at 5 A; 'If the connected PSU for CM5IO doesn't provide 5 A, CM5 displays a warning'; recorded 15 Nov 2026 (no link: raspberrypi.com's terms forbid one)"
 				},
 				"note": "the supply the IO board asks for, not a measured peak"
 			},
@@ -311,8 +311,8 @@
 				"value": 1.2,
 				"unit": "A",
 				"source": {
-					"url": "https://datasheets.raspberrypi.com/cm5/cm5io-datasheet.pdf",
-					"where": "section 2.3: 'The two USB 3.0 ports are limited to approximately 1.2 A combined'"
+					"url": "",
+					"where": "Raspberry Pi cm5io datasheet (sheet cm5io-datasheet), section 2.3: 'The two USB 3.0 ports are limited to approximately 1.2 A combined'; recorded 15 Nov 2026 (no link: raspberrypi.com's terms forbid one)"
 				}
 			}
 		},
@@ -322,24 +322,24 @@
 					"via": "usb-c (J11)",
 					"what": "5V/5A with Power Delivery; a Raspberry Pi 5 supply works",
 					"source": {
-						"url": "https://datasheets.raspberrypi.com/cm5/cm5io-datasheet.pdf",
-						"where": "section 2.1 PSU input"
+						"url": "",
+						"where": "Raspberry Pi cm5io datasheet (sheet cm5io-datasheet), section 2.1 PSU input; recorded 15 Nov 2026 (no link: raspberrypi.com's terms forbid one)"
 					}
 				},
 				{
 					"via": "HAT header J8 5V pins (2, 4)",
 					"what": "external 5 V supply",
 					"source": {
-						"url": "https://datasheets.raspberrypi.com/cm5/cm5io-datasheet.pdf",
-						"where": "section 2.1: 'you can supply an external 5 V supply to the board through J8'"
+						"url": "",
+						"where": "Raspberry Pi cm5io datasheet (sheet cm5io-datasheet), section 2.1: 'you can supply an external 5 V supply to the board through J8'; recorded 15 Nov 2026 (no link: raspberrypi.com's terms forbid one)"
 					}
 				},
 				{
 					"via": "PoE",
 					"what": "5 V from a PoE HAT",
 					"source": {
-						"url": "https://datasheets.raspberrypi.com/cm5/cm5io-datasheet.pdf",
-						"where": "section 2.3: 'PoE supplies 5 V to the CM5IO through the RJ45 magjack connector'"
+						"url": "",
+						"where": "Raspberry Pi cm5io datasheet (sheet cm5io-datasheet), section 2.3: 'PoE supplies 5 V to the CM5IO through the RJ45 magjack connector'; recorded 15 Nov 2026 (no link: raspberrypi.com's terms forbid one)"
 					}
 				}
 			]
@@ -348,8 +348,8 @@
 			"value": 3.3,
 			"unit": "V",
 			"source": {
-				"url": "https://datasheets.raspberrypi.com/cm5/cm5io-datasheet.pdf",
-				"where": "section 5.4 R4/R5 Vref voltage selection: 'By default, the CM5IO sets the CM5 GPIO voltage to 3.3 V through the R5 surface-mount resistor'"
+				"url": "",
+				"where": "Raspberry Pi cm5io datasheet (sheet cm5io-datasheet), section 5.4 R4/R5 Vref voltage selection: 'By default, the CM5IO sets the CM5 GPIO voltage to 3.3 V through the R5 surface-mount resistor'; recorded 15 Nov 2026 (no link: raspberrypi.com's terms forbid one)"
 			},
 			"note": "moving R5 to R4 makes the GPIO bank 1.8 V; check which is fitted before wiring a 3.3 V MCU board"
 		},

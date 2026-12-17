@@ -1,0 +1,9 @@
+{
+	"id": "climate-aht20",
+	"kind": "sensor",
+	"title": "AHT20 temperature and humidity sensor on the board's I2C bus",
+	"parts": [{ "mpn": "AHT20", "role": "sensor", "qty": 1 }],
+	"circuit": "sensor on I2C with pull-ups (src/codegen/circuit.ts)",
+	"driver": "include/drivers/aht20.h",
+	"interfaces": [{ "kind": "i2c", "signals": ["I2C_SDA", "I2C_SCL"], "address": "0x38" }]
+}

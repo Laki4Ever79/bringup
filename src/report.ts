@@ -1,4 +1,5 @@
 import { bodyCopperNote } from "./tools/drc.ts"
+import { catalogWords, selectorWords } from "./timeline/selector-words.js"
 import { PRODUCT } from "./brand/names.js"
 import { planVsActual, planVsActualText } from "./runner/plan-actual.ts"
 import { standardsSection } from "./contract/standards.ts"
@@ -187,7 +188,7 @@ function fabSection(s: BringupState, stubbed: boolean): string[] {
 					"Work through the checklist in README.txt before ordering.",
 				]
 			: b?.fabError
-				? [`Fab export failed: ${b.fabError.split("\n")[0]}`]
+				? [`Fab export failed: ${failureLine(b.fabError)}`]
 				: ["Fab export: no board was built."]
 	return ["## Fabrication", "", ...body, ""]
 }
@@ -203,6 +204,7 @@ function followUps(f: { fieldsChanged: string[]; rounds: number }): string {
 
 // The bought parts' total before and after a request (BRI-141 phase 3): src/timeline/cost-words.js, shared with Studio.
 import { costCell } from "./timeline/cost-words.js"
+import { failureLine } from "./timeline/failure-line.js"
 export { costCell }
 
 // The engineer's mid-run change requests and what each one rippled through (the same rows as ripples.json).
@@ -236,9 +238,20 @@ export function writeInterface(outDir: string, s: ContractSnapshot, boardStep: s
 	return join(outDir, "interface.md")
 }
 
+// The build environments ([env:name]) of the firmware in dir: its own platformio.ini, or its newest rev-N's.
+// The firmware's folder, relative to the run (firmware, or its newest firmware/rev-N), and that folder's [env:name]s:
+// bringup.md's commands run from the run's folder or the build kit's, which keep the same layout.
+export function firmwareIn(outDir: string): { dir: string; envs: string[] } {
+	const dir = join(outDir, "firmware")
+	const revs = existsSync(dir) ? readdirSync(dir).map((n) => /^rev-(\d+)$/.exec(n)?.[1]).filter((n): n is string => n !== undefined).map(Number).sort((a, b) => b - a) : []
+	const rel = ["firmware", ...revs.map((r) => `firmware/rev-${r}`)].find((d) => existsSync(join(outDir, d, "platformio.ini")))
+	return rel ? { dir: rel, envs: [...readFileSync(join(outDir, rel, "platformio.ini"), "utf8").matchAll(/^\[env:([\w-]+)\]/gm)].map((m) => m[1]) } : { dir: "firmware", envs: [] }
+}
+
 // The board manifest (bench.json) and its human version (bringup.md) beside the report. Returns the .md path.
 export function writeBench(outDir: string, s: ContractSnapshot, board?: { debugPortDropped?: string } | null): string | null {
-	const m = benchManifest(s, board)
+	const fw = firmwareIn(outDir)
+	const m = benchManifest(s, board, fw.envs, fw.dir)
 	if (!m) return null
 	writeFileSync(join(outDir, "bench.json"), JSON.stringify(m, null, 2))
 	writeFileSync(join(outDir, "bringup.md"), bringupMarkdown(m))
@@ -252,6 +265,8 @@ const derivedStale = (s: BringupState, k: keyof typeof BUILD_INPUTS): boolean =>
 	const d = s.artifactDerived[k]
 	return !!d && d.now() !== d.built
 }
+// A consistency finding's report line, in buyer words (no catalog file paths; lead-2, 10 Dec 2026).
+export const findingLine = (x: { kind: string; message: string }): string => `- ${x.kind}: ${catalogWords(x.message)}`
 export function heldBy(s: BringupState): string[] {
 	const snapshot = s.contract.snapshot()
 	const blockers = (s.review.results.at(-1)?.findings ?? []).filter((f) => f.severity === "blocker")
@@ -261,7 +276,7 @@ export function heldBy(s: BringupState): string[] {
 	const open = s.approvals.openCount()
 	return [
 		...s.groundingFindings.map((f) => `grounding: ${f.partRef} ${f.kind}: ${f.detail}`),
-		...Object.entries(s.artifactFailures).map(([k, e]) => `${k} build failed: ${String(e).split("\n")[0]}`),
+		...Object.entries(s.artifactFailures).map(([k, e]) => `${k} build failed: ${failureLine(e)}`),
 		...stale.map((k) => `${k}: not built at this revision (the run ended before its build finished)`),
 		...(open > 0 ? [`${open} contract change${open === 1 ? "" : "s"} still waiting for approval`] : []),
 		...blockers.map((f) => `review blocker: ${f.issue}`),
@@ -293,8 +308,8 @@ export function writeReport(outDir: string, s: BringupState, env: Env, settled: 
 		// One line per loop the run stopped on (agents/loops.ts), to collect across runs: grep "^Loop: ".
 		...s.loops,
 		`Violations: ${violations.length}`,
-		...violations.map((x) => `- ${x.kind}: ${x.message}`),
-		...(warnings.length ? [`Warnings (they don't hold the design): ${warnings.length}`, ...warnings.map((x) => `- ${x.kind}: ${x.message}`)] : []),
+		...violations.map(findingLine),
+		...(warnings.length ? [`Warnings (they don't hold the design): ${warnings.length}`, ...warnings.map(findingLine)] : []),
 		...(settled || s.stopped ? [] : heldBy(s).length ? [`Held by (besides the violations): ${heldBy(s).length}`, ...heldBy(s).map((x) => `- ${x}`)] : []),
 		``,
 		...(missing.length > 0
@@ -360,6 +375,7 @@ export function writeReport(outDir: string, s: BringupState, env: Env, settled: 
 		`- Board: ${s.artifacts.board?.pcbPath ?? "not built"}${s.artifacts.board?.renderPath ? ` (render ${s.artifacts.board.renderPath})` : ""}`,
 		...(s.artifacts.board?.routedBy === "freerouting" ? ["- Routed by Freerouting: no tscircuit layout routed at this size (src/tools/freerouting.ts)"] : []),
 		...drcLines(s.artifacts.board?.drc),
+		...groundEndNotes(s.artifacts.board?.longCapPaths),
 		`- Bring-up: ${writeBench(outDir, snapshot, s.artifacts.board) ?? "not written (no outline yet)"} (bench.json beside it: pads, rails, flashing, expected I2C devices)`,
 		...(s.artifacts.board?.debugPortDropped ? [`- Debug footprint: left off this board, ${s.artifacts.board.debugPortDropped}. A bigger board or fewer parts brings it back; requirements.debugPort false makes it explicit`] : []),
 		enclosureMode(v) === "case" ? `- Enclosure: ${s.artifacts.enclosure?.stlPath ?? "not built"}` : `- Enclosure: none (requirements.enclosure "${enclosureMode(v)}")${enclosureMode(v) === "own" ? `; mechanical interface: ${writeInterface(outDir, snapshot, s.artifacts.board?.stepPath ?? null) ?? "not written (no outline yet)"}` : ""}`,
@@ -371,7 +387,7 @@ export function writeReport(outDir: string, s: BringupState, env: Env, settled: 
 		...machineFwLines(s.artifacts.machinefw),
 		...cncSimLines(s.artifacts.cncsim),
 		sourcingLine(join(outDir, "bom.json")),
-		...Object.entries(s.artifactFailures).map(([k, e]) => `- ${k} failed: ${String(e).split("\n")[0]}`),
+		...Object.entries(s.artifactFailures).map(([k, e]) => `- ${k} failed: ${failureLine(e)}`),
 		``,
 		...fabSection(s, stubbed),
 		...(opts.bench ? bringupSection(join(outDir, "trace.jsonl")) : []),
@@ -394,6 +410,14 @@ export function writeReport(outDir: string, s: BringupState, env: Env, settled: 
 	// machine's user or host name: report.md is published with the design (S16).
 	writeFileSync(path, stripMachineText(lines.join("\n"), machineIds(outDir), { log: true }))
 	return path
+}
+
+// A capacitor's GND end over its bound in track that the pour joins (or whose pour wasn't read): a note, not a warning
+// (judgeGroundEnds; lead-2, 10 Dec 2026). One the pour doesn't join is the decoupling-copper-long warning instead.
+export function groundEndNotes(paths: { label: string; mm: number | null; bound: number; ground: boolean; pour?: string }[] | undefined): string[] {
+	return (paths ?? [])
+		.filter((c) => c.ground && c.mm !== null && c.pour !== "apart")
+		.map((c) => `- Note: ${selectorWords(c.label)}: ${c.mm!.toFixed(2)} mm of track, over its ${c.bound} mm bound; ${c.pour === "joined" ? "the ground pour joins the two pads, so the return runs through the pour" : "the ground pour wasn't read on this machine (no KiCad), so the pour's join is unchecked"}`)
 }
 
 function drcLines(drc: import("./tools/drc.ts").DrcSummary | null | undefined): string[] {

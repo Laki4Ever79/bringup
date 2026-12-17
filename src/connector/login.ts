@@ -116,6 +116,19 @@ export async function revokeToken(t: StudioToken, f: typeof fetch = fetch): Prom
 	}
 }
 
+// The first authenticated call after the token is saved (BRI-166): Studio marks the machine used, so its unused-machine
+// reaper (30 days) never takes a machine that works. Best effort: a failure (an older Studio without the route, a network
+// blip) never fails the login and never touches the saved token; Studio marks it on the machine's first real call.
+export async function confirmToken(t: StudioToken, f: typeof fetch = fetch): Promise<boolean> {
+	if (!secureStudioUrl(t.url)) return false
+	try {
+		const r = await f(`${t.url.replace(/\/+$/, "")}/api/connector/whoami`, { headers: { authorization: `Bearer ${t.token}` }, signal: AbortSignal.timeout(10_000) })
+		return r.ok
+	} catch {
+		return false
+	}
+}
+
 export function logout(path = tokenPath()): boolean {
 	if (!existsSync(path)) return false
 	rmSync(path)
@@ -191,7 +204,15 @@ export async function login(url: string, open: (u: string) => void, opts: { fetc
 			if (account === null) throw new Error(`${STUDIO} at ${base} sent an account that isn't text; nothing was saved`)
 			// Who the machine is linked to, as the person knows themselves (their GitHub login); the id stays the account.
 		const login = safeAccount(r.body.login) || undefined
+			// Declined in the app's prompt while this poll was on its way (BRI-167): Studio had already handed the token
+			// out, so it is never saved, and Studio is asked to cancel it, leaving nothing linked to the account.
+			if (opts.signal?.aborted) {
+				// Tried twice (lead-6, BRI-166): a token whose cancel still fails is never used, and Studio removes it 30 days on.
+				if (!(await revokeToken({ url: base, token: r.body.token, account }, f))) await revokeToken({ url: base, token: r.body.token, account }, f)
+				throw new Error("your user declined the link in their app's prompt")
+			}
 		saveToken({ url: base, token: r.body.token, account, ...(login ? { login } : {}) }, opts.path)
+			await confirmToken({ url: base, token: r.body.token, account }, f)
 			return { account, ...(login ? { login } : {}) }
 		}
 		if (r.status === 202 || r.body.pending) continue
@@ -216,10 +237,12 @@ export function approvalUrl(base: string, code: string): string | null {
 // Opens the approval page in the person's browser when one can be found (xdg-open, open, start); otherwise the printed
 // URL is enough. Best effort: never throws.
 // Only an http(s) URL; on Windows through rundll32's URL handler, not cmd (cmd re-parses &, ^ and | in the URL).
-export function openInBrowser(url: string): void {
+// Returns false when nothing was tried: not an http(s) URL, or the person (or a test, CI) said no browser (login then
+// takes the code, as without a display: cli.ts linkHere, studio-login.ts).
+export function openInBrowser(url: string, env: NodeJS.ProcessEnv = process.env): boolean {
 	let ok = false
 	try { ok = ["https:", "http:"].includes(new URL(url).protocol) } catch {}
-	if (!ok) return
+	if (!ok || noBrowser(env)) return false
 	const cmd = process.platform === "darwin" ? "open" : process.platform === "win32" ? "rundll32" : "xdg-open"
 	const args = process.platform === "win32" ? ["url.dll,FileProtocolHandler", url] : [url]
 	try {
@@ -227,4 +250,13 @@ export function openInBrowser(url: string): void {
 	} catch {
 		// no opener: the URL was printed
 	}
+	return true
+}
+
+// No browser wanted here: BRINGUP_NO_BROWSER set (anything but "" or "0"), or BROWSER set to a command that opens
+// nothing ("true", "none", ":"; the common way to stop tools opening tabs, also on CI and in the repo's tests).
+export function noBrowser(env: NodeJS.ProcessEnv = process.env): boolean {
+	const no = env.BRINGUP_NO_BROWSER
+	if (no !== undefined && no !== "" && no !== "0") return true
+	return ["true", "none", ":"].includes((env.BROWSER ?? "").trim().toLowerCase())
 }

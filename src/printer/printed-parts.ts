@@ -22,6 +22,8 @@ import { isPrint, type CncSpec, type PrintSpec } from "../cnc/types.ts"
 import { CLAMP_BACK_MM, CLAMP_H_MM, CLAMPED_MM, MILL_RIB_MM, motorFace, motorMountShape, RIB_T_MM, spindleClampShape, type Shape } from "./shapes.ts"
 import { gramsOf, hoursOf, plasticMm3 } from "./print-mass.ts"
 import { ACCEL_MM_S2, MOVING_KG } from "../cnc/checks.ts"
+import { DEFAULT_TOOL_MM, fullPowerCut } from "../cnc/cut-force.ts"
+export { DEFAULT_TOOL_MM, SPINDLE_PROXY_W } from "../cnc/cut-force.ts"
 
 export type Material = "PETG" | "ASA"
 // Heat-deflection temperature at 0.45 MPa and Young's modulus, from typical filament data sheets (ESTIMATES: brands
@@ -74,13 +76,7 @@ export const SPINDLE_BODY_C = 45
 
 // A mill's printed parts under the cut (lead-2's item a, 7 Dec 2026): the deflection at the tool against TOOL_LIMIT_FRAC of
 // the repeatability, PETG only (the cited data below is PETG's).
-// The cutting force: the most the spindle's power can push at the tool's edge, Sandvik Coromant's milling formulas
-// (cdn.sandvik.coromant.com .../formulas-and-deinitions-for-milling-metric-enu.pdf: torque Mc = Pc × 30 × 10³ / (π × n),
-// Nm with Pc in kW and n in rpm), so Fc = 2 × Mc / Dc. An upper bound: a cut can't push harder than the spindle drives it.
-// The power is the firmware's cap when the board sets one (spindleMaxW, BRI-145), else the spindle's maker
-// rating, or, where the catalog's watts are an estimate, the larger of it and SPINDLE_PROXY_W.
-export const SPINDLE_PROXY_W = 180 // a 775-class motor's power, lead-2's proxy (LABELLED: no maker rating; the GS-775MR's catalog 75 W is an estimate too)
-export const DEFAULT_TOOL_MM = 3.175 // a 1/8" end mill when the brief names no tool
+// The cutting force: the spindle at full power on the tool, src/cnc/cut-force.ts (shared with the axis torque check).
 // From the spindle body's front end (where the clamp sits, flush) to the tool's tip: the ER11 nut and the tool's stick-out
 // (ESTIMATE: ~15 mm nut and shaft, ~15 mm tool out of the collet).
 export const TOOL_REACH_MM = 30
@@ -236,17 +232,9 @@ export function millPartSpecs(spec: CncSpec, cat: MechCatalog, toolMm = DEFAULT_
 	const caseC = Math.max(...spec.axes.map((a) => motorCaseC(steppers.find((s) => s.mpn === a.motor), a.driver.currentA)))
 	const mill = spec as Exclude<CncSpec, PrintSpec>
 	const sp = (cat.spindles ?? []).find((s) => s.mpn === mill.spindle?.part)
-	// The maker's rating when there is one; an estimate (the GS-775MR's 75 W) gives way to the proxy when that is larger.
-	const rated = sp && !(sp.estimates ?? []).includes("watts")
-	// The firmware's cap first (lead-4, BRI-145: spindleMaxW in src/cnc/stall.ts, the shaft power at the current cap, from
-	// the board's spindle fuse and switch), passed in by the callers that have the snapshot, so this check and the supply's
-	// can't disagree; absent while the board has none on record.
-	const capped = typeof capW === "number" && capW > 0
-	const watts = capped ? capW : rated ? sp.watts : Math.max(sp?.watts ?? 0, SPINDLE_PROXY_W)
-	const rpm = sp?.noLoadRpm
-	// Sandvik: Mc = Pc × 30 × 10³ / (π × n), Fc = 2 × Mc / Dc (Pc in kW, Dc in m).
-	const cutN = rpm ? r2((2 * ((watts / 1000) * 30e3 / (Math.PI * rpm))) / (toolMm / 1000)) : undefined
-	const powerWords = `${watts} W (${capped ? "the firmware's current cap, spindleMaxW" : rated ? "the maker's rating" : watts === SPINDLE_PROXY_W ? "the 775-class proxy, labelled: no maker rating" : "the catalog's estimate"}) at ${rpm} rpm on a ${toolMm} mm tool`
+	const full = fullPowerCut(cat, mill.spindle?.part, toolMm, capW)
+	const cutN = full?.n
+	const powerWords = full?.words ?? ""
 	const face = motorFace(spec, cat)
 	let mountCut: PrintedPartSpec["cut"]
 	if (cutN !== undefined && face) {

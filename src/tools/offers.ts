@@ -2,7 +2,9 @@
 // (JSON-LD) that shops publish for search engines. One reader for every shop that publishes one, so a robot's parts
 // list doesn't depend on one supplier's API or key. A shop that refuses automated requests, or publishes no Offer, is
 // reported as unchecked: Bringup never fills in a price or a lead time a shop didn't state.
-import { termsForbid } from "./shop-terms.ts"
+import { fetchRefused } from "./shop-terms.ts"
+import { hostRefused, noteRefused, refusalOf } from "./refused-hosts.ts"
+import { gatedFetch, readRefused } from "./gated-fetch.ts"
 import { pace, robotsFor, robotsVerdict, USER_AGENT } from "./robots.ts"
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { homedir } from "node:os"
@@ -66,6 +68,18 @@ export const UNREADABLE_SHOPS: Record<string, string> = {
 	"au.rs-online.com": "refuses automated reads (HTTP 403)",
 	"eckstein-shop.de": "refuses automated reads (HTTP 403)",
 	"exp-tech.de": "refuses automated reads (HTTP 429)",
+	"kamami.pl": "refuses automated reads (a bot check, HTTP 403; measured 8 Dec 2026)",
+	// Read live on 26 Nov 2026; its robots.txt answers HTTP 403 since (measured 8 Dec 2026): what the catalog cites from it was read before.
+	"fastenersuperstore.com": "refuses automated reads (robots.txt HTTP 403; measured 8 Dec 2026)",
+	// lead-2, 8 Dec 2026: held as unreadable, not forbidden: their robots.txt never answered (15 s), so not read, and
+	// unclear counts as no. The terms snippets are search results, not reads.
+	"arrow.com": "no automated reads: robots.txt timed out (measured 8 Dec 2026); a search snippet of its terms says users 'may not use any robot, spider, other automatic device' to monitor or copy the site without permission",
+	"farnell.com": "no automated reads: robots.txt timed out (measured 8 Dec 2026); a search snippet of its terms of access allows use 'for personal use or internal business use' only",
+	// lead-2, 8 Dec 2026: "Treat today's bot-check answer as no; retry ONE robots.txt check tomorrow. If it's still a page,
+	// datasheet.lcsc.com goes into UNREADABLE_SHOPS (dated)". Checked once on 9 Dec 2026: its robots.txt still answers a web
+	// page (a script sending the reader to www.lcsc.com), not a robots file. LCSC's datasheet copies: what the catalog
+	// cites from them was read before; no hand reads by the sessions.
+	"datasheet.lcsc.com": "no automated reads: robots.txt answers a web page, not a robots file (a bot check; measured 8 and 9 Dec 2026)",
 	"catalog.khkgears.us": "publishes no price or stock",
 	"mcmaster.com": "publishes no price or stock",
 	"artekit.eu": "publishes no price or stock",
@@ -252,8 +266,10 @@ function variantTable(html: string): { sku: string; price: number }[] {
 export async function checkOffer(url: string, opts: { fetch?: typeof fetch; now?: () => Date; timeoutMs?: number; gentle?: boolean; sleep?: (ms: number) => Promise<void>; clock?: () => number; cacheDir?: string | null } = {}): Promise<OfferCheck> {
 	const f = opts.fetch ?? fetch
 	const at = (opts.now ?? (() => new Date()))()
-	// A shop whose terms forbid automated use is never requested, whoever asks (tools/shop-terms.ts).
-	const forbid = termsForbid(url)
+	// A shop whose terms forbid automated use, or allow only a link, is never requested, whoever asks (tools/shop-terms.ts
+	// fetchRefused).
+	// The offer path is allow-listed too (lead-2, 8 Dec 2026): a shop's terms are read before its prices are.
+	const forbid = readRefused(url)
 	if (forbid) return { url, status: "refused", offer: null, checkedAt: at.toISOString(), note: `not checked: ${shopHost(url)}: ${forbid}` }
 	if (!cache.has(f)) cache.set(f, new Map())
 	const kept = cache.get(f)!.get(url)
@@ -266,6 +282,8 @@ export async function checkOffer(url: string, opts: { fetch?: typeof fetch; now?
 	if (!inFlight.has(f)) inFlight.set(f, new Map())
 	const going = inFlight.get(f)!.get(url)
 	if (going) return going
+	const earlier = hostRefused(f, url, at.getTime())
+	if (earlier) return { url, status: "refused", offer: null, checkedAt: at.toISOString(), note: `not checked: ${shopHost(url)} ${earlier}` }
 	const p = readOnce(url, f, at, dir, opts)
 	inFlight.get(f)!.set(url, p)
 	try {
@@ -327,9 +345,19 @@ async function fetchOffer(url: string, f: typeof fetch, checkedAt: string, timeo
 		}
 	})()
 	try {
-		const res = await f(url, { headers: { "User-Agent": USER_AGENT, Accept: "text/html" }, signal: AbortSignal.timeout(timeoutMs) })
+		// Redirects followed by hand, each hop through the terms gate (tools/gated-fetch.ts, lead-6's R2).
+		const g = await gatedFetch(f, url, { headers: { "User-Agent": USER_AGENT, Accept: "text/html" }, signal: AbortSignal.timeout(timeoutMs) }, { sameSite: true, allowListed: true })
+		if ("refused" in g) return { url, status: "refused", offer: null, checkedAt, note: `not checked: ${host} redirects to ${g.url}: ${g.refused}` }
+		const res = g.res
+		const html = res.ok ? await res.text() : null
+		// A refusal (401, 403, 429 or a bot check in the page's place) is remembered for the run (refused-hosts.ts).
+		const why = refusalOf(res.status, html)
+		if (why) {
+			noteRefused(f, url, why, Date.parse(checkedAt))
+			return { url, status: "refused", offer: null, checkedAt, note: `not checked: refused by the shop: ${host} refused the automated check (${why}); not asked again in this run` }
+		}
 		if (!res.ok) return { url, status: "refused", offer: null, checkedAt, note: `not checked: ${host} refused the automated check (HTTP ${res.status})` }
-		const offer = readOffer(await res.text())
+		const offer = readOffer(html!)
 		if (!offer) return { url, status: "no offer data", offer: null, checkedAt, note: `not checked: ${host} publishes no price or stock data on the page` }
 		return { url, status: "live", offer, checkedAt, note: `${host}, checked ${checkedAt.slice(0, 16).replace("T", " ")} UTC` }
 	} catch (e) {

@@ -17,6 +17,6 @@ test("a live lookup reads only LCSC's page while jlcsearch is held (BRI-147 G3):
 		asked.push(url)
 		return new Response(page)
 	}) as unknown as typeof fetch
-	assert.deepEqual(await lookupLcsc("C15850", { fetch: fake }), { stock: 1621320, priceUsd: null, inStock: true })
+	assert.deepEqual(await lookupLcsc("C15850", { gentle: false, fetch: fake, now: () => 1796828400000 }), { stock: 1621320, priceUsd: null, inStock: true, readAt: 1796828400000 })
 	assert.deepEqual(asked, ["https://www.lcsc.com/product-detail/C15850.html"])
 })

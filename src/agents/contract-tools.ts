@@ -59,7 +59,8 @@ export function contractTools(role: AgentRole, self: { id: string }): Tool[] {
 				let laidOutNote: string | null = null
 				// The cost: whatever the agent wrote, code prices the design's bought parts now (src/tools/cost.ts, BRI-141).
 				if (args.field === "cost") {
-					const cost = await priceDesign(s.contract.snapshot(), s.pricing)
+					const fabBom = s.currentFabBom()
+					const cost = await priceDesign(s.contract.snapshot(), { ...s.pricing, ...(fabBom ? { fabBom } : {}) })
 					if (!cost) return { status: "invalid", reason: "this design has no parts yet: choose the parts first, then the cost is priced from them" }
 					args = { ...args, value: cost as ContractValues[FieldName] }
 					laidOutNote = `priced in code: ${costText(cost)}`

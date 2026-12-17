@@ -21,12 +21,12 @@
 // lock), each layout tried and why the search went to Freerouting, tabled before → after per case.
 //
 //   npm run board-pass -- [--only cnc,arm] [--before out/board-pass/<earlier>.json] [--force]
-//                         [--save <file>] [--fail-on-regression]   (CI: .github/workflows/board-pass.yml)
+//                         [--save <file>] [--fail-on-regression] [--keep]   (CI: .github/workflows/board-pass.yml)
 //
 // It refuses to start while another board build runs on this machine (a tsci build or a Freerouting container): two
 // builds at once slow each other and the times mean nothing. --force starts anyway.
 import { execFileSync, spawnSync } from "node:child_process"
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs"
+import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { fileURLToPath } from "node:url"
 import { join, resolve } from "node:path"
@@ -52,6 +52,8 @@ export interface PassResult {
 	// Each build's stages added up, and each build's own timing (its layouts, why it went to Freerouting).
 	stages?: Record<string, StageTime>
 	timings?: BoardTiming[]
+	// A 2-layer build that fell short and was built on 4 (board.ts onFour): the case is built again at its size without lanes.
+	measured4L?: boolean
 }
 
 const ROOT = resolve(import.meta.dirname, "..")
@@ -78,7 +80,19 @@ export function sizedFixture(s: ContractSnapshot, tight = false): { s: ContractS
 	return c ? { s: resized(s, c.widthMm, c.heightMm), sizeMm: `${c.widthMm}×${c.heightMm}` } : { s }
 }
 
-async function contractCase(name: string): Promise<PassResult> {
+// A case's build folder is kept when its build isn't clean (lead-2, 10 Dec 2026): before, every contract case's folder
+// went at its end, and the cnc's hole_clearance in cad's gnd-islands slot couldn't be traced to its board. A measured
+// build's folder stays until it is reported; a clean one goes, as before.
+// --keep: every case's folder stays, routed ones too (to compare two branches' routes: track length, vias, rail widths).
+let keepAll = false
+export const keepsFolder = (r: PassResult): boolean => keepAll || !(r.verdict.startsWith("ROUTED") && r.errors === 0 && r.unconnected === 0)
+export function keepOrRemove(dir: string, r: PassResult | null, keepAs?: string): string | null {
+	const kept = keepAs && (!r || keepsFolder(r)) && existsSync(dir) ? keepAs : null
+	if (kept) cpSync(dir, kept, { recursive: true })
+	rmSync(dir, { recursive: true, force: true })
+	return kept
+}
+async function contractCase(name: string, keepAs?: string): Promise<PassResult> {
 	const sized = sizedFixture(JSON.parse(readFileSync(join(ROOT, CONTRACTS[name]), "utf8")) as ContractSnapshot, TIGHT.has(name))
 	const s = sized.s
 	// Connectors packed onto the edges as a run does before its build (scripts/board.ts the same).
@@ -91,18 +105,47 @@ async function contractCase(name: string): Promise<PassResult> {
 		const t = readTiming(join(dir, "timing.json"))
 		return t ? { ...r, stages: sumStages([t]), timings: [t] } : r
 	}
+	let r: PassResult | null = null
 	try {
-		return timed(await contractBuild(name, env, dir, s, sized, t0))
+		r = timed(await contractBuild(name, env, dir, s, sized, t0))
+		// As a run does (lead-2, 11 Dec 2026, the user's "bigger 2-layer first"): a 2-layer build that fell short was built on
+		// 4 at the grown size; its board comes back to the size without lanes (space.ts minimumBoard, "measured") and is built
+		// there. The first build's time and builds count in the case's.
+		const c = rebuildSize(name, s, sized, r)
+		const o = s.values.outline
+		if (c && o) {
+			const first = r
+			const s2 = resized(s, c.widthMm, c.heightMm)
+			const repacked = connectorsOntoEdges(s2)
+			if (repacked) s2.values.connectors = repacked
+			const t1 = readTiming(join(dir, "timing.json"))
+			rmSync(dir, { recursive: true, force: true })
+			const again = timed(await contractBuild(name, env, dir, s2, { sizeMm: `${c.widthMm}×${c.heightMm}` }, t0))
+			const ts = [...(t1 ? [t1] : []), ...(again.timings ?? [])]
+			console.log(`  measured on 4 layers at ${o.widthMm}×${o.heightMm} (${first.builds} builds): built again at ${c.widthMm}×${c.heightMm}`)
+			r = { ...again, builds: first.builds + again.builds, ...(ts.length ? { stages: sumStages(ts), timings: ts } : {}) }
+		}
+		return r
 	} finally {
-		rmSync(dir, { recursive: true, force: true })
+		const kept = keepOrRemove(dir, r, keepAs)
+		if (kept) console.log(`  kept: ${kept}`)
 	}
+}
+// The size a measured-onto-4-layers case is built again at, or null. Only a case board-pass sized itself (sizedFixture:
+// below its minimum, at compactOutline): a fixture at its own size is a run's settled outline (the arm at 80x59 and
+// cnc3-real at 140x100 went to 63x60 and 57x73 when every case was rebuilt, 12 Dec 2026).
+export function rebuildSize(name: string, s: ContractSnapshot, sized: { sizeMm?: string }, r: Pick<PassResult, "measured4L">): { widthMm: number; heightMm: number } | null {
+	const o = s.values.outline
+	if (TIGHT.has(name) || !sized.sizeMm || !r.measured4L || !o) return null
+	const c = compactOutline(s)
+	return c && c.widthMm * c.heightMm < o.widthMm * o.heightMm ? c : null
 }
 async function contractBuild(name: string, env: Awaited<ReturnType<typeof detectEnvironment>>, dir: string, s: ContractSnapshot, sized: { sizeMm?: string }, t0: number): Promise<PassResult> {
 	try {
 		const b = await buildBoard(env, dir, s, s.revision ?? 1)
 		const byType = b.drc?.byType ?? {}
 		const clean = b.drc && b.drc.errors === 0 && b.drc.unconnected === 0
-		return { case: name, verdict: clean ? `ROUTED${b.routedBy ? ` (${b.routedBy})` : ""}${b.layers === 4 ? " 4L" : ""}` : "DRC errors", seconds: Math.round((Date.now() - t0) / 1000), builds: b.layoutsTried ?? 1, failed: 0, errors: b.drc?.errors ?? null, unconnected: b.drc?.unconnected ?? null, byType, silk: silkOf(byType), ...(sized.sizeMm ? { sizeMm: sized.sizeMm } : {}) }
+		return { case: name, measured4L: b.layers === 4 && b.layersReason?.by === "measured", verdict: clean ? `ROUTED${b.routedBy ? ` (${b.routedBy})` : ""}${b.layers === 4 ? " 4L" : ""}` : "DRC errors", seconds: Math.round((Date.now() - t0) / 1000), builds: b.layoutsTried ?? 1, failed: 0, errors: b.drc?.errors ?? null, unconnected: b.drc?.unconnected ?? null, byType, silk: silkOf(byType), ...(sized.sizeMm ? { sizeMm: sized.sizeMm } : {}) }
 	} catch (e) {
 		return { case: name, verdict: `FAILED: ${String(e).split("\n")[0].slice(0, 80)}`, seconds: Math.round((Date.now() - t0) / 1000), builds: 0, failed: 1, errors: null, unconnected: null, byType: {}, silk: 0, ...(sized.sizeMm ? { sizeMm: sized.sizeMm } : {}) }
 	}
@@ -194,13 +237,13 @@ export function slowdowns(after: PassResult[], before: PassResult[]): string[] {
 }
 
 // The same contract built REPEATS times without Freerouting: the verdict counts the builds that routed clean.
-async function repeatCase(name: string): Promise<PassResult> {
+async function repeatCase(name: string, keepAs?: string): Promise<PassResult> {
 	const was = process.env.BRINGUP_FREEROUTING
 	process.env.BRINGUP_FREEROUTING = "off"
 	try {
 		const runs: PassResult[] = []
 		for (let i = 0; i < REPEATS; i++) {
-			const r = await contractCase(name)
+			const r = await contractCase(name, keepAs && `${keepAs}-try${i + 1}`)
 			console.log(`  try ${i + 1}: ${row(r)}`)
 			runs.push(r)
 		}
@@ -230,6 +273,7 @@ export function stagesText(after: PassResult[], before: PassResult[] = []): stri
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
 	const args = process.argv.slice(2)
 	const val = (flag: string) => (args.includes(flag) ? args[args.indexOf(flag) + 1] : undefined)
+	keepAll = args.includes("--keep")
 	const only = val("--only")?.split(",") ?? [...DEFAULT_CASES]
 	const unknown = only.filter((c) => !(CASES as readonly string[]).includes(c))
 	if (unknown.length) throw new Error(`unknown case(s): ${unknown.join(", ")} (cases: ${CASES.join(", ")})`)
@@ -246,7 +290,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
 	const results: PassResult[] = []
 	for (const c of CASES.filter((x) => only.includes(x))) {
 		console.log(`${c}…`)
-		const r = c === "repeat49" ? await repeatCase(c) : c in CONTRACTS ? await contractCase(c) : roverCase(c, join(dir, `${stamp}-${head}-${c}`))
+		const r = c === "repeat49" ? await repeatCase(c, join(dir, `${stamp}-${head}-${c}`)) : c in CONTRACTS ? await contractCase(c, join(dir, `${stamp}-${head}-${c}`)) : roverCase(c, join(dir, `${stamp}-${head}-${c}`))
 		console.log(`  ${row(r)}`)
 		results.push(r)
 	}

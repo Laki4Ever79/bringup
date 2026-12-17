@@ -3,10 +3,11 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import { loadMechCatalog } from "../src/mechanics/catalog.ts"
+import { citationOk } from "../src/tools/cite.ts"
 
 const cat = loadMechCatalog(new URL("..", import.meta.url).pathname)
 const sourced = (what: string, e: { source: Record<string, { url?: string; where?: string }>; estimates?: string[] }, keys: string[]) => {
-	for (const k of keys) assert.ok(e.source[k]?.url && e.source[k]?.where, `${what}.${k} has no source`)
+	for (const k of keys) assert.ok(citationOk(e.source[k]), `${what}.${k} has no source`)
 	for (const k of e.estimates ?? []) assert.match(e.source[k]?.where ?? "", /estimate/, `${what}: the estimate ${k} says so in its source`)
 }
 

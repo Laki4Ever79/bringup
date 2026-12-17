@@ -8,6 +8,7 @@ import { grblhalMcuProblem, grblhalPins } from "./grblhal.ts"
 import { fluidncPinProblems, fluidncPins } from "./fluidnc.ts"
 import { signalEndsText, TX_RESISTOR } from "./signal-ends.ts"
 import { printChecks } from "./print-checks.ts"
+import { cutForceN } from "./cut-force.ts"
 const TX_RESISTOR_TEXT = `a 1 kΩ resistor (${TX_RESISTOR.mpn}, LCSC ${TX_RESISTOR.lcsc}, ${TX_RESISTOR.footprint}, pins ["pin1", "pin2"], nets { "pin2": "@STEPPER_UART" })`
 
 // The stepper driver's continuous RMS current per coil: the board's stepper-driver part's, from catalog/parts.json (the
@@ -19,8 +20,7 @@ export function driverRmsA(values: Partial<ContractValues>, cat?: { boardParts?:
 	return part?.mpn && part.contA ? { mpn: part.mpn, contA: part.contA } : null
 }
 // Estimates, each a round number for a hobby machine until a measurement replaces it:
-// wood's specific cutting force (N/mm² of chip section), plywood at hobby feeds;
-export const CUT_KC_N_MM2 = 50
+// (the cut's force: src/cnc/cut-force.ts, cited per material, never over the spindle's power;)
 // a T8 multi-start screw in a bronze nut, its efficiency;
 export const SCREW_EFF = 0.3
 // A GT2 belt on its pulley: an ESTIMATE (timing belts run at 0.9 or better; no single maker figure).
@@ -32,8 +32,7 @@ export const ACCEL_MM_S2 = 500
 export const TORQUE_MARGIN = 2
 // the screw beyond the travel: the nut's length and the two bearing ends;
 export const SCREW_SPARE_MM = 40
-// a flute count and the logic's draw (MCU, drivers' logic, fan);
-export const FLUTES = 2
+// the logic's draw (MCU, drivers' logic, fan);
 export const CNC_LOGIC_W = 5
 // and the supply's headroom over everything at once (the arm's SUPPLY_HEADROOM, src/contract/power-auto.ts).
 export const CNC_SUPPLY_HEADROOM = 1.25
@@ -164,8 +163,9 @@ function machineChecks(values: Partial<ContractValues>, cat?: { mech: MechCatalo
 
 	// Per axis: the screw's length, the driver's current, the step, and the torque at the rapid speed.
 	// A printer's nozzle pushes on nothing: the cutting force is a mill's.
-	const chip = mill && tMill && spindle ? (tMill.cut.toolMm > 0 ? tMill.feedMmMin / 60 / (spindle.noLoadRpm / 60) / FLUTES : 0) * tMill.cut.depthMm : 0 // mm² of chip
-	const cutN = CUT_KC_N_MM2 * chip
+	// The cut's force (src/cnc/cut-force.ts): the material's cited figure, never over the spindle's power.
+	const cut = mill && tMill && spindle && tMill.cut.toolMm > 0 ? cutForceN(tMill.cut.material, tMill.feedMmMin, tMill.cut.depthMm, spindle, tMill.cut.toolMm) : null
+	const cutN = cut?.n ?? 0
 	let motorsW = 0
 	const driver = driverRmsA(values, cat)
 	for (const a of m.axes) {
@@ -189,7 +189,7 @@ function machineChecks(values: Partial<ContractValues>, cat?: { mech: MechCatalo
 		const forceN = kg * ((mill ? ACCEL_MM_S2 : (a.accelMmS2 ?? PRINT_ACCEL_DEFAULT_MM_S2)) / 1000) + cutN + (a.name === "z" ? (mill ? MOVING_KG.z : PRINT_MOVING_KG.z) * 9.81 : 0)
 		const needNm = (TORQUE_MARGIN * forceN * (leadMm / 1000)) / (2 * Math.PI * eff) / a.motors
 		const haveNm = pulloutAt(motor, rpm) * Math.min(1, a.driver.currentA / motor.pulloutAt.peakA * Math.SQRT2)
-		if (haveNm < needNm) push("cnc-axis", `at the ${t.rapidMmMin} mm/min rapid (${rpm.toFixed(0)} rpm) the ${A} motor pulls ${haveNm.toFixed(3)} N·m at ${a.driver.currentA} A, short of the ${needNm.toFixed(3)} N·m its load needs (${forceN.toFixed(1)} N through the screw, ×${TORQUE_MARGIN}; estimates): more current, a slower rapid, or a stronger motor`, true)
+		if (haveNm < needNm) push("cnc-axis", `at the ${t.rapidMmMin} mm/min rapid (${rpm.toFixed(0)} rpm) the ${A} motor pulls ${haveNm.toFixed(3)} N·m at ${a.driver.currentA} A, short of the ${needNm.toFixed(3)} N·m its load needs (${forceN.toFixed(1)} N through the screw${cut ? `, the cut ${cut.n} N: ${cut.source}` : ""}, ×${TORQUE_MARGIN}; estimates): more current, a slower rapid, or a stronger motor`, true)
 		// Each motor's coils at the set current (two phases), the brick's share.
 		motorsW += a.motors * 2 * a.driver.currentA ** 2 * motor.phaseOhm
 	}

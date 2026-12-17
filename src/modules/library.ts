@@ -6,6 +6,7 @@ import type { ContractValues } from "../contract/types.ts"
 import { byMpn, loadMechCatalog, type MechCatalog } from "../mechanics/catalog.ts"
 import { loadCatalog } from "../tools/parts-search.ts"
 import { envPath } from "../env/paths.ts"
+import { citationOk } from "../tools/cite.ts"
 
 // The robot module library (docs/design/module-library.md): proven blocks a robot is built from, each with the
 // evidence that it works. A module names its parts (catalog MPNs), its circuit and its driver; the evidence grows with
@@ -66,7 +67,7 @@ export function loadModules(root: string): Module[] {
 
 // Why a compute module isn't cited. Every leaf under `compute` (but `frame`) must sit in a value node
 // { value, unit?, source: { url, where }, note? } or be part of one:
-// - a value with no source, or a source with an empty url or where, is uncited;
+// - a value with no source, or a source with an empty where, or an empty url without a full named citation, is uncited;
 // - an unknown value (null), or a value object with any null field inside it, needs a note saying why;
 // - a value that is a list whose entries carry their own sources (feeds) is cited entry by entry;
 // - a node's other entries are walked too: `alternatives` (each a value node of its own), `also` and `*Source` (each a
@@ -76,7 +77,9 @@ export function computeProblems(m: Module): string[] {
 	if (!m.compute) return [`${m.id}: a compute module has no compute block`]
 	const problems: string[] = []
 	const isObj = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x)
-	const cite = (c: unknown) => isObj(c) && typeof c.url === "string" && c.url !== "" && typeof c.where === "string" && c.where.trim() !== ""
+	// A source is a URL on a site that allows it with where on it, or, where the maker's site is held, its document named in
+	// full without a link (src/tools/cite.ts citationOk; lead-6, 8 Dec 2026: Raspberry Pi's sheets).
+	const cite = (c: unknown) => isObj(c) && typeof c.url === "string" && citationOk(c as { url?: string; where?: string; unsourced?: boolean }) && (c.url !== "" || !c.unsourced)
 	const sourced = (x: Record<string, unknown>) => cite(x.source)
 	const hasNull = (v: unknown): boolean => v === null || (Array.isArray(v) ? v.some(hasNull) : isObj(v) ? Object.values(v).some(hasNull) : false)
 	const META = new Set(["value", "unit", "source", "note", "via"])

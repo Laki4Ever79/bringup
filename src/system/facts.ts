@@ -7,6 +7,7 @@ import type { SystemBoard, SystemLink } from "./spec.ts"
 import { field, HAT_STACK, moduleById, moduleOutline, type Cite } from "./bought.ts"
 import type { Module } from "../modules/library.ts"
 import type { SystemAssembly } from "./assembly.ts"
+import { withSourceNote } from "../tools/cite.ts"
 
 export interface BoardFacts {
 	size: string
@@ -82,7 +83,7 @@ export function boardFacts(contract: ContractSnapshot | null, name: string, asse
 	}
 }
 
-const cited = (c: Cite | null | undefined) => (c ? `${c.url} (${c.where})` : "no source")
+const cited = (c: Cite | null | undefined) => (c ? (c.url ? `${c.url} (${withSourceNote(c.where, c.url)})` : c.where) : "no source")
 
 export function boughtFacts(m: Module, name: string, assembly: SystemAssembly | undefined, carrier: string | null): BoardFacts {
 	const o = moduleOutline(m)

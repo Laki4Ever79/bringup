@@ -2,17 +2,36 @@
 // to buy each, and live price, stock and lead time where the shop states them (src/tools/robot-parts.ts).
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { checkRobotParts, robotPartLines, robotPartNotes } from "../src/tools/robot-parts.ts"
+import { checkRobotParts, robotPartLines, robotPartNotes, unpricedWhy, type BuyLink, type RobotPartCheck } from "../src/tools/robot-parts.ts"
 import { ROVER_BOARD } from "../src/inference/scripts.ts"
 import type { ContractSnapshot } from "../src/contract/types.ts"
+import { loadMechCatalog } from "../src/mechanics/catalog.ts"
 
 const rover = (): ContractSnapshot => ({ revision: 3, versions: {} as never, values: JSON.parse(JSON.stringify(ROVER_BOARD)) })
+
+test("an unpriced line says what happened: no shop, an unread page (a mock, a refused read), a carton, or a read page that stated no price (lead-2, 8 Dec 2026)", () => {
+	const base = { item: "motor", mpn: "M", qty: 2, packs: 2, status: "not checked", supplier: "S", url: "https://shop.example/p", unitUsd: null, lineUsd: null, leadDays: null, checkedAt: null, note: "" } as unknown as RobotPartCheck
+	assert.equal(unpricedWhy({ ...base, url: null }), "no shop in the catalog")
+	assert.match(unpricedWhy(base), /^no price read yet: the page wasn't read live/)
+	assert.equal(unpricedWhy({ ...base, note: "not checked: shop.example: its robots.txt answered HTTP 403 · x" }), "no price read: shop.example: its robots.txt answered HTTP 403")
+	assert.equal(unpricedWhy({ ...base, status: "in stock", unitUsd: 108.09, note: "… · sold only by the carton of 3000 ($108.09): buy a small pack locally" }), "sold only by the carton of 3000: buy a small pack locally")
+	assert.equal(unpricedWhy({ ...base, status: "in stock" }), "the shop states no price")
+	assert.equal(unpricedWhy({ ...base, priceProblem: "held" }), "held")
+})
+// The rover on a plate caster (the 38 mm TENTE screwed through the plate, its 50.5 mm plate), for the caster's screws
+// and nuts: rover-1's Stylea (9 Dec 2026) is a stem caster on a printed riser, with nothing to screw.
+const plateCasterRover = (): ContractSnapshot => {
+	const s = rover()
+	s.values.mechanics!.drive.caster = "TENTE 1430POI038P60-46x38 swivel caster 38 mm"
+	s.values.mechanics!.chassis.clearanceMm = 50.5
+	return s
+}
 const offerPage = (price: number, availability: string, extra: object = {}) => `<script type="application/ld+json">${JSON.stringify({ "@type": "Product", offers: { "@type": "Offer", price, priceCurrency: "USD", availability, ...extra } })}</script>`
 
 test("the rover's parts list has two motors, a pair of wheels, a caster, the battery and the distance sensor", () => {
 	const lines = robotPartLines(rover())
 	const by = (item: string) => lines.find((l) => l.item === item)!
-	assert.deepEqual(lines.map((l) => l.item), ["motor", "wheel", "caster", "battery", "distance sensor", "board screw", "caster screw", "caster nut", "sensor screw", "sensor nut", "sensor cable", "motor lead", "clamp screw"])
+	assert.deepEqual(lines.map((l) => l.item), ["motor", "wheel", "caster", "battery", "distance sensor", "board screw", "sensor screw", "sensor nut", "sensor cable", "motor lead", "clamp screw"])
 	assert.equal(by("motor").mpn, "POLOLU-2367 100:1 MP 6V")
 	assert.equal(by("motor").qty, 2)
 	// Wheels are sold in pairs: two wheels are one pack.
@@ -34,12 +53,12 @@ test("a mock run asks no shop: lines with a dated listed price in the catalog ar
 	assert.ok(r.lines.every((l) => l.status === "not checked" || (l.priceSource === "listed" && l.status === "out of stock" && /out of stock at .* on \d{4}-\d{2}-\d{2}/.test(l.note))))
 	// The caster the rover uses (TENTE, an industrial part) has no shop link; the rest would be checked in a live run.
 	// A part whose only shops are held (tools/shop-terms.ts, BRI-147 G3) says why it is unpriced.
-	assert.ok(r.lines.every((l) => /^(not checked live \(mock run\)|no shop link in catalog\/mechanics\.json|unpriced: shop terms forbid automated use; access requested)/.test(l.note)), r.lines.map((l) => l.note).join("\n"))
+	assert.ok(r.lines.every((l) => /^(not checked live \(mock run\)|no shop in the catalog|unpriced: shop terms forbid automated use; access requested)/.test(l.note)), r.lines.map((l) => l.note).join("\n"))
 	const listed = r.lines.filter((l) => l.priceSource === "listed")
 	assert.ok(listed.length > 0 && listed.every((l) => l.lineUsd !== null && /listed [\d.]+ [A-Z]{3} on \d{4}-\d{2}-\d{2}/.test(l.note)))
 	assert.equal(r.knownUsd, Math.round(listed.reduce((n, l) => n + l.lineUsd!, 0) * 100) / 100)
 	assert.equal(r.priceCheck!.unpriced.length, r.lines.length - listed.length)
-	assert.match(r.summary, new RegExp(`^13 robot parts · \\$${r.knownUsd!.toFixed(2).replace(".", "\\.")} for ${listed.length} of 13 lines \\(${listed.length} from the catalog's listed prices.*plus ${13 - listed.length} unpriced: .*; not checked live \\(mock run\\)$`))
+	assert.match(r.summary, new RegExp(`^11 robot parts · \\$${r.knownUsd!.toFixed(2).replace(".", "\\.")} for ${listed.length} of 11 lines \\(${listed.length} from the catalog's listed prices.*plus ${11 - listed.length} unpriced: .*; not checked live \\(mock run\\)$`))
 })
 
 test("live: a shop's price, stock and lead time are used; a refusing shop is named and not priced", async () => {
@@ -52,25 +71,28 @@ test("live: a shop's price, stock and lead time are used; a refusing shop is nam
 	}) as unknown as typeof fetch
 	const r = await checkRobotParts(robotPartLines(rover()).slice(0, 5), { live: true, gentle: false, fetch: shops, now: () => new Date("2026-11-15T12:00:00Z") })
 	const by = (item: string) => r.lines.find((l) => l.item === item)!
-	// Pololu refuses automated reads (UNREADABLE_SHOPS): it isn't asked at all. The motor's second shop (The Pi Hut) is
-	// held (its terms forbid automated use, BRI-147 G3), so the motor is named at Pololu and not priced.
+	// Pololu refuses automated reads (UNREADABLE_SHOPS): it isn't asked at all, nor The Pi Hut (its terms forbid automated
+	// use, BRI-147 G3). The motor is priced at its readable shop, Opencircuit (terms read silent, lead-3, 8 Dec 2026).
 	assert.ok(!asked.some((u) => u.includes("pololu.com") || u.includes("thepihut.com")), asked.join(" "))
-	assert.equal(by("motor").supplier, "Pololu")
-	assert.equal(by("motor").lineUsd, null)
+	assert.ok(asked.some((u) => u.includes("opencircuit.shop")), asked.join(" "))
+	assert.equal(by("motor").supplier, "Opencircuit")
+	assert.notEqual(by("motor").lineUsd, null)
 	assert.equal(by("battery").status, "out of stock")
 	assert.equal(by("distance sensor").status, "in stock")
 	assert.equal(by("distance sensor").leadDays, 3)
 	assert.equal(by("distance sensor").lineUsd, 14.95)
 	assert.equal(r.warn, true)
 	assert.match(r.summary, /out of stock: battery/)
-	// The wheels too: Pololu only, not priced.
-	assert.equal(by("wheel").supplier, "Pololu")
-	assert.equal(by("wheel").lineUsd, null)
-	assert.match(r.summary, /not checked: motor, wheel, caster/)
-	assert.match(by("caster").note, /no shop link in catalog\/mechanics\.json/)
+	// The wheels too: past Pololu, at their readable shop, BerryBase (terms read silent, lead-3, 8 Dec 2026), one pack of 2.
+	assert.ok(asked.some((u) => u.includes("berrybase.de")), asked.join(" "))
+	assert.equal(by("wheel").supplier, "BerryBase")
+	assert.equal(by("wheel").lineUsd, 14.95)
+	assert.match(r.summary, /not checked: caster/)
+	assert.match(by("caster").note, /no shop in the catalog/)
 	// Only what shops stated is added up, and the summary says how much is left out.
-	assert.equal(r.knownUsd, Math.round((14.95 + 12.5) * 100) / 100)
-	assert.match(r.summary, /\$27\.45 for 2 of 5 lines/)
+	// Two motors at Opencircuit's stated 14.95, the wheels' pack 14.95, the distance sensor's 14.95 and the battery's 12.50.
+	assert.equal(r.knownUsd, Math.round((2 * 14.95 + 14.95 + 14.95 + 12.5) * 100) / 100)
+	assert.match(r.summary, /\$72\.30 for 4 of 5 lines/)
 	assert.match(r.summary, /longest stated lead time 3 days/)
 })
 
@@ -79,14 +101,14 @@ test("a part with no shop link in the catalog says so instead of failing", async
 	const caster = lines.find((l) => l.item === "caster")!
 	const r = await checkRobotParts([{ ...caster, buy: [] }], { live: true, gentle: false, fetch: (async () => { throw new Error("no fetch expected") }) as unknown as typeof fetch })
 	assert.equal(r.lines[0].status, "not checked")
-	assert.match(r.lines[0].note, /no shop link in catalog\/mechanics\.json/)
+	assert.match(r.lines[0].note, /no shop in the catalog/)
 })
 
 // The user, 15 Nov 2026: "add to the parts list the items like nuts, bolts, bearings, threaded inserts, metal rods,...
 // whatever can't be printed or ordered by the PCB provider". The rover's fasteners, counted from the chassis it gets.
 test("the rover's fasteners are in the parts list, counted from its chassis: a screw per board hole, a screw and a nut per caster hole", async () => {
 	const { chassisSpec } = await import("../src/tools/chassis.ts")
-	const s = rover()
+	const s = plateCasterRover()
 	const spec = chassisSpec(s)!
 	const lines = robotPartLines(s)
 	const by = (item: string) => lines.find((l) => l.item === item)
@@ -97,8 +119,13 @@ test("the rover's fasteners are in the parts list, counted from its chassis: a s
 	assert.equal(by("caster screw")?.qty, spec.caster!.holesMm.length)
 	assert.match(by("caster screw")!.mpn, /^M4x10/)
 	assert.equal(by("caster nut")?.qty, spec.caster!.holesMm.length)
-	// Their only shops (Elecrow, Frank's Fasteners, MW Components) are held (BRI-147 G3): no link, one piece each.
-	for (const item of ["board screw", "caster screw", "caster nut"]) assert.deepEqual(by(item)?.buy, [], item)
+	// The board screw's only shop (Elecrow) is held (BRI-147 G3): no link. The caster's M4 screw and nut: goBILDA's 25-packs
+	// (read 7 Dec 2026), beside the held MW Components and Frank's Fasteners.
+	assert.deepEqual(by("board screw")?.buy, [])
+	for (const item of ["caster screw", "caster nut"]) {
+		assert.deepEqual(by(item)!.buy.map((b) => [b.supplier, b.packQty]), [["goBILDA", 25]], item)
+		assert.equal(by(item)!.packs, 1, item)
+	}
 })
 
 test("what the design doesn't fasten yet is named, not left out", () => {
@@ -133,7 +160,7 @@ test("the distance sensor's breakout is screwed to its bracket: an M2.5 screw an
 test("each fastener fits its hole: the board's screw passes the board hole, the caster's screw its hole", async () => {
 	const { hardwareFit } = await import("../src/tools/robot-parts.ts")
 	assert.deepEqual(hardwareFit(rover()), [])
-	const s = rover()
+	const s = plateCasterRover()
 	// A caster whose holes are too small for its M4 screw.
 	const { chassisSpec } = await import("../src/tools/chassis.ts")
 	const spec = chassisSpec(s)!
@@ -145,8 +172,8 @@ test("a fastener that doesn't fit its hole is a violation for the mechanics engi
 	const { hardwareChecks } = await import("../src/tools/robot-parts.ts")
 	const { chassisSpec } = await import("../src/tools/chassis.ts")
 	assert.ok(!checkConsistency(rover(), {}).some((v) => v.kind === "hardware-misfit"))
-	const spec = chassisSpec(rover())!
-	const v = hardwareChecks(rover(), { ...spec, caster: { ...spec.caster!, holeDiaMm: 3.4 } })
+	const spec = chassisSpec(plateCasterRover())!
+	const v = hardwareChecks(plateCasterRover(), { ...spec, caster: { ...spec.caster!, holeDiaMm: 3.4 } })
 	assert.equal(v.length, 1)
 	assert.equal(v[0].kind, "hardware-misfit")
 	assert.deepEqual(v[0].affects, ["mechanics"])
@@ -270,7 +297,7 @@ test("a shop that quotes in pounds: priced at the estimated rate, the shop's own
 	const { USD_PER } = await import("../src/tools/robot-parts.ts")
 	const { boughtPartsMd } = await import("../src/package/build.ts")
 	const gbp: typeof fetch = (async () => new Response(`<meta property="product:price:amount" content="9.00"><meta property="product:price:currency" content="GBP">`, { status: 200 })) as unknown as typeof fetch
-	const line = { item: "servo" as const, mpn: "MG996R", qty: 2, packs: 2, buy: [{ supplier: "A UK shop", url: "https://example.co.uk/products/x" }] }
+	const line = { item: "servo" as const, mpn: "MG996R", qty: 2, packs: 2, buy: [{ supplier: "A UK shop", url: "https://123-3d.co.uk/products/x" }] }
 	const r = await checkRobotParts([line], { live: true, gentle: false, fetch: gbp })
 	const l = r.lines[0]
 	assert.equal(l.unitUsd, Math.round(9 * USD_PER.GBP * 100) / 100)
@@ -281,7 +308,7 @@ test("a shop that quotes in pounds: priced at the estimated rate, the shop's own
 	assert.match(boughtPartsMd(r).join("\n"), /\| \$23\.37 \(£18\.00, estimated rate\) \|/)
 	// A currency without a rate stays unpriced and says so.
 	const pln: typeof fetch = (async () => new Response(`<meta property="product:price:amount" content="99.20"><meta property="product:price:currency" content="BRL">`, { status: 200 })) as unknown as typeof fetch
-	const p = (await checkRobotParts([{ ...line, buy: [{ supplier: "A Swiss shop", url: "https://example.ch/x" }] }], { live: true, gentle: false, fetch: pln })).lines[0]
+	const p = (await checkRobotParts([{ ...line, buy: [{ supplier: "A Swiss shop", url: "https://kjell.com/x" }] }], { live: true, gentle: false, fetch: pln })).lines[0]
 	assert.equal(p.lineUsd, null)
 	assert.match(p.note, /99\.2 BRL: no exchange rate for it/)
 })
@@ -299,4 +326,89 @@ test("the scripted arm buys the Mean Well GST120A20: 20 V 6 A, its P1M plug fits
 	assert.equal(ARM_SPEC.input.mpn, entry.mpn)
 	assert.equal(ARM_SPEC.input.tolerancePct, entry.tolerancePct)
 	assert.equal(brickMaxV(entry), 21)
+})
+
+// BRI-173 (8 Dec 2026): the rover's caster, board screws and motor leads have no shop we may link (Botland unread,
+// Elecrow and Artekit forbid one), so a builder couldn't complete the order. Each line now says what to buy at any shop
+// and what to check on the listing, in our own words.
+test("a rover's lines with no linkable shop say what to buy anywhere and what to check on the listing", async () => {
+	const r = await checkRobotParts(robotPartLines(rover()), { live: false })
+	const by = (item: string) => r.lines.find((l) => l.item === item)
+	for (const [item, words] of [["caster", /buy at any shop: a swivel furniture castor with twin 40 mm wheels.*no plate: the chassis prints a riser.*Check on the listing: the overall height/], ["motor lead", /buy at any shop: a 2-pin JST PH lead \(2\.0 mm pitch\)/], ["board screw", /buy at any shop: M2 x 8 mm self-tapping screws.*not a machine-thread M2/]] as const) {
+		const l = by(item)
+		assert.ok(l, `a ${item} line`)
+		assert.equal(l.buy.length, 0, `${item}: no linkable shop`)
+		assert.match(l.note, words, item)
+		assert.equal(l.lineUsd, null)
+	}
+})
+
+// lead-2, 8 Dec 2026: the STEMMA QT cable's out-of-stock state is a notice on its line, never a swap (stock never flips a
+// part; the cable is chosen by length).
+test("the 200 mm STEMMA QT cable out of stock: a notice on its own line, still priced, no other cable put in", async () => {
+	const cat = loadMechCatalog(".")
+	const c = (cat.cables ?? []).find((x) => x.mpn.startsWith("ADAFRUIT-4401"))!
+	const buy = c.buy as BuyLink[]
+	assert.equal(buy[0].listed?.stock, "out of stock")
+	const l = (await checkRobotParts([{ item: "sensor cable", mpn: c.mpn, qty: 1, packs: 1, buy: [buy[0]] }], { live: false })).lines[0]
+	assert.equal(l.mpn, c.mpn)
+	assert.equal(l.status, "out of stock")
+	assert.equal(l.lineUsd, 1.25)
+	assert.match(l.note, /out of stock at Adafruit on 2026-12-08/)
+	assert.equal(l.orderNow, undefined)
+})
+
+// lead-2, 9 Dec 2026: the same part from another allowed shop (Opencircuit lists Adafruit 4401 and Pololu 1430 by model,
+// read 9 Dec 2026), so the rover's list buys the SAME cable and wheel where they are in stock, never another part.
+test("the same 200 mm cable and 80x10 mm wheel are bought from Opencircuit while the first shops are out", async () => {
+	const cat = loadMechCatalog(".")
+	for (const [item, list, prefix, part] of [["sensor cable", cat.cables, "ADAFRUIT-4401", "4401"], ["wheel", cat.wheels, "POLOLU-1430", "1430"]] as const) {
+		const p = (list ?? []).find((x) => x.mpn.startsWith(prefix))!
+		const buy = (p as { buy?: BuyLink[] }).buy!
+		const oc = buy.find((b) => b.supplier === "Opencircuit")!
+		assert.equal((oc as { listing?: { part?: string } }).listing?.part, part)
+		assert.equal(oc.listed?.checked, "2026-12-09")
+		const l = (await checkRobotParts([{ item, mpn: p.mpn, qty: 1, packs: 1, buy }], { live: false })).lines[0]
+		assert.equal(l.mpn, p.mpn, `${item}: the same part`)
+		assert.equal(l.supplier, "Opencircuit", `${item}: bought where it is in stock`)
+		assert.notEqual(l.status, "out of stock")
+	}
+})
+
+// lead-2, 9 Dec 2026: the delivery time next to the price, never a bare "in stock" offline, and the cheaper listing of the
+// same part that's out of stock kept in view with the gap; both the shops' listed prices, not landed costs.
+test("the Opencircuit wheel line says when it's delivered and names BerryBase's cheaper out-of-stock pair with the gap", async () => {
+	const { costLineText } = await import("../src/timeline/cost-words.js")
+	const cat = loadMechCatalog(".")
+	const w = (cat.wheels ?? []).find((x) => x.mpn.startsWith("POLOLU-1430"))!
+	const buy = (w as { buy?: BuyLink[] }).buy!
+	const l = (await checkRobotParts([{ item: "wheel", mpn: w.mpn, qty: 2, packs: 1, buy }], { live: false })).lines[0]
+	assert.equal(l.supplier, "Opencircuit")
+	assert.equal(l.status, "not checked")
+	assert.equal(l.delivery, "available from its external warehouse, delivered in 5–7 days (Opencircuit, 2026-12-09)")
+	assert.equal(l.passedOver?.supplier, "BerryBase")
+	assert.equal(l.passedOver?.status, "out of stock")
+	const text = costLineText({ ...l, source: "listed" } as never)
+	assert.match(text, /delivered in 5–7 days/)
+	// Like with like (lead-2, 9 Dec 2026): BerryBase's incl.-VAT pair taken out at Germany's assumed 19 %.
+	assert.equal(l.passedOver?.exUsd, Math.round((l.passedOver!.lineUsd / 1.19) * 100) / 100)
+	assert.equal(l.passedOver?.gapUsd, Math.round((l.lineUsd! - l.passedOver!.exUsd!) * 100) / 100)
+	assert.match(text, /cheaper at BerryBase: \$6\.01 ex VAT \(\$7\.15 incl\. VAT\), but out of stock there on 2026-12-10: \$6\.12 more here, both ex VAT \(assumed 19 % DE VAT\); listed prices, not landed costs/)
+	assert.doesNotMatch(text, /in stock\b(?! there)/)
+})
+
+// lead-2, 9 Dec 2026: with no known rate for the VAT-inclusive side, no gap at all: "not comparable", no number.
+test("a passed-over listing whose VAT can't be taken out is named as not comparable, with no gap", async () => {
+	const { costLineText } = await import("../src/timeline/cost-words.js")
+	const buy: BuyLink[] = [
+		{ supplier: "Nowhere Shop", url: "https://example.org/a", packQty: 1, listed: { price: 1, currency: "USD", checked: "2026-12-09", vat: "inc", stock: "out of stock" } } as BuyLink,
+		{ supplier: "Other Shop", url: "https://example.org/b", packQty: 1, listed: { price: 3, currency: "USD", checked: "2026-12-09", vat: "ex" } } as BuyLink,
+	]
+	const l = (await checkRobotParts([{ item: "sensor cable", mpn: "TEST-CABLE", qty: 1, packs: 1, buy }], { live: false })).lines[0]
+	assert.equal(l.supplier, "Other Shop")
+	assert.equal(l.passedOver?.gapUsd, null)
+	assert.equal(l.passedOver?.notComparable, "one price includes VAT")
+	const text = costLineText({ ...l, source: "listed" } as never)
+	assert.match(text, /also listed at Nowhere Shop: \$1\.00 \(incl\. VAT\), out of stock there on 2026-12-09; not comparable: one price includes VAT/)
+	assert.doesNotMatch(text, /more here/)
 })

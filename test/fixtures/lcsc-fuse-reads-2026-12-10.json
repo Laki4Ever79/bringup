@@ -1,0 +1,8 @@
+{
+	"_about": "LCSC product-page reads of every fuse and fuse holder the catalog lists (10 Dec 2026), one gentle read each: C187556, C178979, C5249699 by lead-3 (agent-mesh/out/machines-reprice-2026-12-10/lcsc-reads-2026-12-10.json), C207028 and C44479 by lead-4 (gentleGet, the page's productModel and brandNameEn). model is LCSC's own record of the part.",
+	"C5249699": { "model": "3568", "at": "2026-12-10T03:06:22.068Z", "stock": 0, "by": "lead-3" },
+	"C207028": { "model": "0997020.WXN", "brand": "Littelfuse", "at": "2026-12-10T03:18:16.944Z", "stock": 2954, "by": "lead-4" },
+	"C44479": { "model": "0451010.MRL", "brand": "Littelfuse", "at": "2026-12-10T03:19:26.898Z", "stock": 36865, "by": "lead-4" },
+	"C178979": { "model": "045102.5MRL", "at": "2026-12-10T03:06:09.745Z", "stock": 5080, "by": "lead-3" },
+	"C187556": { "model": "0451.800MRL", "at": "2026-12-10T03:05:57.083Z", "stock": 980, "by": "lead-3" }
+}

@@ -17,6 +17,7 @@ import { simulatePower } from "../tools/spice.ts"
 import { isStub } from "../tools/stubs.ts"
 import { designFacts } from "./design-facts.ts"
 import { roleContext } from "./common.ts"
+import { failureLine } from "../timeline/failure-line.js"
 export { firmwareFacts, partFactsSection } from "./design-facts.ts"
 
 export const MAX_REVIEW_ROUNDS = 1
@@ -92,7 +93,7 @@ export function artifactLine(
 	versions: Partial<Record<FieldName, number>>,
 	revision: number,
 ): string {
-	if (failure) return `${k}: build FAILED: ${failure.split("\n")[0]}`
+	if (failure) return `${k}: build FAILED: ${failureLine(failure)}`
 	if (!a) return `${k}: not built`
 	const fw = k === "firmware" ? (a.ok ? ", compiles" : ", does NOT compile") : ""
 	const stub = isStub(a) ? " (stubbed: derived from the contract, not a real build)" : ""

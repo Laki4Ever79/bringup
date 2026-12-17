@@ -65,12 +65,12 @@ test("the printer's list: belts, pulleys and idlers on X and Y, a screw on Z, th
 })
 
 test("the hotend: the cheapest meeting the design's volts and top temperature when no target is stated (the 30 W V6, saying it heats slower), the 40 W Revo as its alternative; a stated heat-up target picks the Revo", async () => {
-	// The V6's only shop (E3D) is held (BRI-147 G3): it keeps its place by fit, with no link (unpriced, saying why), and the
-	// Revo Six (3DJake) is its priced alternative, not a swap (lead-2 and lead-6, 7 Dec 2026: parts are chosen by fit).
+	// The V6 at 3DJake (read 7 Dec 2026; E3D's own shop is held, BRI-147 G3): the cheapest that fits, the Revo Six its
+	// priced alternative.
 	const hot = find(cncPartLines(printer, cat), "hotend")[0]
 	assert.equal(hot.mpn, "E3D V6 1.75mm All-Metal HotEnd 24V")
-	assert.deepEqual(hot.buy, [])
-	assert.match(hot.why, /the first 24 V hotend to 260 °C in the catalog's order \(the design states no heat-up or flow target\) \(its only shop's terms forbid automated use, so its price isn't compared\); 30 W: slower heat-up than 40 W/)
+	assert.deepEqual(hot.buy.map((b) => b.supplier), ["3DJake"])
+	assert.match(hot.why, /the cheapest 24 V hotend to 260 °C \(the design states no heat-up or flow target\); 30 W: slower heat-up than 40 W/)
 	assert.deepEqual(hot.alternatives?.map((a) => [a.mpn, a.buy.map((b) => b.supplier)]), [["E3D Revo Six 24V 40W", ["3DJake"]]])
 	assert.match(hot.alternatives![0].gives, /a 40 W heater for 30 W \(faster heat-up\)/)
 	const { hotendMinWatts } = await import("../src/cnc/types.ts")
@@ -115,7 +115,7 @@ test("commission never decides: the ranking takes no shop or tag, and an affilia
 const offerPage = (price: number, availability: string) => `<script type="application/ld+json">${JSON.stringify({ "@type": "Product", offers: { "@type": "Offer", price, priceCurrency: "USD", availability } })}</script>`
 
 test("the best pick out of stock: the alternative in stock is the one to order now, with both totals; parts.md says so", async () => {
-	const best: MachineLine = { item: "hotend", mpn: "BEST", qty: 1, packs: 1, buy: [{ supplier: "ShopA", url: "https://shopa.example/best" }], why: "w", chosen: "default", covers: "cnc.hotend", alternatives: [{ mpn: "ALT", buy: [{ supplier: "ShopB", url: "https://shopb.example/alt" }], gives: "a 30 W heater" }] }
+	const best: MachineLine = { item: "hotend", mpn: "BEST", qty: 1, packs: 1, buy: [{ supplier: "ShopA", url: "https://reichelt.com/best" }], why: "w", chosen: "default", covers: "cnc.hotend", alternatives: [{ mpn: "ALT", buy: [{ supplier: "ShopB", url: "https://adafruit.com/alt" }], gives: "a 30 W heater" }] }
 	const shops = (async (url: string) => new Response(url.includes("best") ? offerPage(60, "https://schema.org/OutOfStock") : offerPage(50, "https://schema.org/InStock"), { status: 200 })) as unknown as typeof fetch
 	const r = await checkRobotParts([best], { live: true, gentle: false, fetch: shops, now: () => new Date("2026-11-30T12:00:00Z") })
 	assert.equal(r.lines[0].mpn, "BEST", "the line stays the best pick: waiting stays an option")
@@ -123,7 +123,7 @@ test("the best pick out of stock: the alternative in stock is the one to order n
 	assert.equal(r.lines[0].orderNow?.mpn, "ALT")
 	assert.equal(r.orderNowUsd, 50)
 	const md = boughtPartsMd(r, NO_TAGS).join("\n")
-	assert.match(md, /\| ↳ order now instead \| ALT \| 1 \| \[ShopB\]\(https:\/\/shopb\.example\/alt\) \| in stock \| \$50\.00 \| gives up: a 30 W heater; or wait for the BEST \|/)
+	assert.match(md, /\| ↳ order now instead \| ALT \| 1 \| \[ShopB\]\(https:\/\/adafruit\.com\/alt\) \| in stock \| \$50\.00 \| gives up: a 30 W heater; or wait for the BEST \|/)
 	assert.match(md, /Order everything now .*: \$50\.00; or wait for the best picks: /)
 	// In stock: no alternative is checked, nothing to choose.
 	const fine = await checkRobotParts([best], { live: true, gentle: false, fetch: (async () => new Response(offerPage(60, "https://schema.org/InStock"), { status: 200 })) as unknown as typeof fetch })
@@ -149,4 +149,28 @@ test("the printed parts' input: a NEMA 17 mount per motor from the stepper's fac
 	const ls = cncPartLines(mill, cat)
 	assert.match(find(ls, "t-nut")[0].why, /4 motor mounts, the spindle clamp/)
 	assert.equal(find(ls, "t-nut")[0].qty, 16 * 2 + 8 * 2 + 4 * 2 + 2)
+})
+
+test("a part sold only at a held shop keeps its place among equal fits; the priced ones fill the others cheapest first; no held price is read (lead-2 and lead-6, 7 Dec 2026)", async () => {
+	const { dropForbiddenLinks } = await import("../src/tools/shop-terms.ts")
+	const link = (url: string, price: number) => ({ supplier: "S", url, packQty: 1, listed: { price, currency: "USD", checked: "2026-12-07" } })
+	const [a, b, c] = dropForbiddenLinks([
+		{ mpn: "A", buy: [link("https://example.com/a", 9)] },
+		// Held (its shop's terms forbid automated use), and the cheapest there: that price must not move it.
+		{ mpn: "B", buy: [link("https://e3d-online.com/b", 1)] },
+		{ mpn: "C", buy: [link("https://example.com/c", 5)] },
+	])
+	assert.deepEqual(b.buy, [], "the held link is gone from what loads")
+	assert.deepEqual(rankCandidates([a, b, c], () => true).map((p) => p.mpn), ["C", "B", "A"], "B keeps its slot; C and A fill the rest cheapest first")
+	assert.deepEqual(rankCandidates([b, a, c], () => true).map((p) => p.mpn), ["B", "C", "A"])
+})
+
+test("a plug-in input fuse (BRI-145): the board's holder is soldered by JLCPCB, the fuse itself is a line of the machine's parts", () => {
+	const v = (printer as any).values
+	const l = find(cncPartLines(printer, cat), "input fuse")
+	assert.equal(l.length, 1)
+	assert.equal(l[0].mpn, "0997020.WXN")
+	assert.match(l[0].why, /^F2's fuse: .*Keystone 3568/)
+	const bare = { values: { ...v, parts: v.parts.filter((p: any) => p.role !== "input-fuse") } } as unknown as ContractSnapshot
+	assert.equal(find(cncPartLines(bare, cat), "input fuse").length, 0, "no fuse on the board, no line")
 })

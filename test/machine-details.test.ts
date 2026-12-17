@@ -5,6 +5,7 @@ import { test } from "node:test"
 import assert from "node:assert/strict"
 import { randomBytes } from "node:crypto"
 import { isLogLike, machineIds, stripMachine, stripMachineText } from "../src/machine-details.ts"
+import { growth, LINEAR } from "./growth.ts"
 
 const ids = { runDirs: ["/srv/runs/r1"], homes: ["/home/fakeuser", "C:\\Users\\Fakeuser"], users: ["fakeuser"], hosts: ["fakehost-7410"] }
 const log = { log: true }
@@ -189,12 +190,11 @@ test("item 11: a UNC path \\\\<host>\\share is stripped, as written and JSON-esc
 	assert.equal(stripMachine(Buffer.from(deny), named, "net.yaml").toString(), deny)
 })
 
-// Item 11, part 5: every new rule on a crafted 1 MB input stays well under a second (no overlapping neighbouring
-// quantifiers, scan review C1).
-test("item 11: the new scrubber rules stay fast on crafted 1 MB inputs", () => {
+// Item 11, part 5: every new rule on a crafted 1 MB input stays linear (no overlapping neighbouring quantifiers, scan
+// review C1): 1 MB costs about twice 512 KB, on any machine's load (a growth, not a millisecond bound; test/growth.ts).
+test("item 11: the new scrubber rules stay linear on crafted 1 MB inputs", () => {
 	const { u, h, own } = item11()
-	const MB = 1024 * 1024
-	for (const [name, body] of [
+	const shapes = (MB: number) => [
 		["a.yaml", `host` + " ".repeat(MB) + h],
 		["b.yaml", `host:` + " \t".repeat(MB / 2) + h],
 		["c.yaml", "a_".repeat(MB / 2) + `host: ${h}`],
@@ -206,11 +206,10 @@ test("item 11: the new scrubber rules stay fast on crafted 1 MB inputs", () => {
 		["i.md", ("\\\\\\\\" + h + ".local").repeat(MB / 30)],
 		["j.md", (`/HOME/${u.toUpperCase()}`).repeat(MB / 20)],
 		["k.log", (h.toUpperCase() + " ").repeat(MB / 20)],
-	] as const) {
-		const s = performance.now()
-		stripMachine(Buffer.from(body), own, name)
-		const ms = performance.now() - s
-		assert.ok(ms < 1000, `${name} took ${ms.toFixed(0)} ms`)
+	] as const
+	for (const [i, [name]] of shapes(1024 * 1024).entries()) {
+		const g = growth((n) => { const body = Buffer.from(shapes(n)[i][1]); return () => stripMachine(body, own, name) }, 512 * 1024)
+		assert.ok(g.ratio < LINEAR, `${name}: 512 KB ${g.ms.toFixed(0)} ms, 1 MB ${g.ms2.toFixed(0)} ms (${g.ratio.toFixed(1)}x)`)
 	}
 })
 

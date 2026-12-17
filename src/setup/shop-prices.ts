@@ -3,15 +3,20 @@
 // the user opens a part, shown to them with its source and time, never cached, stored, put in the design or a run's
 // files, given to an agent or sent to Studio. Each shop's requests are spaced (DigiKey suspends an account for ten
 // minutes when its per-second limit is passed; lead-6, K4).
-import { digikey, mouser, type Distributor } from "../learn/distributors.ts"
+import { join } from "node:path"
+import { digikey, mouser, nexar, type Distributor } from "../learn/distributors.ts"
+import { bringupHome } from "../tools/env.ts"
 import { SHOPS } from "./shops.ts"
 
 export interface ShopPrice {
 	shop: string
 	label: string
 	found: boolean
-	// Not asked: too many lookups waiting, or today's cap reached.
-	skipped?: "busy" | "daily cap"
+	// Not asked: too many lookups waiting, or today's cap reached; or asked and the shop didn't answer (an error, a spent
+	// quota): never shown as "not listed".
+	skipped?: "busy" | "daily cap" | "no answer"
+	// How to read the figures, when it isn't one seller's offer (Nexar: across sellers).
+	note?: string
 	priceUsd: number | null
 	stock: number | null
 	url: string | null
@@ -32,14 +37,16 @@ export const SHOP_MPN = /^[A-Za-z0-9][A-Za-z0-9.+#/_-]{0,63}$/
 export const MAX_WAITING = 4
 export const DAILY_CAP = 200
 
-export function shopPricer(env: Record<string, string | undefined>, f: typeof fetch = fetch, o: { gapMs?: number; now?: () => Date; sleep?: (ms: number) => Promise<void>; maxWaiting?: number; dailyCap?: number } = {}): ShopPricer {
+export function shopPricer(env: Record<string, string | undefined>, f: typeof fetch = fetch, o: { gapMs?: number; now?: () => Date; sleep?: (ms: number) => Promise<void>; maxWaiting?: number; dailyCap?: number; cacheDir?: string } = {}): ShopPricer {
 	const gap = o.gapMs ?? 1000
 	const maxWaiting = o.maxWaiting ?? MAX_WAITING, dailyCap = o.dailyCap ?? DAILY_CAP
 	const waiting = new Map<string, number>()
 	const used = new Map<string, { day: string; n: number }>()
 	const now = o.now ?? (() => new Date())
 	const sleep = o.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)))
-	const ds = [digikey(env, f), mouser(env, f)].filter((d): d is Distributor => d !== null)
+	// Nexar's answers are cached under 24 h (its terms allow that; DigiKey's and Mouser's don't allow any).
+	const nx = nexar(env, f, { cacheDir: o.cacheDir ?? join(bringupHome(), "cache"), now: () => now().getTime() })
+	const ds = [digikey(env, f), mouser(env, f), nx].filter((d): d is Distributor => d !== null)
 	// One queue per shop: each request starts at least `gap` after the one before it.
 	const queue = new Map<string, Promise<unknown>>()
 	const last = new Map<string, number>()
@@ -65,8 +72,8 @@ export function shopPricer(env: Record<string, string | undefined>, f: typeof fe
 			if (!SHOP_MPN.test(mpn)) return []
 			return Promise.all(ds.map(async (d) => {
 				let skipped: ShopPrice["skipped"]
-				const l = await paced(d.name, () => d.lookup(mpn)).catch((e: Error) => ((skipped = e.message === "busy" || e.message === "daily cap" ? e.message : undefined), null))
-				return { ...(skipped ? { skipped } : {}), shop: d.name, label: SHOPS[d.name]?.label ?? d.name, found: Boolean(l), priceUsd: l?.priceUsd ?? null, stock: l?.stock ?? null, url: l?.productUrl ?? null, at: now().toISOString() }
+				const l = await paced(d.name, () => d.lookup(mpn)).catch((e: Error) => ((skipped = e.message === "busy" || e.message === "daily cap" ? e.message : "no answer"), null))
+				return { ...(skipped ? { skipped } : {}), ...(d === nx ? { note: "lowest authorised seller's price, stock across sellers" } : {}), shop: d.name, label: SHOPS[d.name]?.label ?? d.name, found: Boolean(l), priceUsd: l?.priceUsd ?? null, stock: l?.stock ?? null, url: l?.productUrl ?? null, at: (d === nx && nx.readAt(mpn) !== null ? new Date(nx.readAt(mpn)!) : now()).toISOString() }
 			}))
 		},
 	}

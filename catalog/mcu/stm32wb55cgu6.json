@@ -708,7 +708,7 @@
 	],
 	"priceUsd": {
 		"qty": 100,
-		"usd": 10.26,
-		"source": "LCSC C404023 $13.55 @1, $10.26 @100, only 7 in stock, JLCPCB Extended (jlcsearch.tscircuit.com and jlcpcb.com part page, 11 Nov 2026)"
+		"usd": 6.3742,
+		"source": "LCSC's page (https://www.lcsc.com/product-detail/C404023.html), one read 7 Dec 2026: STM32WB55CGU6 $9.8372 @1, $6.3742 @100 (the step from 100), 1,510 in stock"
 	}
 }

@@ -61,8 +61,8 @@
 				"heightMm": 56
 			},
 			"source": {
-				"url": "https://datasheets.raspberrypi.com/rpi4/raspberry-pi-4-mechanical-drawing.pdf",
-				"where": "top view: overall 85 and 56; corner radius 3.0"
+				"url": "",
+				"where": "Raspberry Pi 4 mechanical drawing (sheet raspberry-pi-4-mechanical-drawing), top view: overall 85 and 56; corner radius 3.0; recorded 15 Nov 2026 (no link: raspberrypi.com's terms forbid one)"
 			}
 		},
 		"holes": {
@@ -89,16 +89,16 @@
 				}
 			],
 			"source": {
-				"url": "https://datasheets.raspberrypi.com/rpi4/raspberry-pi-4-mechanical-drawing.pdf",
-				"where": "top view: holes 3.5 from the left and bottom edges, 58 and 49 between centres, Ø2.7 (bottom-right hole, the 6 is the pad)"
+				"url": "",
+				"where": "Raspberry Pi 4 mechanical drawing (sheet raspberry-pi-4-mechanical-drawing), top view: holes 3.5 from the left and bottom edges, 58 and 49 between centres, Ø2.7 (bottom-right hole, the 6 is the pad); recorded 15 Nov 2026 (no link: raspberrypi.com's terms forbid one)"
 			}
 		},
 		"tallestMm": {
 			"value": 16.0,
 			"unit": "mm",
 			"source": {
-				"url": "https://datasheets.raspberrypi.com/rpi4/raspberry-pi-4-mechanical-drawing.pdf",
-				"where": "top view: Z=16.0 on both USB-A stacks (Ethernet Z=13.5, header Z=8.5)"
+				"url": "",
+				"where": "Raspberry Pi 4 mechanical drawing (sheet raspberry-pi-4-mechanical-drawing), top view: Z=16.0 on both USB-A stacks (Ethernet Z=13.5, header Z=8.5); recorded 15 Nov 2026 (no link: raspberrypi.com's terms forbid one)"
 			},
 			"note": "the drawing's Z labels, read as height above the board's top face; PCB thickness and underside parts aren't included"
 		},
@@ -113,8 +113,8 @@
 					"pin1": "lower-left of the header"
 				},
 				"source": {
-					"url": "https://datasheets.raspberrypi.com/rpi4/raspberry-pi-4-mechanical-drawing.pdf",
-					"where": "top view: header centre 29 right of the left holes (3.5 + 29), on the holes' row"
+					"url": "",
+					"where": "Raspberry Pi 4 mechanical drawing (sheet raspberry-pi-4-mechanical-drawing), top view: header centre 29 right of the left holes (3.5 + 29), on the holes' row; recorded 15 Nov 2026 (no link: raspberrypi.com's terms forbid one)"
 				},
 				"pin1Source": {
 					"url": "https://github.com/raspberrypi/documentation/blob/master/documentation/asciidoc/computers/raspberry-pi/gpio-on-raspberry-pi.adoc",
@@ -225,17 +225,17 @@
 				}
 			],
 			"source": {
-				"url": "https://datasheets.raspberrypi.com/rpi4/raspberry-pi-4-mechanical-drawing.pdf",
-				"where": "top view: bottom-edge centres 3.5 + 7.7, + 14.8, + 13.5, then + 7 + 7.5 (audio); right-edge centres 45.75, 27, 9 from the bottom edge; unmarked ones aren't dimensioned"
+				"url": "",
+				"where": "Raspberry Pi 4 mechanical drawing (sheet raspberry-pi-4-mechanical-drawing), top view: bottom-edge centres 3.5 + 7.7, + 14.8, + 13.5, then + 7 + 7.5 (audio); right-edge centres 45.75, 27, 9 from the bottom edge; unmarked ones aren't dimensioned; recorded 15 Nov 2026 (no link: raspberrypi.com's terms forbid one)"
 			},
 			"also": {
-				"url": "https://datasheets.raspberrypi.com/rpi4/raspberry-pi-4-product-brief.pdf",
-				"where": "Specification: 2 × USB 3.0, 2 × USB 2.0, Gigabit Ethernet, 2 × micro HDMI, 2-lane MIPI DSI, 2-lane MIPI CSI, 4-pole stereo audio and composite video"
+				"url": "",
+				"where": "Raspberry Pi 4 product brief (sheet raspberry-pi-4-product-brief), Specification: 2 × USB 3.0, 2 × USB 2.0, Gigabit Ethernet, 2 × micro HDMI, 2-lane MIPI DSI, 2-lane MIPI CSI, 4-pole stereo audio and composite video; recorded 15 Nov 2026 (no link: raspberrypi.com's terms forbid one)"
 			},
 			"note": "which USB-A stack is USB 3.0 isn't on the drawing",
 			"drawingSource": {
-				"url": "https://datasheets.raspberrypi.com/rpi4/raspberry-pi-4-mechanical-drawing.pdf",
-				"where": "top view: DISPLAY 4 from the left edge, 3.5 + 24.5 up; CAMERA 39.5 + 7 along the bottom, 11.5 up; the DXF (https://pip-assets.raspberrypi.com/categories/545-raspberry-pi-4-model-b/documents/RP-008342-DS-1-raspberry-pi-4-mechanical-drawing.dxf) agrees and places the microSD on PARTS_BOTTOM at y 22.5-33.5, silkscreen 'DISPLAY', 'CAMERA', 'MICRO SD CARD'"
+				"url": "",
+				"where": "Raspberry Pi 4 mechanical drawing (sheet raspberry-pi-4-mechanical-drawing), top view: DISPLAY 4 from the left edge, 3.5 + 24.5 up; CAMERA 39.5 + 7 along the bottom, 11.5 up; the DXF (sheet RP-008342-DS-1) agrees and places the microSD on PARTS_BOTTOM at y 22.5-33.5, silkscreen 'DISPLAY', 'CAMERA', 'MICRO SD CARD'; recorded 15 Nov 2026 (no link: raspberrypi.com's terms forbid one)"
 			}
 		},
 		"inputV": {
@@ -296,16 +296,16 @@
 					"via": "usb-c",
 					"what": "5V DC (minimum 3A)",
 					"source": {
-						"url": "https://datasheets.raspberrypi.com/rpi4/raspberry-pi-4-product-brief.pdf",
-						"where": "Specification, Input power: '5V DC via USB-C connector (minimum 3A)'"
+						"url": "",
+						"where": "Raspberry Pi 4 product brief (sheet raspberry-pi-4-product-brief), Specification, Input power: '5V DC via USB-C connector (minimum 3A)'; recorded 15 Nov 2026 (no link: raspberrypi.com's terms forbid one)"
 					}
 				},
 				{
 					"via": "header 5V pins (2, 4)",
 					"what": "5V DC (minimum 3A)",
 					"source": {
-						"url": "https://datasheets.raspberrypi.com/rpi4/raspberry-pi-4-product-brief.pdf",
-						"where": "Specification, Input power: '5V DC via GPIO header (minimum 3A)'"
+						"url": "",
+						"where": "Raspberry Pi 4 product brief (sheet raspberry-pi-4-product-brief), Specification, Input power: '5V DC via GPIO header (minimum 3A)'; recorded 15 Nov 2026 (no link: raspberrypi.com's terms forbid one)"
 					}
 				},
 				{

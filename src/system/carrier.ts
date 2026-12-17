@@ -9,13 +9,14 @@ import type { AssemblyBoard } from "./assembly.ts"
 import { field, HAT_STACK, moduleHoles, moduleOutline, type Cite } from "./bought.ts"
 import { headerSignals, railNeed } from "./compute.ts"
 import { MOUNTING_HOLE } from "../codegen/circuit.ts"
+import { withSourceNote } from "../tools/cite.ts"
 
 export type Bridge = "usb" | "uart"
 interface HeaderAt { x: number; y: number; pitchMm: number; rows: number; cols: number; pin1: string }
 interface BridgeRecord { value: string; via: string; note?: string; source?: Cite; alternatives?: { value: string; via: string; note?: string; source?: Cite }[] }
 
 const mm = (n: number) => String(Math.round(n * 100) / 100)
-const cite = (c: Cite | null | undefined) => (c ? `${c.url}, ${c.where}` : "no source")
+const cite = (c: Cite | null | undefined) => (c ? (c.url ? `${c.url}, ${withSourceNote(c.where, c.url)}` : c.where) : "no source")
 const plain = (title: string) => title.replace(/\s*\(bought\).*$/, "")
 
 export interface CarrierOptions {

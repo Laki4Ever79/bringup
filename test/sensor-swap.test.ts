@@ -28,6 +28,7 @@ test("each catalog sensor has a firmware driver", () => {
 	for (const s of catalog.filter((p) => p.role === "sensor")) assert.ok(sensorDriver(s.mpn), `${s.mpn} has no driver`)
 	assert.equal(sensorDriver("SHT40-AD1B-R2"), "SHT40")
 	assert.equal(sensorDriver("SHTC3-TR-2.5KS"), "SHTC3")
+	assert.equal(sensorDriver("AHT20"), "AHT20")
 	assert.equal(sensorDriver("BME280"), null)
 })
 

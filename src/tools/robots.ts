@@ -1,3 +1,4 @@
+import { DEFAULT_PRODUCT, OLD_PRODUCT } from "../brand/names.js"
 // Reading a shop's pages gently: robots.txt always obeyed, one read per part at a human pace, never a bulk crawl.
 // The user, 6 Dec 2026 (relayed by lead-2), on shops whose terms are silent about automated use: "Allowed, gently
 // (Recommended)". lead-6's rule for the robots answer: a robots.txt that isn't a robots file (an HTML page, a bot check,
@@ -5,8 +6,13 @@
 
 // Who we are, honestly (lead-6 G1): our own token and a page saying what the check does and how a shop opts out. No
 // browser disguise; a shop that refuses it is reported "not checked".
-export const BOT_TOKEN = "Bringup-parts-check"
-export const BOT_INFO_URL = "https://github.com/Laki4Ever79/bringup/blob/main/docs/parts-check.md"
+// The token is the product's fixed name (src/brand/names: DEFAULT_PRODUCT, not the white-label override), so a shop's
+// opt-out keeps matching; rules a shop wrote for the old name are still obeyed (OLD_BOT_TOKEN).
+export const BOT_TOKEN = `${DEFAULT_PRODUCT}-parts-check`
+export const OLD_BOT_TOKEN = `${OLD_PRODUCT}-parts-check`
+// The info page is our own address, which redirects to Studio's docs page (cloud/Caddyfile), so the link a shop sees
+// stays the same if the page moves.
+export const BOT_INFO_URL = "https://oposum.dev/parts-check"
 export const USER_AGENT = `${BOT_TOKEN}/1.0 (+${BOT_INFO_URL})`
 // The least time between two reads of one shop: a person opening product pages, not a crawler. A robots.txt
 // Crawl-delay above it wins.
@@ -57,14 +63,17 @@ export function classifyRobots(status: number, contentType: string, body: string
 // The rules that apply to us (lead-6 G5): every group naming our token exactly, merged; else every "*" group, merged.
 function groupFor(r: Extract<RobotsRules, { kind: "rules" }>) {
 	const merge = (gs: typeof r.groups) => (gs.length ? { agents: gs.flatMap((g) => g.agents), allow: gs.flatMap((g) => g.allow), disallow: gs.flatMap((g) => g.disallow), delayS: gs.reduce<number | null>((d, g) => (g.delayS === null ? d : Math.max(d ?? 0, g.delayS)), null) } : null)
-	return merge(r.groups.filter((g) => g.agents.includes(BOT_TOKEN.toLowerCase()))) ?? merge(r.groups.filter((g) => g.agents.includes("*")))
+	return merge(r.groups.filter((g) => g.agents.includes(BOT_TOKEN.toLowerCase()) || g.agents.includes(OLD_BOT_TOKEN.toLowerCase()))) ?? merge(r.groups.filter((g) => g.agents.includes("*")))
 }
 
-// A robots path pattern ("*" any run, a trailing "$" the end) against a path with its query.
-function matches(pattern: string, path: string): boolean {
+// A robots path pattern ("*" any run, a trailing "$" the end) against a path with its query. ignoreCase: a Disallow is
+// matched whatever the case (lead-2, 8 Dec 2026: "when in doubt we read less"), since many servers treat /Upload and
+// /upload as one page (Mean Well's "Disallow: /upload" over its /Upload/PDF/ sheets); an Allow stays exact, so a
+// lower-case Allow never opens an upper-case path RFC 9309 would keep closed.
+function matches(pattern: string, path: string, ignoreCase = false): boolean {
 	const end = pattern.endsWith("$")
 	const body = (end ? pattern.slice(0, -1) : pattern).split("*").map((s) => s.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join(".*")
-	return new RegExp(`^${body}${end ? "$" : ""}`).test(path)
+	return new RegExp(`^${body}${end ? "$" : ""}`, ignoreCase ? "i" : "").test(path)
 }
 
 // Whether a URL may be read, and the pace for its shop. The longest matching rule wins; Allow wins a tie.
@@ -76,9 +85,9 @@ export function robotsVerdict(r: RobotsRules, url: string): { allowed: boolean; 
 	if (!g) return { allowed: true, why: "no robots rule names us or all bots", delayMs }
 	const u = new URL(url)
 	const path = `${u.pathname}${u.search}`
-	const best = (list: string[]) => Math.max(-1, ...list.filter((p) => matches(p, path)).map((p) => p.length))
-	const allow = best(g.allow)
-	const disallow = best(g.disallow)
+	const best = (list: string[], ignoreCase: boolean) => Math.max(-1, ...list.filter((p) => matches(p, path, ignoreCase)).map((p) => p.length))
+	const allow = best(g.allow, false)
+	const disallow = best(g.disallow, true)
 	return disallow > allow ? { allowed: false, why: "its robots.txt disallows this page", delayMs } : { allowed: true, why: "robots.txt allows it", delayMs }
 }
 

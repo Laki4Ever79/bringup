@@ -10,7 +10,7 @@
 				},
 				{
 					"supplier": "The Pi Hut",
-					"url": "https://thepihut.com/products/pololu-medium-power-50-1-6v-micro-metal-gearmotor"
+					"heldHost": "thepihut.com"
 				}
 			],
 			"ratedV": 6,
@@ -131,14 +131,23 @@
 		},
 		{
 			"mpn": "POLOLU-2367 100:1 MP 6V",
+			"maker": "Pololu",
+			"part": "2367",
 			"buy": [
 				{
 					"supplier": "Pololu",
 					"url": "https://www.pololu.com/product/2367"
 				},
 				{
+					"supplier": "Opencircuit",
+					"url": "https://opencircuit.shop/product/1001-micro-metal-gearmotor-mp-6v",
+					"packQty": 1,
+					"listing": { "maker": "Pololu", "part": "2367" },
+					"listed": { "price": 27.75, "currency": "EUR", "checked": "2026-12-08", "note": "each, excl. VAT (the page also shows EUR 33.55 incl. 21% Dutch VAT); its page names brand Pololu, model 2367; 201 in its external warehouse, delivered in 5 to 7 days", "delivery": "available from its external warehouse, delivered in 5–7 days", "vat": "ex" }
+				},
+				{
 					"supplier": "The Pi Hut",
-					"url": "https://thepihut.com/products/pololu-medium-power-100-1-6v-micro-metal-gearmotor"
+					"heldHost": "thepihut.com"
 				}
 			],
 			"ratedV": 6,
@@ -202,7 +211,7 @@
 				},
 				{
 					"supplier": "The Pi Hut",
-					"url": "https://thepihut.com/products/pololu-high-power-50-1-6v-micro-metal-gearmotor"
+					"heldHost": "thepihut.com"
 				}
 			],
 			"ratedV": 6,
@@ -284,36 +293,36 @@
 			"massG": 9.5,
 			"source": {
 				"ratedV": {
-					"url": "https://cdn.robotshop.com/media/P/Pol/RB-Pol-1605/pdf/pololu_250_1_micro_metal_gearmotor_hpcb_12v_w_12_c_datasheet.pdf",
-					"where": "Pololu Micro Metal Gearmotors datasheet (April 2024, Rev 6.1, hosted by RobotShop; pololu.com refused the fetch), page 4 performance summary, HPCB 12V block, row #3041/#3052/#5216/#5217: rated voltage 12 V"
+					"url": "",
+					"where": "Pololu Micro Metal Gearmotors datasheet (Rev 6.1, April 2024), page 4 performance summary, HPCB 12V block, row #3041/#3052/#5216/#5217: rated voltage 12 V; recorded 15 Nov 2026 (no link: robotshop.com's terms not yet read)"
 				},
 				"noLoadRpm": {
-					"url": "https://cdn.robotshop.com/media/P/Pol/RB-Pol-1605/pdf/pololu_250_1_micro_metal_gearmotor_hpcb_12v_w_12_c_datasheet.pdf",
-					"where": "Pololu Micro Metal Gearmotors datasheet (April 2024, Rev 6.1, hosted by RobotShop; pololu.com refused the fetch), page 4 performance summary, HPCB 12V block, row #3041/#3052/#5216/#5217: no-load speed 330 rpm (±20 %)"
+					"url": "",
+					"where": "Pololu Micro Metal Gearmotors datasheet (Rev 6.1, April 2024), page 4 performance summary, HPCB 12V block, row #3041/#3052/#5216/#5217: no-load speed 330 rpm (±20 %); recorded 15 Nov 2026 (no link: robotshop.com's terms not yet read)"
 				},
 				"stallTorqueNm": {
-					"url": "https://cdn.robotshop.com/media/P/Pol/RB-Pol-1605/pdf/pololu_250_1_micro_metal_gearmotor_hpcb_12v_w_12_c_datasheet.pdf",
-					"where": "derived: Pololu Micro Metal Gearmotors datasheet (April 2024, Rev 6.1, hosted by RobotShop; pololu.com refused the fetch), page 4 performance summary, HPCB 12V block, stall extrapolation 13 kg·mm × 0.00980665 N·m per kg·mm = 0.1275"
+					"url": "",
+					"where": "Pololu Micro Metal Gearmotors datasheet (Rev 6.1, April 2024), derived: Pololu Micro Metal Gearmotors datasheet (April 2024, Rev 6.1, hosted by RobotShop; pololu.com refused the fetch), page 4 performance summary, HPCB 12V block, stall extrapolation 13 kg·mm × 0.00980665 N·m per kg·mm = 0.1275; recorded 15 Nov 2026 (no link: robotshop.com's terms not yet read)"
 				},
 				"stallA": {
-					"url": "https://cdn.robotshop.com/media/P/Pol/RB-Pol-1605/pdf/pololu_250_1_micro_metal_gearmotor_hpcb_12v_w_12_c_datasheet.pdf",
-					"where": "Pololu Micro Metal Gearmotors datasheet (April 2024, Rev 6.1, hosted by RobotShop; pololu.com refused the fetch), page 4 performance summary, HPCB 12V block, row #3041/#3052/#5216/#5217: stall extrapolation 0.75 A (shared by the HPCB 12V block)"
+					"url": "",
+					"where": "Pololu Micro Metal Gearmotors datasheet (Rev 6.1, April 2024), page 4 performance summary, HPCB 12V block, row #3041/#3052/#5216/#5217: stall extrapolation 0.75 A (shared by the HPCB 12V block); recorded 15 Nov 2026 (no link: robotshop.com's terms not yet read)"
 				},
 				"noLoadA": {
-					"url": "https://cdn.robotshop.com/media/P/Pol/RB-Pol-1605/pdf/pololu_250_1_micro_metal_gearmotor_hpcb_12v_w_12_c_datasheet.pdf",
-					"where": "Pololu Micro Metal Gearmotors datasheet (April 2024, Rev 6.1, hosted by RobotShop; pololu.com refused the fetch), page 4 performance summary, HPCB 12V block, row #3041/#3052/#5216/#5217: no-load current 80 mA (±50 %, shared by the HPCB 12V block; the page-60 graph shows 0.065 A, resellers quote Pololu's 0.06 A)"
+					"url": "",
+					"where": "Pololu Micro Metal Gearmotors datasheet (Rev 6.1, April 2024), page 4 performance summary, HPCB 12V block, row #3041/#3052/#5216/#5217: no-load current 80 mA (±50 %, shared by the HPCB 12V block; the page-60 graph shows 0.065 A, resellers quote Pololu's 0.06 A); recorded 15 Nov 2026 (no link: robotshop.com's terms not yet read)"
 				},
 				"gearRatio": {
-					"url": "https://cdn.robotshop.com/media/P/Pol/RB-Pol-1605/pdf/pololu_250_1_micro_metal_gearmotor_hpcb_12v_w_12_c_datasheet.pdf",
-					"where": "Pololu Micro Metal Gearmotors datasheet (April 2024, Rev 6.1, hosted by RobotShop; pololu.com refused the fetch), page 4 performance summary, HPCB 12V block, row #3041/#3052/#5216/#5217: gear ratio 100.37:1"
+					"url": "",
+					"where": "Pololu Micro Metal Gearmotors datasheet (Rev 6.1, April 2024), page 4 performance summary, HPCB 12V block, row #3041/#3052/#5216/#5217: gear ratio 100.37:1; recorded 15 Nov 2026 (no link: robotshop.com's terms not yet read)"
 				},
 				"bodyMm": {
-					"url": "https://cdn.robotshop.com/media/P/Pol/RB-Pol-1605/pdf/pololu_250_1_micro_metal_gearmotor_hpcb_12v_w_12_c_datasheet.pdf",
-					"where": "HPCB no-encoder dimension drawing: 10 × 12 mm cross-section, overall length 25.6 mm max (rounded to 26) for all ratios but 1000:1; the 9 mm output shaft extra"
+					"url": "",
+					"where": "Pololu Micro Metal Gearmotors datasheet (Rev 6.1, April 2024), HPCB no-encoder dimension drawing: 10 × 12 mm cross-section, overall length 25.6 mm max (rounded to 26) for all ratios but 1000:1; the 9 mm output shaft extra; recorded 15 Nov 2026 (no link: robotshop.com's terms not yet read)"
 				},
 				"shaftMm": {
-					"url": "https://cdn.robotshop.com/media/P/Pol/RB-Pol-1605/pdf/pololu_250_1_micro_metal_gearmotor_hpcb_12v_w_12_c_datasheet.pdf",
-					"where": "HPCB no-encoder dimension drawing: 3.0 mm D-shaft, 9 mm long"
+					"url": "",
+					"where": "Pololu Micro Metal Gearmotors datasheet (Rev 6.1, April 2024), HPCB no-encoder dimension drawing: 3.0 mm D-shaft, 9 mm long; recorded 15 Nov 2026 (no link: robotshop.com's terms not yet read)"
 				},
 				"massG": {
 					"url": "https://www.pololu.com/product/3041/specs",
@@ -493,7 +502,7 @@
 				},
 				{
 					"supplier": "The Pi Hut",
-					"url": "https://thepihut.com/products/pololu-wheel-60x8mm-pair-black",
+					"heldHost": "thepihut.com",
 					"packQty": 2
 				}
 			],
@@ -523,6 +532,8 @@
 		},
 		{
 			"mpn": "POLOLU-1430 wheel 80x10 mm",
+			"maker": "Pololu",
+			"part": "1430",
 			"buy": [
 				{
 					"supplier": "Pololu",
@@ -530,8 +541,22 @@
 					"packQty": 2
 				},
 				{
+					"supplier": "BerryBase",
+					"url": "https://www.berrybase.de/en/pololu-wheels-80-10mm-2-pieces.-black",
+					"packQty": 2,
+					"listing": { "maker": "Pololu", "part": "1430" },
+					"listed": { "price": 6.6, "currency": "EUR", "checked": "2026-12-10", "vatCountry": "DE", "note": "a pair, incl. VAT; the rate is not on the page: Germany's 19 % is assumed from the shop's country (berrybase.de), vatCountry DE (lead-2, lead-6, 9 Dec 2026) (the page says \"Prices incl. VAT plus shipping costs\"; the rate is not on it); its page names brand Pololu, product number POL1430 (EAN 4060137018817) and links pololu.com/product/1430; re-read 10 Dec 2026 (lead-3, one read): still sold out (its schema.org offer says SoldOut), price unchanged", "vat": "inc", "stock": "out of stock" }
+				},
+				{
+					"supplier": "Opencircuit",
+					"url": "https://opencircuit.shop/product/pololu-wheel-80-10mm-pair-black",
+					"packQty": 2,
+					"listing": { "maker": "Pololu", "part": "1430" },
+					"listed": { "price": 11.2, "currency": "EUR", "checked": "2026-12-09", "note": "a pair, excl. VAT (the page also shows EUR 13.55 incl. 21% Dutch VAT); its page names brand Pololu, model 1430; 313 in its external warehouse, delivered in 5 to 7 days", "delivery": "available from its external warehouse, delivered in 5–7 days", "vat": "ex" }
+				},
+				{
 					"supplier": "The Pi Hut",
-					"url": "https://thepihut.com/products/pololu-wheel-80x10mm-pair-black",
+					"heldHost": "thepihut.com",
 					"packQty": 2
 				}
 			],
@@ -542,32 +567,31 @@
 			"tread": "rubber",
 			"source": {
 				"diameterMm": {
-					"url": "https://thepihut.com/products/pololu-wheel-80x10mm-pair-black",
-					"where": "Specifications: Size 80x10 mm (Pololu #1430; pololu.com refused the fetch, the reseller quotes Pololu's spec)"
+					"url": "https://www.pololu.com/product/1430/specs",
+					"where": "Pololu's specs, read 7 Dec 2026: Size 80 x 10 mm"
 				},
 				"widthMm": {
-					"url": "https://thepihut.com/products/pololu-wheel-80x10mm-pair-black",
-					"where": "Specifications: Size 80x10 mm"
+					"url": "https://www.pololu.com/product/1430/specs",
+					"where": "Pololu's specs, read 7 Dec 2026: Size 80 x 10 mm"
 				},
 				"shaftMm": {
-					"url": "https://thepihut.com/products/pololu-wheel-80x10mm-pair-black",
-					"where": "Specifications: Shaft diameter 3 mm (D shaft)"
+					"url": "https://www.pololu.com/product/1430/specs",
+					"where": "Pololu's specs, read 7 Dec 2026: Shaft diameter 3 mm (D-shaped hole)"
 				},
 				"massG": {
-					"url": "https://thepihut.com/products/pololu-wheel-80x10mm-pair-black",
-					"where": "Specifications: Weight 0.7 oz per wheel incl. tyre; derived 0.7 × 28.35 = 19.8 g, rounded"
+					"url": "https://www.pololu.com/product/1430/specs",
+					"where": "Pololu's specs, read 7 Dec 2026: Weight 0.7 oz per wheel, including tire; derived 0.7 × 28.35 = 19.8 g, rounded"
 				}
 			}
 		}
 	],
 	"casters": [
 		{
-			"mpn": "BOTLAND-7292 swivel caster 25 mm",
+			"mpn": "BOTLAND-7292 swivel caster 25 mm", "orderSpec": "a swivel caster with a 25 mm wheel, about 35 mm tall from the floor to its mounting plate, the plate with 4 holes of about 5 mm on a 28 x 23 mm pattern, about 33 g. Check on the listing: the height (the chassis is drawn for 35 mm; a taller or shorter caster tilts the rover), the hole pattern, and that it swivels",
 			"buy": [
 				{
 					"supplier": "Botland",
-					"url": "https://botland.store/chassis-for-robots/7292-universal-swivel-casters-wheel-for-chassis.html",
-					"listed": { "price": 0.9, "currency": "EUR", "checked": "2026-11-16", "note": "incl. tax; the store now sells to registered business customers only" }
+					"heldHost": "botland.store"
 				}
 			],
 			"wheelMm": 25,
@@ -594,29 +618,29 @@
 			"massG": 33,
 			"source": {
 				"wheelMm": {
-					"url": "https://botland.store/chassis-for-robots/7292-universal-swivel-casters-wheel-for-chassis.html",
-					"where": "description: wheel ø25 mm, height 35 mm, 4 × ø5 mm holes at 28 × 23 mm; weight 0.033 kg from the details table (may be shipping weight: the heavier reading is kept, so the mass is not understated)"
+					"url": "",
+					"where": "Botland's page '7292-universal-swivel-casters-wheel-for-chassis.html', description: wheel ø25 mm, height 35 mm, 4 × ø5 mm holes at 28 × 23 mm; weight 0.033 kg from the details table (may be shipping weight: the heavier reading is kept, so the mass is not understated); recorded 9 Nov 2026 (no link: botland.store's terms not yet read)"
 				},
 				"heightMm": {
-					"url": "https://botland.store/chassis-for-robots/7292-universal-swivel-casters-wheel-for-chassis.html",
-					"where": "description: wheel ø25 mm, height 35 mm, 4 × ø5 mm holes at 28 × 23 mm; weight 0.033 kg from the details table (may be shipping weight: the heavier reading is kept, so the mass is not understated)"
+					"url": "",
+					"where": "Botland's page '7292-universal-swivel-casters-wheel-for-chassis.html', description: wheel ø25 mm, height 35 mm, 4 × ø5 mm holes at 28 × 23 mm; weight 0.033 kg from the details table (may be shipping weight: the heavier reading is kept, so the mass is not understated); recorded 9 Nov 2026 (no link: botland.store's terms not yet read)"
 				},
 				"holesMm": {
-					"url": "https://botland.store/chassis-for-robots/7292-universal-swivel-casters-wheel-for-chassis.html",
-					"where": "description: wheel ø25 mm, height 35 mm, 4 × ø5 mm holes at 28 × 23 mm; weight 0.033 kg from the details table (may be shipping weight: the heavier reading is kept, so the mass is not understated)"
+					"url": "",
+					"where": "Botland's page '7292-universal-swivel-casters-wheel-for-chassis.html', description: wheel ø25 mm, height 35 mm, 4 × ø5 mm holes at 28 × 23 mm; weight 0.033 kg from the details table (may be shipping weight: the heavier reading is kept, so the mass is not understated); recorded 9 Nov 2026 (no link: botland.store's terms not yet read)"
 				},
 				"massG": {
-					"url": "https://botland.store/chassis-for-robots/7292-universal-swivel-casters-wheel-for-chassis.html",
-					"where": "description: wheel ø25 mm, height 35 mm, 4 × ø5 mm holes at 28 × 23 mm; weight 0.033 kg from the details table (may be shipping weight: the heavier reading is kept, so the mass is not understated)"
+					"url": "",
+					"where": "Botland's page '7292-universal-swivel-casters-wheel-for-chassis.html', description: wheel ø25 mm, height 35 mm, 4 × ø5 mm holes at 28 × 23 mm; weight 0.033 kg from the details table (may be shipping weight: the heavier reading is kept, so the mass is not understated); recorded 9 Nov 2026 (no link: botland.store's terms not yet read)"
 				}
 			}
 		},
 		{
-			"mpn": "IFUTURETECH 1in castor wheel",
+			"mpn": "IFUTURETECH 1in castor wheel", "orderSpec": "a swivel caster with a 1 inch (25.4 mm) wheel, about 35 mm tall from the floor to its mounting plate, the plate with 4 holes of about 4.2 mm on a 29 x 23 mm pattern, about 35 g. Check on the listing: the height (the chassis is drawn for 35 mm), the hole pattern, and that it swivels",
 			"buy": [
 				{
 					"supplier": "iFuture Technology",
-					"url": "https://ifuturetech.org/product/1-inch-castor-wheel-for-omnidirectional-robots"
+					"heldHost": "ifuturetech.org"
 				}
 			],
 			"wheelMm": 25.4,
@@ -643,25 +667,25 @@
 			"massG": 35,
 			"source": {
 				"wheelMm": {
-					"url": "https://ifuturetech.org/product/1-inch-castor-wheel-for-omnidirectional-robots",
-					"where": "specification: wheel 25.4 mm, total height 35 mm, holes ø4.2 mm at 29 × 23 mm centres, weight 35 g"
+					"url": "",
+					"where": "iFutureTech's page '1-inch-castor-wheel-for-omnidirectional-robots', specification: wheel 25.4 mm, total height 35 mm, holes ø4.2 mm at 29 × 23 mm centres, weight 35 g; recorded 9 Nov 2026 (no link: ifuturetech.org's terms not yet read)"
 				},
 				"heightMm": {
-					"url": "https://ifuturetech.org/product/1-inch-castor-wheel-for-omnidirectional-robots",
-					"where": "specification: wheel 25.4 mm, total height 35 mm, holes ø4.2 mm at 29 × 23 mm centres, weight 35 g"
+					"url": "",
+					"where": "iFutureTech's page '1-inch-castor-wheel-for-omnidirectional-robots', specification: wheel 25.4 mm, total height 35 mm, holes ø4.2 mm at 29 × 23 mm centres, weight 35 g; recorded 9 Nov 2026 (no link: ifuturetech.org's terms not yet read)"
 				},
 				"holesMm": {
-					"url": "https://ifuturetech.org/product/1-inch-castor-wheel-for-omnidirectional-robots",
-					"where": "specification: wheel 25.4 mm, total height 35 mm, holes ø4.2 mm at 29 × 23 mm centres, weight 35 g"
+					"url": "",
+					"where": "iFutureTech's page '1-inch-castor-wheel-for-omnidirectional-robots', specification: wheel 25.4 mm, total height 35 mm, holes ø4.2 mm at 29 × 23 mm centres, weight 35 g; recorded 9 Nov 2026 (no link: ifuturetech.org's terms not yet read)"
 				},
 				"massG": {
-					"url": "https://ifuturetech.org/product/1-inch-castor-wheel-for-omnidirectional-robots",
-					"where": "specification: wheel 25.4 mm, total height 35 mm, holes ø4.2 mm at 29 × 23 mm centres, weight 35 g"
+					"url": "",
+					"where": "iFutureTech's page '1-inch-castor-wheel-for-omnidirectional-robots', specification: wheel 25.4 mm, total height 35 mm, holes ø4.2 mm at 29 × 23 mm centres, weight 35 g; recorded 9 Nov 2026 (no link: ifuturetech.org's terms not yet read)"
 				}
 			}
 		},
 		{
-			"mpn": "TENTE 1430POI038P60-46x38 swivel caster 38 mm",
+			"mpn": "TENTE 1430POI038P60-46x38 swivel caster 38 mm", "orderSpec": "a swivel plate caster with a 38 mm wheel, about 50 mm tall from the floor to its mounting plate (TENTE's datasheet: 50.5 mm), the plate with 4 holes of about 5 mm on a 36 x 28 mm pattern, about 70 g. Check on the listing: the overall height (the chassis is drawn for 50.5 mm; a taller or shorter caster tilts the rover), the hole pattern, and that it swivels. TENTE's own 1430POI038P60-46x38 is the reference part",
 			"buy": [],
 			"wheelMm": 38,
 			"heightMm": 50.5,
@@ -701,6 +725,40 @@
 				"massG": {
 					"url": "https://cdn.tente.com/datasheets/1430POI038P60_46x38_en.pdf",
 					"where": "p1: weight 0.071 kg"
+				}
+			}
+		},
+		{
+			"mpn": "TENTE 5920PJI040L51-10 Stylea swivel castor 40 mm", "orderSpec": "a swivel furniture castor with twin 40 mm wheels (thermoplastic rubber tread), 35 mm tall overall, about 50 g, with a blind-hole stem fitting for a 10 mm stem (TENTE's B10) and no plate: the chassis prints a riser with a 10 mm peg that the castor pushes onto (a drop of glue keeps it on when the rover is lifted). Check on the listing: the overall height (35 mm; the riser is printed for it), the 10 mm blind hole, and that it swivels. TENTE's own Stylea 5920PJI040L51-10 LH 9011/9011/7016 (order no. 990770013) is the reference part",
+			"buy": [],
+			"wheelMm": 40,
+			"heightMm": 35,
+			"swivel": true,
+			"holesMm": [],
+			"massG": 50,
+			"socket": {
+				"boreMm": 10
+			},
+			"source": {
+				"wheelMm": {
+					"url": "https://www.tente.com/en-bg/swivel-castor-40-mm/5920pji040l51-10-lh-9011-9011-7016",
+					"where": "TENTE's product page, Swivel castor 40 mm (Stylea), core attributes: wheel diameter 40 mm, twin wheel housing; read 9 Dec 2026"
+				},
+				"heightMm": {
+					"url": "https://www.tente.com/en-bg/swivel-castor-40-mm/5920pji040l51-10-lh-9011-9011-7016",
+					"where": "TENTE's product page, core attributes: overall height 35 mm; read 9 Dec 2026"
+				},
+				"holesMm": {
+					"url": "https://www.tente.com/en-bg/swivel-castor-40-mm/5920pji040l51-10-lh-9011-9011-7016",
+					"where": "TENTE's product page, core attributes: fitting type blind hole for B10 (no plate, so no bolt holes); read 9 Dec 2026"
+				},
+				"massG": {
+					"url": "https://www.tente.com/en-bg/swivel-castor-40-mm/5920pji040l51-10-lh-9011-9011-7016",
+					"where": "TENTE's product page, core attributes: overall weight 0.05 kg; read 9 Dec 2026"
+				},
+				"socket": {
+					"url": "https://www.tente.com/en-bg/swivel-castor-40-mm/5920pji040l51-10-lh-9011-9011-7016",
+					"where": "TENTE's product page, core attributes: blind hole for B10, bolt hole diameter 10 mm; read 9 Dec 2026"
 				}
 			}
 		}
@@ -1021,7 +1079,7 @@
 				},
 				{
 					"supplier": "The Pi Hut",
-					"url": "https://thepihut.com/products/pololu-5v-5-5a-step-down-voltage-regulator-d36v50f5"
+					"heldHost": "thepihut.com"
 				}
 			],
 			"outV": 5,
@@ -1038,32 +1096,32 @@
 			"notes": "Bought module: powers a Raspberry Pi 5 from a 2S pack with no board circuit. Output is 5 V +/-4 % (the Pi 5's own supply is 5.1 V); the minimum input rises above 5.5 V with load (dropout), so near a 2S pack's 6.0 V cutoff the 5 V rail may sag at full current.",
 			"source": {
 				"outV": {
-					"url": "https://thepihut.com/products/pololu-5v-5-5a-step-down-voltage-regulator-d36v50f5",
-					"where": "specifications: 'Output voltage: 5V with 4% accuracy' (pololu.com refused the fetch, the reseller quotes Pololu's spec)"
+					"url": "https://www.pololu.com/product/4091",
+					"where": "Pololu's product page, read 7 Dec 2026: 'Output voltage: 5 V with 4% accuracy'"
 				},
 				"maxA": {
-					"url": "https://thepihut.com/products/pololu-5v-5-5a-step-down-voltage-regulator-d36v50f5",
-					"where": "specifications table: continuous output current 5.5A; the output current falls as input voltage rises (pololu.com refused the fetch, the reseller quotes Pololu's spec)"
+					"url": "https://www.pololu.com/product/4091/specs",
+					"where": "Pololu's specs, read 7 Dec 2026: Continuous output current 5.5 A (note 3: typical max at 36 V in; falls with input voltage, limited by heat)"
 				},
 				"inMinV": {
-					"url": "https://thepihut.com/products/pololu-5v-5-5a-step-down-voltage-regulator-d36v50f5",
-					"where": "specifications: 'Input voltage: 5.5V to 50V'; the minimum is subject to dropout, which rises with output current (pololu.com refused the fetch, the reseller quotes Pololu's spec)"
+					"url": "https://www.pololu.com/product/4091/specs",
+					"where": "Pololu's specs, read 7 Dec 2026: Minimum operating voltage 5.5 V (note 2: subject to dropout, which rises with output current)"
 				},
 				"inMaxV": {
-					"url": "https://thepihut.com/products/pololu-5v-5-5a-step-down-voltage-regulator-d36v50f5",
-					"where": "specifications: 'Input voltage: 5.5V to 50V' (pololu.com refused the fetch, the reseller quotes Pololu's spec)"
+					"url": "https://www.pololu.com/product/4091/specs",
+					"where": "Pololu's specs, read 7 Dec 2026: Maximum operating voltage 50 V"
 				},
 				"efficiency": {
-					"url": "https://thepihut.com/products/pololu-5v-5-5a-step-down-voltage-regulator-d36v50f5",
-					"where": "features: 'Typical efficiency of 80% to 95%, depending on input voltage, output voltage, and load'; the 80 % lower bound is used as the worst case at any load up to the 5.5 A rating (pololu.com refused the fetch, the reseller quotes Pololu's spec)"
+					"url": "https://www.pololu.com/product/4091",
+					"where": "Pololu's product page, read 7 Dec 2026: 'Typical efficiency of 80% to 95%, depending on input voltage, output voltage, and load'; the 80 % lower bound is used as the worst case"
 				},
 				"sizeMm": {
-					"url": "https://thepihut.com/products/pololu-5v-5-5a-step-down-voltage-regulator-d36v50f5",
-					"where": "features: '25.4 mm x 25.4 mm x 9.5 mm' (spec table: 1 x 1 x 0.375 in) (pololu.com refused the fetch, the reseller quotes Pololu's spec)"
+					"url": "https://www.pololu.com/product/4091/specs",
+					"where": "Pololu's specs, read 7 Dec 2026: Size 1″ × 1″ × 0.375″ (25.4 × 25.4 × 9.5 mm), without the optional headers"
 				},
 				"massG": {
-					"url": "https://thepihut.com/products/pololu-5v-5-5a-step-down-voltage-regulator-d36v50f5",
-					"where": "specifications: 'Weight: 7.0g' (pololu.com refused the fetch, the reseller quotes Pololu's spec)"
+					"url": "https://www.pololu.com/product/4091/specs",
+					"where": "Pololu's specs, read 7 Dec 2026: Weight 7.0 g, without the optional headers"
 				}
 			}
 		}
@@ -1141,20 +1199,20 @@
 			"mountScrewMm": 2.5,
 			"source": {
 				"rangeMm": {
-					"url": "https://www.st.com/resource/en/datasheet/vl53l0x.pdf",
-					"where": "Table 14: default mode 1.2 m (Adafruit: 'approximately 30mm to 1.2 meter in default mode')"
+					"url": "",
+					"where": "ST VL53L0X datasheet (sheet vl53l0x), Table 14: default mode 1.2 m (Adafruit: 'approximately 30mm to 1.2 meter in default mode'); recorded 9 Nov 2026 (no link: st.com's terms forbid one)"
 				},
 				"fovDeg": {
-					"url": "https://www.st.com/resource/en/datasheet/vl53l0x.pdf",
-					"where": "§6.1: system FoV 25°"
+					"url": "",
+					"where": "ST VL53L0X datasheet (sheet vl53l0x), §6.1: system FoV 25°; recorded 9 Nov 2026 (no link: st.com's terms forbid one)"
 				},
 				"updateMs": {
-					"url": "https://www.st.com/resource/en/datasheet/vl53l0x.pdf",
-					"where": "§3.10 note: default timing budget 33 ms"
+					"url": "",
+					"where": "ST VL53L0X datasheet (sheet vl53l0x), §3.10 note: default timing budget 33 ms; recorded 9 Nov 2026 (no link: st.com's terms forbid one)"
 				},
 				"i2cAddress": {
-					"url": "https://www.st.com/resource/en/datasheet/vl53l0x.pdf",
-					"where": "Table 2: 0x52 8-bit; derived 0x29 7-bit"
+					"url": "",
+					"where": "ST VL53L0X datasheet (sheet vl53l0x), Table 2: 0x52 8-bit; derived 0x29 7-bit; recorded 9 Nov 2026 (no link: st.com's terms forbid one)"
 				},
 				"sizeMm": {
 					"url": "https://cdn-learn.adafruit.com/assets/assets/000/093/508/original/adafruit_products_VL53L0X_fab_print.png",
@@ -1197,7 +1255,7 @@
 				},
 				{
 					"supplier": "The Pi Hut",
-					"url": "https://thepihut.com/products/pololu-micro-metal-gearmotor-bracket-pair-black",
+					"heldHost": "thepihut.com",
 					"packQty": 2
 				}
 			],
@@ -1349,7 +1407,7 @@
 					"listed": {
 						"price": 1.25,
 						"currency": "USD",
-						"checked": "2026-12-07",
+						"checked": "2026-12-08",
 						"note": "each",
 						"tiers": [
 							{
@@ -1371,6 +1429,13 @@
 						"stock": "out of stock",
 						"vat": "ex"
 					}
+				},
+				{
+					"supplier": "Opencircuit",
+					"url": "https://opencircuit.shop/product/stemma-qt-qwiic-jst-sh-4-pin-cable-200mm-long",
+					"packQty": 1,
+					"listing": { "maker": "Adafruit", "part": "4401" },
+					"listed": { "price": 3.95, "currency": "EUR", "checked": "2026-12-09", "note": "each, excl. VAT (the page also shows EUR 4.75 incl. 21% Dutch VAT); its page names brand Adafruit, model 4401, 200 mm; in its external warehouse (no count shown), delivered in 10 to 12 days", "delivery": "available from its external warehouse, delivered in 10–12 days", "vat": "ex" }
 				},
 				{
 					"supplier": "Adafruit (300 mm, in stock 16 Nov 2026 when the 200 mm was out)",
@@ -1483,25 +1548,24 @@
 			}
 		},
 		{
-			"mpn": "ARTEKIT JST PH 2-pin cable 300 mm",
+			"mpn": "ARTEKIT JST PH 2-pin cable 300 mm", "orderSpec": "a 2-pin JST PH lead (2.0 mm pitch), female housing on one end, open wires on the other, about 300 mm, 24 to 26 AWG. Check on the listing: PH and 2.0 mm pitch (not XH at 2.5 mm or the 1.25 mm micro size), and 2 pins",
 			"kind": "jst-ph-2-leads",
 			"lengthMm": 300,
 			"awg": 24,
 			"buy": [
 				{
 					"supplier": "Artekit",
-					"url": "https://www.artekit.eu/products/prototyping/wires/jst-ph-2-pin-cable-male-female-connector/",
-					"listed": { "price": 0.65, "currency": "EUR", "checked": "2026-11-16" }
+					"heldHost": "artekit.eu"
 				}
 			],
 			"source": {
 				"lengthMm": {
-					"url": "https://www.artekit.eu/products/prototyping/wires/jst-ph-2-pin-cable-male-female-connector/",
-					"where": "'300mm length cable, 24 AWG, with female connector'; open red and black wires on the other end, a male counterpart included"
+					"url": "",
+					"where": "Artekit's page 'jst-ph-2-pin-cable-male-female-connector', '300mm length cable, 24 AWG, with female connector'; open red and black wires on the other end, a male counterpart included; recorded 16 Nov 2026 (no link: artekit.eu's terms forbid one)"
 				},
 				"awg": {
-					"url": "https://www.artekit.eu/products/prototyping/wires/jst-ph-2-pin-cable-male-female-connector/",
-					"where": "'24 AWG'"
+					"url": "",
+					"where": "Artekit's page 'jst-ph-2-pin-cable-male-female-connector', '24 AWG'; recorded 16 Nov 2026 (no link: artekit.eu's terms forbid one)"
 				}
 			}
 		},
@@ -1561,8 +1625,8 @@
 			],
 			"source": {
 				"pitchMm": { "url": "https://www.adafruit.com/product/1251", "where": "title: Aluminum GT2 Timing Pulley - 6mm Belt - 20 Tooth - 5mm Bore (GT2: 2 mm pitch)" },
-				"teeth": { "url": "https://www.mouser.com/datasheet/2/737/adafruit_1251_Web-3314737.pdf", "where": "datasheet: 20 teeth" },
-				"boreMm": { "url": "https://www.mouser.com/datasheet/2/737/adafruit_1251_Web-3314737.pdf", "where": "datasheet: 5mm inner bore" },
+				"teeth": { "url": "https://www.adafruit.com/product/1251", "where": "title: Aluminum GT2 Timing Pulley - 6mm Belt - 20 Tooth - 5mm Bore" },
+				"boreMm": { "url": "https://www.adafruit.com/product/1251", "where": "title: Aluminum GT2 Timing Pulley - 6mm Belt - 20 Tooth - 5mm Bore" },
 				"beltWidthMm": { "url": "https://www.adafruit.com/product/1251", "where": "for GT2 6mm wide belts only" }
 			},
 			"maker": "Adafruit",
@@ -1589,7 +1653,7 @@
 				}
 			],
 			"notes": "goBILDA 2 mm pitch GT2 pinion pulley, 20 teeth, 5 mm bore, for 6 mm GT2 belt (checked 4 Dec 2026: in stock).",
-			"source": { "part": { "url": "https://www.servocity.com/2mm-pitch-gt2-pinion-timing-pulley-5mm-bore-20-tooth/", "where": "product page: '2mm Pitch GT2 Pinion Timing Pulley (5mm Bore, 20 Tooth)', $7.99, InStock; '# of teeth 20 ... Bore 5mm Pitch 2mm (GT2)' (4 Dec 2026)" }, "pitchMm": { "url": "https://www.iso.org/standard/4167.html", "where": "ISO 261 coarse pitch for Mundefined: 2 mm" }, "teeth": { "url": "https://www.servocity.com/2mm-pitch-gt2-pinion-timing-pulley-5mm-bore-20-tooth/", "where": "the part's page (product page: '2mm Pitch GT2 Pinion Timing Pulley): teeth 20" }, "boreMm": { "url": "https://www.servocity.com/2mm-pitch-gt2-pinion-timing-pulley-5mm-bore-20-tooth/", "where": "the part's page (product page: '2mm Pitch GT2 Pinion Timing Pulley): boreMm 5" }, "beltWidthMm": { "url": "https://www.servocity.com/2mm-pitch-gt2-pinion-timing-pulley-5mm-bore-20-tooth/", "where": "the part's page (product page: '2mm Pitch GT2 Pinion Timing Pulley): beltWidthMm 6" } }
+			"source": { "part": { "url": "https://www.servocity.com/2mm-pitch-gt2-pinion-timing-pulley-5mm-bore-20-tooth/", "where": "product page: '2mm Pitch GT2 Pinion Timing Pulley (5mm Bore, 20 Tooth)', $7.99, InStock; '# of teeth 20 ... Bore 5mm Pitch 2mm (GT2)' (4 Dec 2026)" }, "pitchMm": { "url": "https://www.servocity.com/2mm-pitch-gt2-pinion-timing-pulley-5mm-bore-20-tooth/", "where": "the part's page: 'Bore 5mm Pitch 2mm (GT2)', the belt's tooth pitch (it once cited ISO 261, a thread standard, by mistake)" }, "teeth": { "url": "https://www.servocity.com/2mm-pitch-gt2-pinion-timing-pulley-5mm-bore-20-tooth/", "where": "the part's page (product page: '2mm Pitch GT2 Pinion Timing Pulley): teeth 20" }, "boreMm": { "url": "https://www.servocity.com/2mm-pitch-gt2-pinion-timing-pulley-5mm-bore-20-tooth/", "where": "the part's page (product page: '2mm Pitch GT2 Pinion Timing Pulley): boreMm 5" }, "beltWidthMm": { "url": "https://www.servocity.com/2mm-pitch-gt2-pinion-timing-pulley-5mm-bore-20-tooth/", "where": "the part's page (product page: '2mm Pitch GT2 Pinion Timing Pulley): beltWidthMm 6" } }
 		},
 		{
 			"mpn": "608ZZ bearing 8x22x7 mm (SMB Bearings)",
@@ -1621,8 +1685,8 @@
 				}
 			],
 			"source": {
-				"boresMm": { "url": "https://core-electronics.com.au/aluminum-flex-shaft-coupler-5mm-to-8mm.html", "where": "Adafruit Aluminum Flex Shaft Coupler - 5mm to 8mm (ADA1176): bores 5 mm and 8 mm" },
-				"lengthMm": { "url": "https://core-electronics.com.au/aluminum-flex-shaft-coupler-5mm-to-8mm.html", "where": "dimensions: 25 mm long, 18 mm diameter" }
+				"boresMm": { "url": "https://www.adafruit.com/product/1176", "where": "Adafruit's page, read 7 Dec 2026: Technical Details '5mm inner diameter / 8mm inner diameter'" },
+				"lengthMm": { "url": "https://www.adafruit.com/product/1176", "where": "Adafruit's page, read 7 Dec 2026: Technical Details 'Measures 1\" x 0.7\" diameter / 25mm x 18mm diameter'" }
 			},
 			"maker": "Adafruit",
 			"part": "1176"
@@ -1743,12 +1807,12 @@
 					"where": "category: 8mm Lead Screws (8 mm diameter, 2 mm pitch, 4 starts)"
 				},
 				"leadMm": {
-					"url": "https://www.robotshop.com/products/3501-series-lead-screw-8mm-lead-4-start-300mm-length-us",
-					"where": "title and specs: 8 mm lead, 4 start, 2 mm pitch"
+					"url": "https://www.gobilda.com/3501-series-lead-screw-8mm-lead-4-start-300mm-length/",
+					"where": "goBILDA's page, read 7 Dec 2026: Specs Lead 8mm, Pitch 2mm, # Starts 4"
 				},
 				"lengthMm": {
-					"url": "https://www.robotshop.com/products/3501-series-lead-screw-8mm-lead-4-start-300mm-length-us",
-					"where": "title: 300mm Length"
+					"url": "https://www.gobilda.com/3501-series-lead-screw-8mm-lead-4-start-300mm-length/",
+					"where": "goBILDA's page, read 7 Dec 2026: Specs Length 300mm"
 				}
 			},
 			"maker": "goBILDA",
@@ -1783,16 +1847,16 @@
 					"where": "category: 8mm Lead Screws (8 mm diameter, 2 mm pitch, 4 starts)"
 				},
 				"leadMm": {
-					"url": "https://www.robotshop.com/products/servocity-3501-series-lead-screw-8mm-lead-4-start-400mm-length",
-					"where": "title and specs: 8 mm lead, 4 start, 2 mm pitch"
+					"url": "https://www.gobilda.com/3501-series-lead-screw-8mm-lead-4-start-400mm-length/",
+					"where": "goBILDA's page, read 7 Dec 2026: Specs Lead 8mm, Pitch 2mm, # Starts 4"
 				},
 				"lengthMm": {
-					"url": "https://www.robotshop.com/products/servocity-3501-series-lead-screw-8mm-lead-4-start-400mm-length",
-					"where": "title: 400mm Length"
+					"url": "https://www.gobilda.com/3501-series-lead-screw-8mm-lead-4-start-400mm-length/",
+					"where": "goBILDA's page, read 7 Dec 2026: Specs Length 400mm"
 				},
 				"massG": {
-					"url": "https://www.robotshop.com/products/servocity-3501-series-lead-screw-8mm-lead-4-start-400mm-length",
-					"where": "specs: weight 121 g"
+					"url": "https://www.gobilda.com/3501-series-lead-screw-8mm-lead-4-start-400mm-length/",
+					"where": "goBILDA's page, read 7 Dec 2026: Specs Weight 121g"
 				}
 			},
 			"maker": "goBILDA",
@@ -1801,7 +1865,7 @@
 	],
 	"hardware": [
 		{
-			"mpn": "M2x8 self-tapping pan head screw (for plastic)",
+			"mpn": "M2x8 self-tapping pan head screw (for plastic)", "orderSpec": "M2 x 8 mm self-tapping screws for plastic, pan or round head. Check on the listing: 2 mm thread, 8 mm length, a self-tapping (plastic) thread, not a machine-thread M2",
 			"kind": "screw",
 			"threadMm": 2,
 			"lengthMm": 8,
@@ -1809,23 +1873,24 @@
 			"buy": [
 				{
 					"supplier": "Elecrow",
-					"url": "https://www.elecrow.com/m2-screw-8mm.html",
+					"heldHost": "elecrow.com",
 					"packQty": 200
 				}
 			],
 			"source": {
 				"threadMm": {
-					"url": "https://www.elecrow.com/m2-screw-8mm.html",
-					"where": "Thread size: M2; 'Self-tapping (suitable for plastics and wood)', Philips pan head, 304 stainless"
+					"url": "",
+					"where": "unsourced: the part's own designation (M2 × 8 mm, self-tapping pan head); only Elecrow's listing showed it (its terms forbid a link)", "unsourced": true
 				},
 				"lengthMm": {
-					"url": "https://www.elecrow.com/m2-screw-8mm.html",
-					"where": "Length: 8mm (200 pcs per pack)"
+					"url": "",
+					"where": "unsourced: the part's own designation (M2 × 8 mm); only Elecrow's listing showed it (its terms forbid a link)", "unsourced": true
 				}
 			}
 		},
 		{
 			"mpn": "M2.5x8 thread-forming pan head screw (for plastic)",
+			"orderSpec": "M2.5 x 8 mm thread-forming (self-tapping) screws for plastic, pan or round head. Check on the listing: 2.5 mm thread, 8 mm length, a thread for plastic, not a machine-thread M2.5",
 			"kind": "screw",
 			"threadMm": 2.5,
 			"lengthMm": 8,
@@ -1833,24 +1898,26 @@
 			"buy": [
 				{
 					"supplier": "McMaster-Carr",
-					"url": "https://www.mcmaster.com/product/99461A931/"
+					"heldHost": "mcmaster.com"
 				}
 			],
 			"notes": "The board screw for a Ø2.7 mm hole (a Raspberry Pi's) into the printed standoff's pilot (src/tools/chassis.ts boardScrew). Pack quantity not checked.",
 			"source": {
 				"threadMm": {
-					"url": "https://www.mcmaster.com/product/99461A931/",
-					"where": "listing: Phillips rounded head thread-forming screws for plastic, 18-8 stainless, M2.5"
+					"url": "",
+					"where": "unsourced: the part's own designation (M2.5 × 8 mm, thread-forming for plastic); only McMaster-Carr's listing showed it (its terms forbid a link)", "unsourced": true
 				},
 				"lengthMm": {
-					"url": "https://www.mcmaster.com/product/99461A931/",
-					"where": "listing: 8 mm long"
+					"url": "",
+					"where": "unsourced: the part's own designation (M2.5 × 8 mm); only McMaster-Carr's listing showed it (its terms forbid a link)", "unsourced": true
 				}
 			}
 		},
 		{
 			"mpn": "M4x10 socket head cap screw (ISO 4762)",
 			"kind": "screw",
+			"maker": "goBILDA",
+			"part": "2800-0004-0010",
 			"threadMm": 4,
 			"pitchMm": 0.7,
 			"lengthMm": 10,
@@ -1858,53 +1925,86 @@
 			"buy": [
 				{
 					"supplier": "MW Components",
-					"url": "https://mwcomponents.com/shop/m4-0-7x10mm-sh-al-z-y"
+					"heldHost": "mwcomponents.com"
+				},
+				{
+					"supplier": "goBILDA",
+					"url": "https://www.gobilda.com/m4-x-0-7mm-zinc-plated-socket-head-screw-10mm-length/",
+					"packQty": 25,
+					"listing": {
+						"maker": "goBILDA",
+						"part": "2800-0004-0010"
+					},
+					"listed": {
+						"price": 3.39,
+						"currency": "USD",
+						"checked": "2026-12-07",
+						"note": "a pack of 25, zinc-plated steel (one read 7 Dec 2026); the page shows 'Out of stock' beside its 250-pack option, the 25-pack's stock not stated plainly"
+					}
 				}
 			],
 			"source": {
 				"threadMm": {
-					"url": "https://mwcomponents.com/shop/m4-0-7x10mm-sh-al-z-y",
-					"where": "Thread size: M4 x 0.7"
+					"url": "https://www.gobilda.com/m4-x-0-7mm-zinc-plated-socket-head-screw-10mm-length/",
+					"where": "goBILDA's page, read 7 Dec 2026: title 'M4 x 0.7mm Zinc-Plated Socket Head Screw (10mm Length)'"
 				},
 				"pitchMm": {
-					"url": "https://mwcomponents.com/shop/m4-0-7x10mm-sh-al-z-y",
-					"where": "Dimensions: pitch 0.7 mm"
+					"url": "https://www.gobilda.com/m4-x-0-7mm-zinc-plated-socket-head-screw-10mm-length/",
+					"where": "goBILDA's page, read 7 Dec 2026: title 'M4 x 0.7mm …', thread pitch 0.7 mm"
 				},
 				"lengthMm": {
-					"url": "https://mwcomponents.com/shop/m4-0-7x10mm-sh-al-z-y",
-					"where": "Length: 10 mm"
+					"url": "https://www.gobilda.com/m4-x-0-7mm-zinc-plated-socket-head-screw-10mm-length/",
+					"where": "goBILDA's page, read 7 Dec 2026: Specs Length 10mm"
 				}
 			}
 		},
 		{
 			"mpn": "M4 hex nut (DIN 934 / ISO 4032)",
 			"kind": "nut",
+			"maker": "goBILDA",
+			"part": "2811-0004-0007",
 			"threadMm": 4,
 			"heightMm": 3.2,
 			"acrossFlatsMm": 7,
 			"buy": [
 				{
 					"supplier": "Frank's Fasteners",
-					"url": "https://www.franksfasteners.co.uk/products/m4-hexagon-nuts-din-934-stainless-steel-a2"
+					"heldHost": "franksfasteners.co.uk"
+				},
+				{
+					"supplier": "goBILDA",
+					"url": "https://www.gobilda.com/2811-series-zinc-plated-steel-hex-nut-m4-x-0-7mm-7mm-hex-25-pack/",
+					"packQty": 25,
+					"listing": {
+						"maker": "goBILDA",
+						"part": "2811-0004-0007"
+					},
+					"listed": {
+						"price": 2.49,
+						"currency": "USD",
+						"checked": "2026-12-07",
+						"note": "a pack of 25, zinc-plated steel (one read 7 Dec 2026)"
+					}
 				}
 			],
 			"source": {
 				"threadMm": {
-					"url": "https://www.franksfasteners.co.uk/products/m4-hexagon-nuts-din-934-stainless-steel-a2",
-					"where": "title: M4 Hexagon Nuts (DIN 934) - Stainless Steel (A2)"
+					"url": "https://www.gobilda.com/2811-series-zinc-plated-steel-hex-nut-m4-x-0-7mm-7mm-hex-25-pack/",
+					"where": "goBILDA's page, read 7 Dec 2026: title '2811 Series Zinc-Plated Steel Hex Nut (M4 x 0.7mm, 7mm Hex)'"
 				},
 				"heightMm": {
-					"url": "https://www.franksfasteners.co.uk/products/m4-hexagon-nuts-din-934-stainless-steel-a2",
-					"where": "Nut Thickness (M) 3.2mm"
+					"url": "",
+					"where": "unsourced: standard dimension per ISO 4032 / DIN 934 (M4: m 3.2 mm max), not read from the standard; goBILDA's page (2811-0004-0007, read 7 Dec 2026) states no height", "unsourced": true
 				},
 				"acrossFlatsMm": {
-					"url": "https://www.franksfasteners.co.uk/products/m4-hexagon-nuts-din-934-stainless-steel-a2",
-					"where": "Nut Width A/F (S) 7mm"
+					"url": "https://www.gobilda.com/2811-series-zinc-plated-steel-hex-nut-m4-x-0-7mm-7mm-hex-25-pack/",
+					"where": "goBILDA's page, read 7 Dec 2026: title '… (M4 x 0.7mm, 7mm Hex)', 7 mm across flats"
 				}
 			}
 		},
 		{
 			"mpn": "M2.5x8 pan head machine screw (ISO 7045)",
+			"orderSpec": "M2.5 x 8 mm pan head machine screws (ISO 7045, or DIN 7985), a small pack. Check on the listing: M2.5 metric machine thread (0.45 mm pitch), 8 mm length, pan head",
 			"kind": "screw",
 			"threadMm": 2.5,
 			"pitchMm": 0.45,
@@ -1915,25 +2015,32 @@
 					"supplier": "Fastener SuperStore",
 					"url": "https://www.fastenersuperstore.com/products/509243/machine-screws",
 					"packQty": 3000
+				},
+				{
+					"supplier": "Opencircuit",
+					"url": "https://opencircuit.shop/product/phillips-machine-screw-m2.5-0.45x8mm",
+					"packQty": 1,
+					"listed": { "price": 2.2, "currency": "EUR", "checked": "2026-12-09", "note": "one screw, excl. VAT (the page also shows EUR 2.65 incl. 21% Dutch VAT); its page names brand Sparkfun, model PRT-28764, 'Phillips Machine Screw - M2.5 - 0.45x8mm', steel, zinc coated, DIN 7985A (a pan head), Phillips drive, zinc-plated steel (not the six-lobe stainless of this entry's source link), sold individually; it matches the entry's orderSpec (M2.5-0.45 thread, 8 mm, pan head per DIN 7985, which the orderSpec allows); in its external warehouse (no count shown), delivered in 5 to 7 days", "delivery": "available from its external warehouse, delivered in 5–7 days", "vat": "ex", "outlier": "the pack count is as the shop's description states (sold individually); unusually dear for one screw: check the count on the page before ordering" }
 				}
 			],
 			"source": {
 				"threadMm": {
 					"url": "https://www.fastenersuperstore.com/products/509243/machine-screws",
-					"where": "title: M2.5-0.45 x 8 mm Machine Screws / Six-Lobe / Pan Head / 18-8 Stainless Steel / ISO7045"
+					"where": "title: M2.5-0.45 x 8 mm Machine Screws / Six-Lobe / Pan Head / 18-8 Stainless Steel / ISO7045 (read 26 Nov 2026, before fastenersuperstore.com refused automated reads on 8 Dec 2026)"
 				},
 				"pitchMm": {
 					"url": "https://www.fastenersuperstore.com/products/509243/machine-screws",
-					"where": "title: M2.5-0.45"
+					"where": "title: M2.5-0.45 (read 26 Nov 2026, before fastenersuperstore.com refused automated reads on 8 Dec 2026)"
 				},
 				"lengthMm": {
 					"url": "https://www.fastenersuperstore.com/products/509243/machine-screws",
-					"where": "title: x 8 mm"
+					"where": "title: x 8 mm (read 26 Nov 2026, before fastenersuperstore.com refused automated reads on 8 Dec 2026)"
 				}
 			}
 		},
 		{
 			"mpn": "M2.5 hex nut (DIN 934)",
+			"orderSpec": "M2.5 hex nuts (DIN 934 / ISO 4032), a small pack. Check on the listing: M2.5 metric thread (0.45 mm pitch), 5 mm across flats, about 2 mm thick",
 			"kind": "nut",
 			"threadMm": 2.5,
 			"heightMm": 2,
@@ -1948,31 +2055,37 @@
 					"supplier": "Fastener SuperStore",
 					"url": "https://www.fastenersuperstore.com/products/548570/finished-hex-nuts",
 					"packQty": 10000
+				},
+				{
+					"supplier": "Opencircuit",
+					"url": "https://opencircuit.shop/product/machine-hex-nut-m2.5-25-pack",
+					"packQty": 25,
+					"listed": { "price": 1.9, "currency": "EUR", "checked": "2026-12-09", "note": "a pack of 25, excl. VAT (the page also shows EUR 2.30 incl. 21% Dutch VAT); its page names brand Pololu, model 1967 (the same part as the Pololu listing above), M2.5, steel, zinc plated; across flats and thickness not stated on its page; its product photo shows another product (a 4-40 screw pack), but its title, brand and model agree; 69 in its external warehouse, delivered in 5 to 7 days", "delivery": "available from its external warehouse, delivered in 5–7 days", "vat": "ex" }
 				}
 			],
 			"source": {
 				"threadMm": {
 					"url": "https://www.fastenersuperstore.com/products/548570/finished-hex-nuts",
-					"where": "title: M2.5-0.45 Finished Hex Nuts / 18-8 Stainless Steel / DIN934"
+					"where": "title: M2.5-0.45 Finished Hex Nuts / 18-8 Stainless Steel / DIN934 (read 26 Nov 2026, before fastenersuperstore.com refused automated reads on 8 Dec 2026)"
 				},
 				"heightMm": {
 					"url": "https://www.fastenersuperstore.com/products/548570/finished-hex-nuts",
-					"where": "thickness 2 mm"
+					"where": "thickness 2 mm (read 26 Nov 2026, before fastenersuperstore.com refused automated reads on 8 Dec 2026)"
 				},
 				"acrossFlatsMm": {
 					"url": "https://www.fastenersuperstore.com/products/548570/finished-hex-nuts",
-					"where": "width across flats 5 mm"
+					"where": "width across flats 5 mm (read 26 Nov 2026, before fastenersuperstore.com refused automated reads on 8 Dec 2026)"
 				}
 			}
 		},
-		{"mpn": "M5x8 socket head cap screw, stainless (RobotDigg CH-M5*8SUS, pack of 20)", "kind": "screw", "threadMm": 5, "pitchMm": 0.8, "lengthMm": 8, "selfTapping": false, "buy": [{"supplier": "RobotDigg", "url": "https://www.robotdigg.com/product/706", "packQty": 20, "variant": "CH-M5*8SUS", "listing": {"maker": "RobotDigg", "part": "CH-M5*8SUS"}, "listed": {"price": 0.8, "currency": "USD", "checked": "2026-12-07", "note": "a pack of 20, stainless steel; the page states no VAT (ships from Shanghai)"}}], "source": {"threadMm": {"url": "https://www.robotdigg.com/product/706", "where": "variant CH-M5*8SUS, 20pcs, Stainless Steel, $0.80"}, "pitchMm": {"url": "https://www.iso.org/standard/4167.html", "where": "ISO 261 coarse pitch for M5: 0.8 mm"}, "lengthMm": {"url": "https://www.robotdigg.com/product/706", "where": "variant CH-M5*8SUS (M5*8)"}}, "maker": "RobotDigg", "part": "CH-M5*8SUS"},
-		{"mpn": "M5x8 button head socket screw (ISO 7380)", "kind": "screw", "threadMm": 5, "pitchMm": 0.8, "lengthMm": 8, "selfTapping": false, "head": "button", "maker": "generic", "standard": "ISO 7380-1 M5x8", "notes": "Accu APC SSB-M5-8-A2, A2 stainless. Accu refuses automated readers: its price is read by hand in a browser and dated (lead-6's terms read, 7 Dec 2026). The frame screw: RobotDigg's D2020CF corner fitting recommends 'M5*8 Button Socket Cap Screw', and its page shows no drawing to say a cap head (5 mm tall) clears inside it.", "source": {"part": {"url": "https://www.accu.co.uk/socket-button-screws/8146-SSB-M5-8-A2", "where": "product page: 'M5 x 8mm Socket Button Screws (ISO 7380-1) - Stainless Steel (A2)', APC SSB-M5-8-A2 (read by hand 7 Dec 2026)"}, "threadMm": {"url": "https://www.accu.co.uk/socket-button-screws/8146-SSB-M5-8-A2", "where": "title: 'M5 x 8mm Socket Button Screws (ISO 7380-1) - Stainless Steel (A2)'"}, "pitchMm": {"url": "https://www.iso.org/standard/4167.html", "where": "ISO 261 coarse pitch for M5: 0.8 mm"}, "lengthMm": {"url": "https://www.accu.co.uk/socket-button-screws/8146-SSB-M5-8-A2", "where": "title: 'M5 x 8mm Socket Button Screws (ISO 7380-1) - Stainless Steel (A2)'"}}, "buy": [{"supplier": "Accu", "url": "https://www.accu.co.uk/socket-button-screws/8146-SSB-M5-8-A2", "packQty": 1, "listing": {"maker": "Accu", "part": "SSB-M5-8-A2", "standard": "ISO 7380-1 M5x8"}, "listed": {"price": 0.83, "currency": "GBP", "checked": "2026-12-07", "note": "each, read by hand; the page doesn't state VAT; UK trade sites usually price without it, so likely excluding VAT; breaks past 250 not read", "tiers": [{"min": 1, "max": 1, "price": 0.83}, {"min": 2, "max": 3, "price": 0.48}, {"min": 4, "max": 5, "price": 0.31}, {"min": 6, "max": 11, "price": 0.22}, {"min": 12, "max": 23, "price": 0.16}, {"min": 24, "max": 49, "price": 0.13}, {"min": 50, "max": 99, "price": 0.11}, {"min": 100, "max": 249, "price": 0.1}, {"min": 250, "max": null, "price": 0.09}]}}]},
-		{"mpn": "M5x10 socket head cap screw, stainless (RobotDigg CH-M5*10SUS, pack of 20)", "kind": "screw", "threadMm": 5, "pitchMm": 0.8, "lengthMm": 10, "selfTapping": false, "buy": [{"supplier": "RobotDigg", "url": "https://www.robotdigg.com/product/706", "packQty": 20, "variant": "CH-M5*10SUS", "listing": {"maker": "RobotDigg", "part": "CH-M5*10SUS"}, "listed": {"price": 0.9, "currency": "USD", "checked": "2026-12-07", "note": "a pack of 20, stainless steel; the page states no VAT (ships from Shanghai)"}}], "source": {"threadMm": {"url": "https://www.robotdigg.com/product/706", "where": "variant CH-M5*10SUS, 20pcs, Stainless Steel, $0.90"}, "pitchMm": {"url": "https://www.iso.org/standard/4167.html", "where": "ISO 261 coarse pitch for M5: 0.8 mm"}, "lengthMm": {"url": "https://www.robotdigg.com/product/706", "where": "variant CH-M5*10SUS (M5*10)"}}, "maker": "RobotDigg", "part": "CH-M5*10SUS"},
-		{"mpn": "M5x12 socket head cap screw, full thread (ISO 4762)", "kind": "screw", "threadMm": 5, "pitchMm": 0.8, "lengthMm": 12, "selfTapping": false, "maker": "generic", "standard": "ISO 4762 M5x12", "notes": "Accu APC SSCF-M5-12-A2, A2 stainless. Accu refuses automated readers: its price is read by hand in a browser and dated (lead-6's terms read, 7 Dec 2026). The mill spindle clamp's back screws through 6.7 mm into T-nuts (bringup-lead, 7 Dec 2026).", "source": {"part": {"url": "https://www.accu.co.uk/metric-cap-head-screws/3850-SSCF-M5-12-A2", "where": "product page: 'M5 x 12mm Full Thread Socket Cap Head Screws (DIN 912) - Stainless Steel (A2)', APC SSCF-M5-12-A2 (read by hand 7 Dec 2026)"}, "threadMm": {"url": "https://www.accu.co.uk/metric-cap-head-screws/3850-SSCF-M5-12-A2", "where": "title: 'M5 x 12mm Full Thread Socket Cap Head Screws (DIN 912) - Stainless Steel (A2)'"}, "pitchMm": {"url": "https://www.iso.org/standard/4167.html", "where": "ISO 261 coarse pitch for M5: 0.8 mm"}, "lengthMm": {"url": "https://www.accu.co.uk/metric-cap-head-screws/3850-SSCF-M5-12-A2", "where": "title: 'M5 x 12mm Full Thread Socket Cap Head Screws (DIN 912) - Stainless Steel (A2)'"}}, "buy": [{"supplier": "Accu", "url": "https://www.accu.co.uk/metric-cap-head-screws/3850-SSCF-M5-12-A2", "packQty": 1, "listing": {"maker": "Accu", "part": "SSCF-M5-12-A2", "standard": "ISO 4762 M5x12"}, "listed": {"price": 0.83, "currency": "GBP", "checked": "2026-12-07", "note": "each, read by hand; the page doesn't state VAT; UK trade sites usually price without it, so likely excluding VAT; breaks past 250 not read", "tiers": [{"min": 1, "max": 1, "price": 0.83}, {"min": 2, "max": 3, "price": 0.48}, {"min": 4, "max": 5, "price": 0.31}, {"min": 6, "max": 11, "price": 0.22}, {"min": 12, "max": 23, "price": 0.16}, {"min": 24, "max": 49, "price": 0.13}, {"min": 50, "max": 99, "price": 0.11}, {"min": 100, "max": 249, "price": 0.1}, {"min": 250, "max": null, "price": 0.09}]}}]},
-		{"mpn": "M3x8 socket head cap screw, stainless (RobotDigg CH-M3*8SUS, pack of 20)", "kind": "screw", "threadMm": 3, "pitchMm": 0.5, "lengthMm": 8, "selfTapping": false, "buy": [{"supplier": "RobotDigg", "url": "https://www.robotdigg.com/product/706", "packQty": 20, "variant": "CH-M3*8SUS", "listing": {"maker": "RobotDigg", "part": "CH-M3*8SUS"}, "listed": {"price": 0.6, "currency": "USD", "checked": "2026-12-07", "note": "a pack of 20, stainless steel; the page states no VAT (ships from Shanghai)"}}], "source": {"threadMm": {"url": "https://www.robotdigg.com/product/706", "where": "variant CH-M3*8SUS, 20pcs, Stainless Steel, $0.60"}, "pitchMm": {"url": "https://www.iso.org/standard/4167.html", "where": "ISO 261 coarse pitch for M3: 0.5 mm"}, "lengthMm": {"url": "https://www.robotdigg.com/product/706", "where": "variant CH-M3*8SUS (M3*8)"}}, "maker": "RobotDigg", "part": "CH-M3*8SUS"},
-		{"mpn": "M3x10 socket head cap screw, stainless (RobotDigg CH-M3*10SUS, pack of 20)", "kind": "screw", "threadMm": 3, "pitchMm": 0.5, "lengthMm": 10, "selfTapping": false, "buy": [{"supplier": "RobotDigg", "url": "https://www.robotdigg.com/product/706", "packQty": 20, "variant": "CH-M3*10SUS", "listing": {"maker": "RobotDigg", "part": "CH-M3*10SUS"}, "listed": {"price": 0.6, "currency": "USD", "checked": "2026-12-07", "note": "a pack of 20, stainless steel; the page states no VAT (ships from Shanghai)"}}], "source": {"threadMm": {"url": "https://www.robotdigg.com/product/706", "where": "variant CH-M3*10SUS, 20pcs, Stainless Steel, $0.60"}, "pitchMm": {"url": "https://www.iso.org/standard/4167.html", "where": "ISO 261 coarse pitch for M3: 0.5 mm"}, "lengthMm": {"url": "https://www.robotdigg.com/product/706", "where": "variant CH-M3*10SUS (M3*10)"}}, "maker": "RobotDigg", "part": "CH-M3*10SUS"},
-		{"mpn": "M5x60 socket head cap screw (ISO 4762)", "kind": "screw", "threadMm": 5, "pitchMm": 0.8, "lengthMm": 60, "selfTapping": false, "maker": "generic", "standard": "ISO 4762 M5x60", "notes": "DIN 912 is ISO 4762's predecessor (the same screw). Accu APC SSC-M5-60-A2, A2 stainless, partly threaded. Accu refuses automated readers: its price is read by hand in a browser and dated (lead-6's terms read, 7 Dec 2026).", "source": {"part": {"url": "https://www.accu.co.uk/metric-cap-head-screws/2855-SSC-M5-60-A2", "where": "product page: 'M5 x 60mm Socket Cap Head Screws (DIN 912 / ISO 4762) - Stainless Steel (A2)', APC SSC-M5-60-A2 (read by hand 7 Dec 2026)"}, "threadMm": {"url": "https://www.accu.co.uk/metric-cap-head-screws/2855-SSC-M5-60-A2", "where": "title: 'M5 x 60mm ... (DIN 912 / ISO 4762)'"}, "pitchMm": {"url": "https://www.iso.org/standard/4167.html", "where": "ISO 261 coarse pitch for M5: 0.8 mm"}, "lengthMm": {"url": "https://www.accu.co.uk/metric-cap-head-screws/2855-SSC-M5-60-A2", "where": "title: 'M5 x 60mm'; Length 60 mm selected"}}, "buy": [{"supplier": "Accu", "url": "https://www.accu.co.uk/metric-cap-head-screws/2855-SSC-M5-60-A2", "packQty": 1, "listing": {"maker": "Accu", "part": "SSC-M5-60-A2", "standard": "ISO 4762 M5x60"}, "listed": {"price": 1.1, "currency": "GBP", "checked": "2026-12-07", "note": "each at qty 1, read by hand; the page doesn't state VAT; UK trade sites usually price without it, so likely excluding VAT; breaks past 200 not read", "tiers": [{"min": 1, "max": 1, "price": 1.1}, {"min": 2, "max": 3, "price": 0.72}, {"min": 4, "max": 5, "price": 0.54}, {"min": 6, "max": 11, "price": 0.45}, {"min": 12, "max": 23, "price": 0.39}, {"min": 24, "max": 49, "price": 0.36}, {"min": 50, "max": 99, "price": 0.34}, {"min": 100, "max": 199, "price": 0.33}, {"min": 200, "max": null, "price": 0.29}]}}]},
-		{"mpn": "M5x30 socket head cap screw (ISO 4762)", "kind": "screw", "threadMm": 5, "pitchMm": 0.8, "lengthMm": 30, "selfTapping": false, "maker": "generic", "standard": "ISO 4762 M5x30", "notes": "Accu APC SSC-M5-30-A2, A2 stainless. Accu refuses automated readers: its price is read by hand in a browser and dated (lead-6's terms read, 7 Dec 2026). The printed idler mount's M5 axle (bringup-lead, 7 Dec 2026), with an M5 nut.", "source": {"part": {"url": "https://www.accu.co.uk/metric-cap-head-screws/2850-SSC-M5-30-A2", "where": "product page: 'M5 x 30mm Socket Cap Head Screws (DIN 912 / ISO 4762) - Stainless Steel (A2)', APC SSC-M5-30-A2 (read by hand 7 Dec 2026)"}, "threadMm": {"url": "https://www.accu.co.uk/metric-cap-head-screws/2850-SSC-M5-30-A2", "where": "title: 'M5 x 30mm Socket Cap Head Screws (DIN 912 / ISO 4762) - Stainless Steel (A2)'"}, "pitchMm": {"url": "https://www.iso.org/standard/4167.html", "where": "ISO 261 coarse pitch for M5: 0.8 mm"}, "lengthMm": {"url": "https://www.accu.co.uk/metric-cap-head-screws/2850-SSC-M5-30-A2", "where": "title: 'M5 x 30mm Socket Cap Head Screws (DIN 912 / ISO 4762) - Stainless Steel (A2)'"}}, "buy": [{"supplier": "Accu", "url": "https://www.accu.co.uk/metric-cap-head-screws/2850-SSC-M5-30-A2", "packQty": 1, "listing": {"maker": "Accu", "part": "SSC-M5-30-A2", "standard": "ISO 4762 M5x30"}, "listed": {"price": 0.88, "currency": "GBP", "checked": "2026-12-07", "note": "each, read by hand; the page doesn't state VAT; UK trade sites usually price without it, so likely excluding VAT; breaks past 200 not read", "tiers": [{"min": 1, "max": 1, "price": 0.88}, {"min": 2, "max": 3, "price": 0.52}, {"min": 4, "max": 5, "price": 0.35}, {"min": 6, "max": 11, "price": 0.26}, {"min": 12, "max": 23, "price": 0.2}, {"min": 24, "max": 49, "price": 0.17}, {"min": 50, "max": 99, "price": 0.15}, {"min": 100, "max": 199, "price": 0.14}, {"min": 200, "max": null, "price": 0.13}]}}]},
+		{"mpn": "M5x8 socket head cap screw, stainless (RobotDigg CH-M5*8SUS, pack of 20)", "kind": "screw", "threadMm": 5, "pitchMm": 0.8, "lengthMm": 8, "selfTapping": false, "buy": [{"supplier": "RobotDigg", "url": "https://www.robotdigg.com/product/706", "packQty": 20, "variant": "CH-M5*8SUS", "listing": {"maker": "RobotDigg", "part": "CH-M5*8SUS"}, "listed": {"price": 0.8, "currency": "USD", "checked": "2026-12-07", "note": "a pack of 20, stainless steel; the page states no VAT (ships from Shanghai)"}}], "source": {"threadMm": {"url": "https://www.robotdigg.com/product/706", "where": "variant CH-M5*8SUS, 20pcs, Stainless Steel, $0.80"}, "pitchMm": {"url": "", "where": "unsourced: standard dimension per ISO 261 (M5 coarse: pitch 0.8 mm), not read from the standard", "unsourced": true}, "lengthMm": {"url": "https://www.robotdigg.com/product/706", "where": "variant CH-M5*8SUS (M5*8)"}}, "maker": "RobotDigg", "part": "CH-M5*8SUS"},
+		{"mpn": "M5x8 button head socket screw (ISO 7380)", "kind": "screw", "threadMm": 5, "pitchMm": 0.8, "lengthMm": 8, "selfTapping": false, "head": "button", "maker": "generic", "standard": "ISO 7380-1 M5x8", "notes": "Accu APC SSB-M5-8-A2, A2 stainless. Accu refuses automated readers: its price is read by hand in a browser and dated (lead-6's terms read, 7 Dec 2026). The frame screw: RobotDigg's D2020CF corner fitting recommends 'M5*8 Button Socket Cap Screw', and its page shows no drawing to say a cap head (5 mm tall) clears inside it.", "source": {"part": {"url": "https://www.accu.co.uk/socket-button-screws/8146-SSB-M5-8-A2", "where": "product page: 'M5 x 8mm Socket Button Screws (ISO 7380-1) - Stainless Steel (A2)', APC SSB-M5-8-A2 (read by hand 7 Dec 2026)"}, "threadMm": {"url": "https://www.accu.co.uk/socket-button-screws/8146-SSB-M5-8-A2", "where": "title: 'M5 x 8mm Socket Button Screws (ISO 7380-1) - Stainless Steel (A2)'"}, "pitchMm": {"url": "https://www.accu.co.uk/socket-button-screws/8146-SSB-M5-8-A2", "where": "Accu's page, Technical Specification: Thread Pitch 0.8 mm (Thread Size M5, Length 8 mm, ISO 7380-1); read by hand 7 Dec 2026 (lead-6)"}, "lengthMm": {"url": "https://www.accu.co.uk/socket-button-screws/8146-SSB-M5-8-A2", "where": "title: 'M5 x 8mm Socket Button Screws (ISO 7380-1) - Stainless Steel (A2)'"}}, "buy": [{"supplier": "Accu", "url": "https://www.accu.co.uk/socket-button-screws/8146-SSB-M5-8-A2", "packQty": 1, "listing": {"maker": "Accu", "part": "SSB-M5-8-A2", "standard": "ISO 7380-1 M5x8"}, "listed": {"price": 0.83, "currency": "GBP", "checked": "2026-12-07", "note": "each, read by hand; the page doesn't state VAT; UK trade sites usually price without it, so likely excluding VAT; breaks past 250 not read", "tiers": [{"min": 1, "max": 1, "price": 0.83}, {"min": 2, "max": 3, "price": 0.48}, {"min": 4, "max": 5, "price": 0.31}, {"min": 6, "max": 11, "price": 0.22}, {"min": 12, "max": 23, "price": 0.16}, {"min": 24, "max": 49, "price": 0.13}, {"min": 50, "max": 99, "price": 0.11}, {"min": 100, "max": 249, "price": 0.1}, {"min": 250, "max": null, "price": 0.09}]}}]},
+		{"mpn": "M5x10 socket head cap screw, stainless (RobotDigg CH-M5*10SUS, pack of 20)", "kind": "screw", "threadMm": 5, "pitchMm": 0.8, "lengthMm": 10, "selfTapping": false, "buy": [{"supplier": "RobotDigg", "url": "https://www.robotdigg.com/product/706", "packQty": 20, "variant": "CH-M5*10SUS", "listing": {"maker": "RobotDigg", "part": "CH-M5*10SUS"}, "listed": {"price": 0.9, "currency": "USD", "checked": "2026-12-07", "note": "a pack of 20, stainless steel; the page states no VAT (ships from Shanghai)"}}], "source": {"threadMm": {"url": "https://www.robotdigg.com/product/706", "where": "variant CH-M5*10SUS, 20pcs, Stainless Steel, $0.90"}, "pitchMm": {"url": "", "where": "unsourced: standard dimension per ISO 261 (M5 coarse: pitch 0.8 mm), not read from the standard", "unsourced": true}, "lengthMm": {"url": "https://www.robotdigg.com/product/706", "where": "variant CH-M5*10SUS (M5*10)"}}, "maker": "RobotDigg", "part": "CH-M5*10SUS"},
+		{"mpn": "M5x12 socket head cap screw, full thread (ISO 4762)", "kind": "screw", "threadMm": 5, "pitchMm": 0.8, "lengthMm": 12, "selfTapping": false, "maker": "generic", "standard": "ISO 4762 M5x12", "notes": "Accu APC SSCF-M5-12-A2, A2 stainless. Accu refuses automated readers: its price is read by hand in a browser and dated (lead-6's terms read, 7 Dec 2026). The mill spindle clamp's back screws through 6.7 mm into T-nuts (bringup-lead, 7 Dec 2026).", "source": {"part": {"url": "https://www.accu.co.uk/metric-cap-head-screws/3850-SSCF-M5-12-A2", "where": "product page: 'M5 x 12mm Full Thread Socket Cap Head Screws (DIN 912) - Stainless Steel (A2)', APC SSCF-M5-12-A2 (read by hand 7 Dec 2026)"}, "threadMm": {"url": "https://www.accu.co.uk/metric-cap-head-screws/3850-SSCF-M5-12-A2", "where": "title: 'M5 x 12mm Full Thread Socket Cap Head Screws (DIN 912) - Stainless Steel (A2)'"}, "pitchMm": {"url": "https://www.accu.co.uk/metric-cap-head-screws/3850-SSCF-M5-12-A2", "where": "Accu's page, Technical Specification: Thread Pitch 0.8 mm, Metric Coarse (Thread Size M5, Length 12 mm fully threaded, DIN 912 / ISO 4762); read by hand 7 Dec 2026 (lead-6)"}, "lengthMm": {"url": "https://www.accu.co.uk/metric-cap-head-screws/3850-SSCF-M5-12-A2", "where": "title: 'M5 x 12mm Full Thread Socket Cap Head Screws (DIN 912) - Stainless Steel (A2)'"}}, "buy": [{"supplier": "Accu", "url": "https://www.accu.co.uk/metric-cap-head-screws/3850-SSCF-M5-12-A2", "packQty": 1, "listing": {"maker": "Accu", "part": "SSCF-M5-12-A2", "standard": "ISO 4762 M5x12"}, "listed": {"price": 0.83, "currency": "GBP", "checked": "2026-12-07", "note": "each, read by hand; the page doesn't state VAT; UK trade sites usually price without it, so likely excluding VAT; breaks past 250 not read", "tiers": [{"min": 1, "max": 1, "price": 0.83}, {"min": 2, "max": 3, "price": 0.48}, {"min": 4, "max": 5, "price": 0.31}, {"min": 6, "max": 11, "price": 0.22}, {"min": 12, "max": 23, "price": 0.16}, {"min": 24, "max": 49, "price": 0.13}, {"min": 50, "max": 99, "price": 0.11}, {"min": 100, "max": 249, "price": 0.1}, {"min": 250, "max": null, "price": 0.09}]}}]},
+		{"mpn": "M3x8 socket head cap screw, stainless (RobotDigg CH-M3*8SUS, pack of 20)", "kind": "screw", "threadMm": 3, "pitchMm": 0.5, "lengthMm": 8, "selfTapping": false, "buy": [{"supplier": "RobotDigg", "url": "https://www.robotdigg.com/product/706", "packQty": 20, "variant": "CH-M3*8SUS", "listing": {"maker": "RobotDigg", "part": "CH-M3*8SUS"}, "listed": {"price": 0.6, "currency": "USD", "checked": "2026-12-07", "note": "a pack of 20, stainless steel; the page states no VAT (ships from Shanghai)"}}], "source": {"threadMm": {"url": "https://www.robotdigg.com/product/706", "where": "variant CH-M3*8SUS, 20pcs, Stainless Steel, $0.60"}, "pitchMm": {"url": "", "where": "unsourced: standard dimension per ISO 261 (M3 coarse: pitch 0.5 mm), not read from the standard", "unsourced": true}, "lengthMm": {"url": "https://www.robotdigg.com/product/706", "where": "variant CH-M3*8SUS (M3*8)"}}, "maker": "RobotDigg", "part": "CH-M3*8SUS"},
+		{"mpn": "M3x10 socket head cap screw, stainless (RobotDigg CH-M3*10SUS, pack of 20)", "kind": "screw", "threadMm": 3, "pitchMm": 0.5, "lengthMm": 10, "selfTapping": false, "buy": [{"supplier": "RobotDigg", "url": "https://www.robotdigg.com/product/706", "packQty": 20, "variant": "CH-M3*10SUS", "listing": {"maker": "RobotDigg", "part": "CH-M3*10SUS"}, "listed": {"price": 0.6, "currency": "USD", "checked": "2026-12-07", "note": "a pack of 20, stainless steel; the page states no VAT (ships from Shanghai)"}}], "source": {"threadMm": {"url": "https://www.robotdigg.com/product/706", "where": "variant CH-M3*10SUS, 20pcs, Stainless Steel, $0.60"}, "pitchMm": {"url": "", "where": "unsourced: standard dimension per ISO 261 (M3 coarse: pitch 0.5 mm), not read from the standard", "unsourced": true}, "lengthMm": {"url": "https://www.robotdigg.com/product/706", "where": "variant CH-M3*10SUS (M3*10)"}}, "maker": "RobotDigg", "part": "CH-M3*10SUS"},
+		{"mpn": "M5x60 socket head cap screw (ISO 4762)", "kind": "screw", "threadMm": 5, "pitchMm": 0.8, "lengthMm": 60, "selfTapping": false, "maker": "generic", "standard": "ISO 4762 M5x60", "notes": "DIN 912 is ISO 4762's predecessor (the same screw). Accu APC SSC-M5-60-A2, A2 stainless, partly threaded. Accu refuses automated readers: its price is read by hand in a browser and dated (lead-6's terms read, 7 Dec 2026).", "source": {"part": {"url": "https://www.accu.co.uk/metric-cap-head-screws/2855-SSC-M5-60-A2", "where": "product page: 'M5 x 60mm Socket Cap Head Screws (DIN 912 / ISO 4762) - Stainless Steel (A2)', APC SSC-M5-60-A2 (read by hand 7 Dec 2026)"}, "threadMm": {"url": "https://www.accu.co.uk/metric-cap-head-screws/2855-SSC-M5-60-A2", "where": "title: 'M5 x 60mm ... (DIN 912 / ISO 4762)'"}, "pitchMm": {"url": "https://www.accu.co.uk/metric-cap-head-screws/2855-SSC-M5-60-A2", "where": "Accu's page, Technical Specification: Thread Pitch 0.8 mm, Metric Coarse (Thread Size M5, Length 60 mm, DIN 912 / ISO 4762); read by hand 7 Dec 2026 (lead-6)"}, "lengthMm": {"url": "https://www.accu.co.uk/metric-cap-head-screws/2855-SSC-M5-60-A2", "where": "title: 'M5 x 60mm'; Length 60 mm selected"}}, "buy": [{"supplier": "Accu", "url": "https://www.accu.co.uk/metric-cap-head-screws/2855-SSC-M5-60-A2", "packQty": 1, "listing": {"maker": "Accu", "part": "SSC-M5-60-A2", "standard": "ISO 4762 M5x60"}, "listed": {"price": 1.1, "currency": "GBP", "checked": "2026-12-07", "note": "each at qty 1, read by hand; the page doesn't state VAT; UK trade sites usually price without it, so likely excluding VAT; breaks past 200 not read", "tiers": [{"min": 1, "max": 1, "price": 1.1}, {"min": 2, "max": 3, "price": 0.72}, {"min": 4, "max": 5, "price": 0.54}, {"min": 6, "max": 11, "price": 0.45}, {"min": 12, "max": 23, "price": 0.39}, {"min": 24, "max": 49, "price": 0.36}, {"min": 50, "max": 99, "price": 0.34}, {"min": 100, "max": 199, "price": 0.33}, {"min": 200, "max": null, "price": 0.29}]}}]},
+		{"mpn": "M5x30 socket head cap screw (ISO 4762)", "kind": "screw", "threadMm": 5, "pitchMm": 0.8, "lengthMm": 30, "selfTapping": false, "maker": "generic", "standard": "ISO 4762 M5x30", "notes": "Accu APC SSC-M5-30-A2, A2 stainless. Accu refuses automated readers: its price is read by hand in a browser and dated (lead-6's terms read, 7 Dec 2026). The printed idler mount's M5 axle (bringup-lead, 7 Dec 2026), with an M5 nut.", "source": {"part": {"url": "https://www.accu.co.uk/metric-cap-head-screws/2850-SSC-M5-30-A2", "where": "product page: 'M5 x 30mm Socket Cap Head Screws (DIN 912 / ISO 4762) - Stainless Steel (A2)', APC SSC-M5-30-A2 (read by hand 7 Dec 2026)"}, "threadMm": {"url": "https://www.accu.co.uk/metric-cap-head-screws/2850-SSC-M5-30-A2", "where": "title: 'M5 x 30mm Socket Cap Head Screws (DIN 912 / ISO 4762) - Stainless Steel (A2)'"}, "pitchMm": {"url": "https://www.accu.co.uk/metric-cap-head-screws/2850-SSC-M5-30-A2", "where": "Accu's page, Technical Specification: Thread Pitch 0.8 mm, Metric Coarse (Thread Size M5, Length 30 mm, DIN 912 / ISO 4762); read by hand 7 Dec 2026 (lead-6)"}, "lengthMm": {"url": "https://www.accu.co.uk/metric-cap-head-screws/2850-SSC-M5-30-A2", "where": "title: 'M5 x 30mm Socket Cap Head Screws (DIN 912 / ISO 4762) - Stainless Steel (A2)'"}}, "buy": [{"supplier": "Accu", "url": "https://www.accu.co.uk/metric-cap-head-screws/2850-SSC-M5-30-A2", "packQty": 1, "listing": {"maker": "Accu", "part": "SSC-M5-30-A2", "standard": "ISO 4762 M5x30"}, "listed": {"price": 0.88, "currency": "GBP", "checked": "2026-12-07", "note": "each, read by hand; the page doesn't state VAT; UK trade sites usually price without it, so likely excluding VAT; breaks past 200 not read", "tiers": [{"min": 1, "max": 1, "price": 0.88}, {"min": 2, "max": 3, "price": 0.52}, {"min": 4, "max": 5, "price": 0.35}, {"min": 6, "max": 11, "price": 0.26}, {"min": 12, "max": 23, "price": 0.2}, {"min": 24, "max": 49, "price": 0.17}, {"min": 50, "max": 99, "price": 0.15}, {"min": 100, "max": 199, "price": 0.14}, {"min": 200, "max": null, "price": 0.13}]}}]},
 		{"mpn": "M5 hex nut, 304 stainless (RobotDigg M5Nut, pack of 10)", "kind": "nut", "threadMm": 5, "buy": [{"supplier": "RobotDigg", "url": "https://www.robotdigg.com/product/131", "packQty": 10, "variant": "M5Nut", "listing": {"maker": "RobotDigg", "part": "M5Nut"}, "listed": {"price": 0.25, "currency": "USD", "checked": "2026-12-07", "note": "a pack of 10, #304 stainless; the page states no VAT (ships from Shanghai)"}}], "source": {"threadMm": {"url": "https://www.robotdigg.com/product/131", "where": "variant M5Nut, M5, 10pcs, $0.25; '#304 Stainless Steel M3, M5 or M8 Nut 10pcs per pack'"}}, "maker": "RobotDigg", "part": "M5Nut"}
 	],
 	"safety": [
@@ -1989,7 +2102,7 @@
 				},
 				{
 					"supplier": "Mouser",
-					"url": "https://www.mouser.com/ProductDetail/653-A22E-M-01",
+					"heldHost": "mouser.com",
 					"packQty": 1,
 					"listing": { "maker": "OMRON", "part": "A22E-M-01" }
 				}
@@ -2013,52 +2126,52 @@
 			"notes": "Its NC contact sits in the motor supply (VBAT to the driver's VM, through the board's e-stop connector): pressing it opens the motors' supply at once, the controller stays on (Eurobot F.4.c tolerates that). Motor current keeps the contact above its 10 mA minimum load; a logic-level sense line (0.3 mA) would sit under it.",
 			"source": {
 				"headMm": {
-					"url": "https://www.farnell.com/datasheets/202563.pdf",
-					"where": "Omron A22E datasheet, p. 11 Dimensions, A22E-M (40-dia. push-lock turn-reset): head 40 dia., 32 mm in front of the panel, 54.7 mm behind it, body 34 mm"
+					"url": "",
+					"where": "Omron A22E datasheet (sheet A22E), p. 11 Dimensions, A22E-M (40-dia. push-lock turn-reset): head 40 dia., 32 mm in front of the panel, 54.7 mm behind it, body 34 mm; recorded 16 Nov 2026 (no link: farnell.com's terms not yet read)"
 				},
 				"aboveMm": {
-					"url": "https://www.farnell.com/datasheets/202563.pdf",
-					"where": "Omron A22E datasheet, p. 11 Dimensions, A22E-M (40-dia. push-lock turn-reset): head 40 dia., 32 mm in front of the panel, 54.7 mm behind it, body 34 mm"
+					"url": "",
+					"where": "Omron A22E datasheet (sheet A22E), p. 11 Dimensions, A22E-M (40-dia. push-lock turn-reset): head 40 dia., 32 mm in front of the panel, 54.7 mm behind it, body 34 mm; recorded 16 Nov 2026 (no link: farnell.com's terms not yet read)"
 				},
 				"belowMm": {
-					"url": "https://www.farnell.com/datasheets/202563.pdf",
-					"where": "Omron A22E datasheet, p. 11 Dimensions, A22E-M (40-dia. push-lock turn-reset): head 40 dia., 32 mm in front of the panel, 54.7 mm behind it, body 34 mm"
+					"url": "",
+					"where": "Omron A22E datasheet (sheet A22E), p. 11 Dimensions, A22E-M (40-dia. push-lock turn-reset): head 40 dia., 32 mm in front of the panel, 54.7 mm behind it, body 34 mm; recorded 16 Nov 2026 (no link: farnell.com's terms not yet read)"
 				},
 				"bodyMm": {
-					"url": "https://www.farnell.com/datasheets/202563.pdf",
-					"where": "Omron A22E datasheet, p. 11 Dimensions, A22E-M (40-dia. push-lock turn-reset): head 40 dia., 32 mm in front of the panel, 54.7 mm behind it, body 34 mm"
+					"url": "",
+					"where": "Omron A22E datasheet (sheet A22E), p. 11 Dimensions, A22E-M (40-dia. push-lock turn-reset): head 40 dia., 32 mm in front of the panel, 54.7 mm behind it, body 34 mm; recorded 16 Nov 2026 (no link: farnell.com's terms not yet read)"
 				},
 				"panelHoleMm": {
-					"url": "https://www.farnell.com/datasheets/202563.pdf",
-					"where": "p. 12 Panel Cutout Dimensions: 22.3 +0.4/0 dia."
+					"url": "",
+					"where": "Omron A22E datasheet (sheet A22E), p. 12 Panel Cutout Dimensions: 22.3 +0.4/0 dia.; recorded 16 Nov 2026 (no link: farnell.com's terms not yet read)"
 				},
 				"panelMinMm": {
-					"url": "https://www.farnell.com/datasheets/202563.pdf",
-					"where": "p. 12 Panel Cutout Dimensions: allowable panel thickness 1 to 3 mm"
+					"url": "",
+					"where": "Omron A22E datasheet (sheet A22E), p. 12 Panel Cutout Dimensions: allowable panel thickness 1 to 3 mm; recorded 16 Nov 2026 (no link: farnell.com's terms not yet read)"
 				},
 				"panelMaxMm": {
-					"url": "https://www.farnell.com/datasheets/202563.pdf",
-					"where": "p. 12 Panel Cutout Dimensions: allowable panel thickness 1 to 3 mm"
+					"url": "",
+					"where": "Omron A22E datasheet (sheet A22E), p. 12 Panel Cutout Dimensions: allowable panel thickness 1 to 3 mm; recorded 16 Nov 2026 (no link: farnell.com's terms not yet read)"
 				},
 				"ratedDcV": {
-					"url": "https://www.farnell.com/datasheets/202563.pdf",
-					"where": "p. 9 Ratings, Contacts (Standard Load): 24 VDC, DC13 (inductive) 1.5 A, DC12 (resistive) 10 A; note 2: minimum applicable load 10 mA at 5 VDC"
+					"url": "",
+					"where": "Omron A22E datasheet (sheet A22E), p. 9 Ratings, Contacts (Standard Load): 24 VDC, DC13 (inductive) 1.5 A, DC12 (resistive) 10 A; note 2: minimum applicable load 10 mA at 5 VDC; recorded 16 Nov 2026 (no link: farnell.com's terms not yet read)"
 				},
 				"dcInductiveA": {
-					"url": "https://www.farnell.com/datasheets/202563.pdf",
-					"where": "p. 9 Ratings, Contacts (Standard Load): 24 VDC, DC13 (inductive) 1.5 A, DC12 (resistive) 10 A; note 2: minimum applicable load 10 mA at 5 VDC"
+					"url": "",
+					"where": "Omron A22E datasheet (sheet A22E), p. 9 Ratings, Contacts (Standard Load): 24 VDC, DC13 (inductive) 1.5 A, DC12 (resistive) 10 A; note 2: minimum applicable load 10 mA at 5 VDC; recorded 16 Nov 2026 (no link: farnell.com's terms not yet read)"
 				},
 				"dcResistiveA": {
-					"url": "https://www.farnell.com/datasheets/202563.pdf",
-					"where": "p. 9 Ratings, Contacts (Standard Load): 24 VDC, DC13 (inductive) 1.5 A, DC12 (resistive) 10 A; note 2: minimum applicable load 10 mA at 5 VDC"
+					"url": "",
+					"where": "Omron A22E datasheet (sheet A22E), p. 9 Ratings, Contacts (Standard Load): 24 VDC, DC13 (inductive) 1.5 A, DC12 (resistive) 10 A; note 2: minimum applicable load 10 mA at 5 VDC; recorded 16 Nov 2026 (no link: farnell.com's terms not yet read)"
 				},
 				"minLoadMa": {
-					"url": "https://www.farnell.com/datasheets/202563.pdf",
-					"where": "p. 9 Ratings, Contacts (Standard Load): 24 VDC, DC13 (inductive) 1.5 A, DC12 (resistive) 10 A; note 2: minimum applicable load 10 mA at 5 VDC"
+					"url": "",
+					"where": "Omron A22E datasheet (sheet A22E), p. 9 Ratings, Contacts (Standard Load): 24 VDC, DC13 (inductive) 1.5 A, DC12 (resistive) 10 A; note 2: minimum applicable load 10 mA at 5 VDC; recorded 16 Nov 2026 (no link: farnell.com's terms not yet read)"
 				},
 				"minLoadV": {
-					"url": "https://www.farnell.com/datasheets/202563.pdf",
-					"where": "p. 9 Ratings, Contacts (Standard Load): 24 VDC, DC13 (inductive) 1.5 A, DC12 (resistive) 10 A; note 2: minimum applicable load 10 mA at 5 VDC"
+					"url": "",
+					"where": "Omron A22E datasheet (sheet A22E), p. 9 Ratings, Contacts (Standard Load): 24 VDC, DC13 (inductive) 1.5 A, DC12 (resistive) 10 A; note 2: minimum applicable load 10 mA at 5 VDC; recorded 16 Nov 2026 (no link: farnell.com's terms not yet read)"
 				},
 				"massG": {
 					"url": "https://www.lcsc.com/product-detail/C2726899.html",
@@ -2192,7 +2305,7 @@
 			"buy": [
 				{
 					"supplier": "The Pi Hut",
-					"url": "https://thepihut.com/products/towerpro-servo-motor-sg90-digital"
+					"heldHost": "thepihut.com"
 				}
 			]
 		},
@@ -2201,7 +2314,7 @@
 			"buy": [
 				{
 					"supplier": "The Pi Hut",
-					"url": "https://thepihut.com/products/towerpro-servo-motor-mg996r-metal-gear-180"
+					"heldHost": "thepihut.com"
 				}
 			],
 			"control": "pwm",
@@ -2408,40 +2521,40 @@
 			],
 			"source": {
 				"minV": {
-					"url": "https://aifitlab.com/collections/dsservo-motor/products/dsservo-ds3218-mg-servo-motor",
-					"where": "DSSERVO DS3218MG spec table"
+					"url": "",
+					"where": "unsourced: only AIFITLAB's page gave it (aifitlab.com's terms forbid a link); DSServo publishes no sheet found so far (it said: DSSERVO DS3218MG spec table)", "unsourced": true
 				},
 				"maxV": {
-					"url": "https://aifitlab.com/collections/dsservo-motor/products/dsservo-ds3218-mg-servo-motor",
-					"where": "DSSERVO DS3218MG spec table"
+					"url": "",
+					"where": "unsourced: only AIFITLAB's page gave it (aifitlab.com's terms forbid a link); DSServo publishes no sheet found so far (it said: DSSERVO DS3218MG spec table)", "unsourced": true
 				},
 				"stallNm": {
-					"url": "https://aifitlab.com/collections/dsservo-motor/products/dsservo-ds3218-mg-servo-motor",
-					"where": "derived: 19 @ 5 V, 21.5 @ 6.8 V kg·cm × 0.0980665 N·m per kg·cm (most listings; one reseller says 18 @ 5 V)"
+					"url": "",
+					"where": "unsourced: only AIFITLAB's page gave it (aifitlab.com's terms forbid a link); DSServo publishes no sheet found so far (it said: derived: 19 @ 5 V, 21.5 @ 6.8 V kg·cm × 0.0980665 N·m per kg·cm (most listings; one reseller says 18 @ 5 V))", "unsourced": true
 				},
 				"stallA": {
-					"url": "https://manuals.plus/asin/B07FMBBPD2",
-					"where": "one reseller's table only (1.8 A @ 5 V, 2.6 A @ 6.8 V), not confirmed elsewhere: an estimate"
+					"url": "",
+					"where": "unsourced: only a reseller's page gave it (manuals.plus's terms forbid a link); DSServo publishes no sheet found so far (it said: one reseller's table only (1.8 A @ 5 V, 2.6 A @ 6.8 V), not confirmed elsewhere: an estimate)", "unsourced": true
 				},
 				"secPer60": {
-					"url": "https://aifitlab.com/collections/dsservo-motor/products/dsservo-ds3218-mg-servo-motor",
-					"where": "DSSERVO DS3218MG spec table"
+					"url": "",
+					"where": "unsourced: only AIFITLAB's page gave it (aifitlab.com's terms forbid a link); DSServo publishes no sheet found so far (it said: DSSERVO DS3218MG spec table)", "unsourced": true
 				},
 				"rangeDeg": {
-					"url": "https://aifitlab.com/collections/dsservo-motor/products/dsservo-ds3218-mg-servo-motor",
-					"where": "DSSERVO DS3218MG spec table"
+					"url": "",
+					"where": "unsourced: only AIFITLAB's page gave it (aifitlab.com's terms forbid a link); DSServo publishes no sheet found so far (it said: DSSERVO DS3218MG spec table)", "unsourced": true
 				},
 				"pulseUs": {
-					"url": "https://aifitlab.com/collections/dsservo-motor/products/dsservo-ds3218-mg-servo-motor",
-					"where": "the 500–2500 µs range sellers list for the 180° version: an estimate"
+					"url": "",
+					"where": "unsourced: only AIFITLAB's page gave it (aifitlab.com's terms forbid a link); DSServo publishes no sheet found so far (it said: the 500–2500 µs range sellers list for the 180° version: an estimate)", "unsourced": true
 				},
 				"massG": {
-					"url": "https://aifitlab.com/collections/dsservo-motor/products/dsservo-ds3218-mg-servo-motor",
-					"where": "DSSERVO DS3218MG spec table"
+					"url": "",
+					"where": "unsourced: only AIFITLAB's page gave it (aifitlab.com's terms forbid a link); DSServo publishes no sheet found so far (it said: DSSERVO DS3218MG spec table)", "unsourced": true
 				},
 				"bodyMm": {
-					"url": "https://aifitlab.com/collections/dsservo-motor/products/dsservo-ds3218-mg-servo-motor",
-					"where": "DSSERVO DS3218MG spec table"
+					"url": "",
+					"where": "unsourced: only AIFITLAB's page gave it (aifitlab.com's terms forbid a link); DSServo publishes no sheet found so far (it said: DSSERVO DS3218MG spec table)", "unsourced": true
 				},
 				"earsMm": {
 					"url": "https://github.com/Laki4Ever79/bringup/blob/main/py/parts/motors.py",
@@ -2456,8 +2569,8 @@
 					"where": "as earsMm: an estimate"
 				},
 				"spline": {
-					"url": "https://aifitlab.com/collections/dsservo-motor/products/dsservo-ds3218-mg-servo-motor",
-					"where": "DSSERVO DS3218MG spec table"
+					"url": "",
+					"where": "unsourced: only AIFITLAB's page gave it (aifitlab.com's terms forbid a link); DSServo publishes no sheet found so far (it said: DSSERVO DS3218MG spec table)", "unsourced": true
 				}
 			}
 		},
@@ -2508,46 +2621,45 @@
 			"holeDiaMm": 2,
 			"spline": "25T",
 			"estimates": [
-				"minV",
 				"holesMm",
 				"holeDiaMm"
 			],
 			"source": {
 				"minV": {
-					"url": "https://www.dfrobot.com/product-2961.html",
-					"where": "DFRobot lists 6 V and 7.4 V ratings; the lowest rated voltage is not stated: an estimate"
+					"url": "https://www.feetechrc.com/74v-19-kgcm-plastic-case-metal-tooth-magnetic-code-double-axis-ttl-series-steering-gear.html",
+					"where": "Feetech's ST-3215-C001 page (7.4V 19KG.CM magnetic encoding servo STS3215), Parameter table: Operating Voltage Range: 6-7.4V; read 9 Dec 2026"
 				},
 				"maxV": {
-					"url": "https://www.mantech.co.za/datasheets/products/sts3215-200620a-1.pdf",
-					"where": "Feetech STS3215 (200620a) datasheet, page 1"
+					"url": "",
+					"where": "Feetech STS3215 sheet (dated 200620a), page 1; read 7 Dec 2026 (no link: mantech.co.za's terms forbid one)"
 				},
 				"stallNm": {
-					"url": "https://www.dfrobot.com/product-2961.html",
-					"where": "derived: 16.5 @ 6 V, 19.5 @ 7.4 V kg·cm × 0.0980665 N·m per kg·cm (DFRobot; Feetech sheet: 19.5 @ 7.4 V)"
+					"url": "",
+					"where": "Feetech STS3215 sheet (dated 200620a): Stall Torque 19.5 kg·cm @ 7.4 V (× 0.0980665 = 1.9123 N·m). The 6 V point, 16.5 kg·cm × 0.0980665 = 1.6181 N·m, is conservative, a shop figure: DFRobot, whose terms forbid a link. Feetech's page says 19.5@6V but its sheet 200620a puts 19.5 at 7.4V, and stall torque rises with voltage, so both can't hold: the lower figure is kept so a torque check never overrates the motor, lead-2's ruling 9 Dec 2026; read 7 Dec 2026 (no link: mantech.co.za's terms forbid one)"
 				},
 				"stallA": {
-					"url": "https://www.dfrobot.com/product-2961.html",
-					"where": "DFRobot ST3215 spec table (the same servo body and gearbox, 1:345)"
+					"url": "https://www.feetechrc.com/74v-19-kgcm-plastic-case-metal-tooth-magnetic-code-double-axis-ttl-series-steering-gear.html",
+					"where": "6 V point: Feetech's ST-3215-C001 page (7.4V 19KG.CM magnetic encoding servo STS3215), Parameter table: Stall current: 2000mA@6V; read 9 Dec 2026. The 7.4 V point (2.5 A) is unsourced: only DFRobot's ST3215 table gave it (its terms forbid a link)", "unsourced": true
 				},
 				"secPer60": {
-					"url": "https://www.dfrobot.com/product-2961.html",
-					"where": "DFRobot ST3215 spec table (the same servo body and gearbox, 1:345)"
+					"url": "https://www.feetechrc.com/74v-19-kgcm-plastic-case-metal-tooth-magnetic-code-double-axis-ttl-series-steering-gear.html",
+					"where": "6 V point: Feetech's ST-3215-C001 page (7.4V 19KG.CM magnetic encoding servo STS3215), Parameter table: No load speed: 0.238sec/60°@6V; read 9 Dec 2026. The 7.4 V point (0.192 s) is unsourced: only DFRobot's ST3215 table gave it (its terms forbid a link); Feetech's sheet gives 52 RPM @ 7.4 V, not a time per 60°", "unsourced": true
 				},
 				"rangeDeg": {
-					"url": "https://www.mantech.co.za/datasheets/products/sts3215-200620a-1.pdf",
-					"where": "Feetech datasheet: 360° absolute position, 4096 steps"
+					"url": "",
+					"where": "Feetech STS3215 sheet (dated 200620a): 360° absolute position, 4096 steps; read 7 Dec 2026 (no link: mantech.co.za's terms forbid one)"
 				},
 				"massG": {
-					"url": "https://www.dfrobot.com/product-2961.html",
-					"where": "DFRobot ST3215 spec table (the same servo body and gearbox, 1:345)"
+					"url": "https://www.feetechrc.com/74v-19-kgcm-plastic-case-metal-tooth-magnetic-code-double-axis-ttl-series-steering-gear.html",
+					"where": "Feetech's ST-3215-C001 page (7.4V 19KG.CM magnetic encoding servo STS3215), Parameter table: Weight: 55± 1g; read 9 Dec 2026"
 				},
 				"bodyMm": {
-					"url": "https://www.mantech.co.za/datasheets/products/sts3215-200620a-1.pdf",
-					"where": "Feetech STS3215 (200620a) datasheet, page 1"
+					"url": "",
+					"where": "Feetech STS3215 sheet (dated 200620a), page 1; read 7 Dec 2026 (no link: mantech.co.za's terms forbid one)"
 				},
 				"earsMm": {
-					"url": "https://www.mantech.co.za/datasheets/products/sts3215-200620a-1.pdf",
-					"where": "no ears: the body's length"
+					"url": "",
+					"where": "Feetech STS3215 sheet (dated 200620a), no ears: the body's length; read 7 Dec 2026 (no link: mantech.co.za's terms forbid one)"
 				},
 				"holesMm": {
 					"url": "https://github.com/TheRobotStudio/SO-ARM100",
@@ -2558,14 +2670,14 @@
 					"where": "as holesMm: an estimate"
 				},
 				"spline": {
-					"url": "https://www.dfrobot.com/product-2961.html",
-					"where": "DFRobot ST3215 spec table (the same servo body and gearbox, 1:345)"
+					"url": "https://www.feetechrc.com/74v-19-kgcm-plastic-case-metal-tooth-magnetic-code-double-axis-ttl-series-steering-gear.html",
+					"where": "Feetech's ST-3215-C001 page (7.4V 19KG.CM magnetic encoding servo STS3215), Parameter table: Horn gear spline: 25T; read 9 Dec 2026"
 				}
 			},
 			"buy": [
 				{
 					"supplier": "DFRobot",
-					"url": "https://www.dfrobot.com/product-2961.html"
+					"heldHost": "dfrobot.com"
 				}
 			]
 		}
@@ -2614,26 +2726,26 @@
 			"mains": "IEC C14 inlet: needs a C13 mains cable (not included)",
 			"source": {
 				"volts": {
-					"url": "https://thepihut.com/products/meanwell-12v-5a-60w-power-supply-gst60a12-p1j",
-					"where": "Title: Meanwell 12V 5A 60W Power Supply (GST60A12-P1J)"
+					"url": "https://www.meanwell.com/Upload/PDF/GST60A/GST60A-SPEC.PDF",
+					"where": "GST60A-SPEC (2026-04-03), read 7 Dec 2026: ORDER NO. GST60A12-P1J, DC VOLTAGE 12V"
 				},
 				"amps": {
-					"url": "https://thepihut.com/products/meanwell-12v-5a-60w-power-supply-gst60a12-p1j",
-					"where": "Title: 12V 5A 60W"
+					"url": "https://www.meanwell.com/Upload/PDF/GST60A/GST60A-SPEC.PDF",
+					"where": "GST60A-SPEC (2026-04-03), read 7 Dec 2026: GST60A12-P1J column, RATED CURRENT 5A"
 				},
 				"tolerancePct": {
 					"url": "https://www.meanwell.com/Upload/PDF/GST60A/GST60A-SPEC.PDF",
 					"where": "Specification, 12V column: VOLTAGE TOLERANCE ±3.0% (Note 4: includes set up tolerance, line regulation, load regulation)"
 				},
 				"plug": {
-					"url": "https://thepihut.com/products/meanwell-12v-5a-60w-power-supply-gst60a12-p1j",
-					"where": "Description: the output is a standard 2.1mm DC barrel jack with a centre-positive tip; the PSU does not come with a mains cable"
+					"url": "https://www.meanwell.com/Upload/PDF/GST60A/GST60A-SPEC.PDF",
+					"where": "GST60A-SPEC (2026-04-03), read 7 Dec 2026: DC output plug, Standard plug P1J: 5.5 mm OD, 2.1 mm ID, 11 ± 0.5 mm long, centre pin '+'"
 				}
 			},
 			"buy": [
 				{
 					"supplier": "The Pi Hut",
-					"url": "https://thepihut.com/products/meanwell-12v-5a-60w-power-supply-gst60a12-p1j",
+					"heldHost": "thepihut.com",
 					"packQty": 1,
 					"listing": { "maker": "Mean Well", "part": "GST60A12-P1J" }
 				}
@@ -2693,7 +2805,7 @@
 			"buy": [
 				{
 					"supplier": "DigiKey",
-					"url": "https://www.digikey.co.uk/en/products/detail/mean-well-usa-inc/GST160A24-R7B/7703602",
+					"heldHost": "digikey.co.uk",
 					"packQty": 1,
 					"listing": { "maker": "Mean Well", "part": "GST160A24-R7B" }
 				}
@@ -2777,16 +2889,15 @@
 			"buy": [
 				{
 					"supplier": "DigiKey",
-					"url": "https://www.digikey.co.uk/en/products/detail/mean-well-usa-inc/GST280A24-C6P/7703684",
+					"heldHost": "digikey.co.uk",
 					"packQty": 1,
 					"listing": { "maker": "Mean Well", "part": "GST280A24-C6P" }
 				},
 				{
 					"supplier": "Rapid Online",
-					"url": "https://www.rapidonline.com/mean-well-gst280a24-c6p-bench-psu-24v-dc-11-67a-280-08w-erp-compliant-05-0692",
+					"heldHost": "rapidonline.com",
 					"packQty": 1,
-					"listing": { "maker": "Mean Well", "part": "GST280A24-C6P" },
-					"listed": { "price": 86.28, "currency": "GBP", "checked": "2026-12-04", "note": "each, ex VAT", "stock": "backorder", "vat": "ex" }
+					"listing": { "maker": "Mean Well", "part": "GST280A24-C6P" }
 				},
 				{
 					"supplier": "Reichelt",
@@ -2808,9 +2919,10 @@
 			"amps": 14.6,
 			"tolerancePct": 1,
 			"terminals": "screw",
-			"plug": "screw terminals: +V/-V to the board's KF301 terminal; L, N and FG on the mains side",
+			"plug": "screw terminals: +V/-V to the board's screw terminal (the KF7620; the KF301's 16 A is under the 70 % margin for 14.6 A); L, N and FG on the mains side",
 			"mains": "screw terminals L/N/FG: wired by the builder from a fused, switched IEC C14 inlet, FG to earth; a 115/230 VAC switch on the supply (90-132 / 180-264 VAC)",
-			"source": { "volts": { "url": "https://www.meanwell.com/Upload/PDF/LRS-350/LRS-350-SPEC.PDF", "where": "LRS-350-SPEC 2025-09-12: DC VOLTAGE 24V, RATED CURRENT 14.6A, RATED POWER 350.4W" }, "tolerancePct": { "url": "https://www.meanwell.com/Upload/PDF/LRS-350/LRS-350-SPEC.PDF", "where": "same column: VOLTAGE TOLERANCE ±1.0%; DIMENSION 215*115*30mm; INPUT VOLTAGE RANGE 90~132VAC / 180~264VAC by switch" } },
+			"overloadPct": [110, 140],
+			"source": { "overloadPct": {"url": "https://datasheet.lcsc.com/datasheet/pdf/d3a0d2358e46df2981b02a02e4d0a269.pdf?productCode=C95189", "where": "Mean Well LRS-350-SPEC 2023-07-14 (the Chinese edition LCSC serves for C95189; Mean Well's own copy is under a path its robots file disallows), PROTECTION, OVERLOAD: 110 ~ 140% of rated output power; 3.3-36 V models hiccup mode, recovering by themselves once the fault is removed; Note 7: 150% peak load for up to 1 s on 12-48 V models; read 8 Dec 2026 (meanwell.com: no terms of use published, lead-6, 7 Dec 2026) (before the host refused automated reads)"}, "volts": { "url": "https://www.meanwell.com/Upload/PDF/LRS-350/LRS-350-SPEC.PDF", "where": "LRS-350-SPEC 2025-09-12: DC VOLTAGE 24V, RATED CURRENT 14.6A, RATED POWER 350.4W" }, "tolerancePct": { "url": "https://www.meanwell.com/Upload/PDF/LRS-350/LRS-350-SPEC.PDF", "where": "same column: VOLTAGE TOLERANCE ±1.0%; DIMENSION 215*115*30mm; INPUT VOLTAGE RANGE 90~132VAC / 180~264VAC by switch" } },
 			"buy": [
 				{
 					"supplier": "LCSC",
@@ -2866,21 +2978,22 @@
 					"supplier": "StepperOnline",
 					"url": "https://www.omc-stepperonline.com/nema-17-bipolar-45ncm-63-74oz-in-1-5a-42x42x39mm-4-wires-w-1m-cable-connector-17hs15-1504s1",
 					"packQty": 1,
-					"listing": { "maker": "StepperOnline", "part": "17HS15-1504S1" }
+					"listing": { "maker": "StepperOnline", "part": "17HS15-1504S1" },
+					"listed": { "price": 9.13, "currency": "USD", "checked": "2026-12-08", "note": "each; the China listing: in stock (42), ships from China, import charges are the buyer's; the page states no tax basis; read once by hand in a browser (BRI-172), price and tiers confirmed by lead-6 8 Dec 2026", "tiers": [{ "min": 1, "max": 4, "price": 9.13 }, { "min": 5, "max": 9, "price": 8.7 }, { "min": 10, "max": 49, "price": 8.31 }, { "min": 50, "max": 99, "price": 7.95 }, { "min": 100, "max": null, "price": 7.63 }] }
 				}
 			],
 			"source": {
 				"holeSpacingMm": {
-					"url": "https://static.maritex.eu/file/display/5sXxpHH1SP-JwnhJEZ0lhfX-xdYKZRi3/17HS19-2004S1_Full_Datasheet.pdf",
-					"where": "StepperOnline drawing A0842 (17HS19-2004S1, the same 17HS series face; the 17HS15-1504S1 page refuses automated reads): 31±0.2 between holes"
+					"url": "",
+					"where": "StepperOnline drawing A0842 for 17HS19-2004S1 (sheet A0842), 31±0.2 between holes; recorded 30 Nov 2026 (no link: maritex.eu's terms forbid one)"
 				},
 				"holeThreadMm": {
-					"url": "https://static.maritex.eu/file/display/5sXxpHH1SP-JwnhJEZ0lhfX-xdYKZRi3/17HS19-2004S1_Full_Datasheet.pdf",
-					"where": "same drawing: 4-M3"
+					"url": "",
+					"where": "StepperOnline drawing A0842 for 17HS19-2004S1 (sheet A0842), same drawing: 4-M3; recorded 30 Nov 2026 (no link: maritex.eu's terms forbid one)"
 				},
 				"pilotMm": {
-					"url": "https://static.maritex.eu/file/display/5sXxpHH1SP-JwnhJEZ0lhfX-xdYKZRi3/17HS19-2004S1_Full_Datasheet.pdf",
-					"where": "same drawing: pilot boss Ø22-0.05"
+					"url": "",
+					"where": "StepperOnline drawing A0842 for 17HS19-2004S1 (sheet A0842), same drawing: pilot boss Ø22-0.05; recorded 30 Nov 2026 (no link: maritex.eu's terms forbid one)"
 				},
 				"frameMm": {
 					"url": "https://www.omc-stepperonline.com/nema-17-bipolar-45ncm-63-74oz-in-1-5a-42x42x39mm-4-wires-w-1m-cable-connector-17hs15-1504s1",
@@ -2988,6 +3101,7 @@
 	"spindles": [
 		{
 			"mpn": "Genmitsu GS-775MR",
+			"orderSpec": "this exact part: SainSmart Genmitsu GS-775MR spindle. Check on the listing: 24 V, 20000 rpm, ER11 collet, a 43 mm body (the 3018 mill's clamp), the MR kit (motor with its noise suppression and collet holder)",
 			"volts": 24,
 			"noLoadRpm": 20000,
 			"collet": "ER11",
@@ -3002,39 +3116,39 @@
 			"buy": [
 				{
 					"supplier": "SainSmart",
-					"url": "https://www.sainsmart.com/products/genmitsu-gs-775m-20000rpm-775-cnc-spindle-motor-noise-suppression-compatible-with-3018-series",
+					"heldHost": "sainsmart.com",
 					"packQty": 1,
 					"listing": { "maker": "SainSmart", "part": "GS-775MR" }
 				}
 			],
 			"source": {
 				"volts": {
-					"url": "https://www.sainsmart.com/products/genmitsu-gs-775m-20000rpm-775-cnc-spindle-motor-noise-suppression-compatible-with-3018-series",
-					"where": "product page: DC 24 V"
+					"url": "",
+					"where": "SainSmart's page 'genmitsu-gs-775m-20000rpm-775-cnc-spindle-motor-noise-suppression-compatible-with-3018-series', product page: DC 24 V; recorded 26 Nov 2026 (no link: sainsmart.com's terms forbid one)"
 				},
 				"noLoadRpm": {
-					"url": "https://www.sainsmart.com/products/genmitsu-gs-775m-20000rpm-775-cnc-spindle-motor-noise-suppression-compatible-with-3018-series",
-					"where": "product page: speed 20000/min"
+					"url": "",
+					"where": "SainSmart's page 'genmitsu-gs-775m-20000rpm-775-cnc-spindle-motor-noise-suppression-compatible-with-3018-series', product page: speed 20000/min; recorded 26 Nov 2026 (no link: sainsmart.com's terms forbid one)"
 				},
 				"collet": {
-					"url": "https://www.sainsmart.com/products/genmitsu-gs-775m-20000rpm-775-cnc-spindle-motor-noise-suppression-compatible-with-3018-series",
-					"where": "product page: ER11 collet (5 mm)"
+					"url": "",
+					"where": "SainSmart's page 'genmitsu-gs-775m-20000rpm-775-cnc-spindle-motor-noise-suppression-compatible-with-3018-series', product page: ER11 collet (5 mm); recorded 26 Nov 2026 (no link: sainsmart.com's terms forbid one)"
 				},
 				"bodyDiaMm": {
-					"url": "https://www.sainsmart.com/products/genmitsu-gs-775m-24v-20-000-rpm-motor-noise-suppression",
-					"where": "motor-only page, specs: 43 x 68 mm (D x L)"
+					"url": "",
+					"where": "SainSmart's page 'genmitsu-gs-775m-24v-20-000-rpm-motor-noise-suppression', motor-only page, specs: 43 x 68 mm (D x L); recorded 26 Nov 2026 (no link: sainsmart.com's terms forbid one)"
 				},
 				"bodyLengthMm": {
-					"url": "https://www.sainsmart.com/products/genmitsu-gs-775m-24v-20-000-rpm-motor-noise-suppression",
-					"where": "motor-only page, specs: 43 x 68 mm (D x L)"
+					"url": "",
+					"where": "SainSmart's page 'genmitsu-gs-775m-24v-20-000-rpm-motor-noise-suppression', motor-only page, specs: 43 x 68 mm (D x L); recorded 26 Nov 2026 (no link: sainsmart.com's terms forbid one)"
 				},
 				"watts": {
-					"url": "https://www.sainsmart.com/products/genmitsu-gs-775m-20000rpm-775-cnc-spindle-motor-noise-suppression-compatible-with-3018-series",
-					"where": "estimate: no maker's power rating found (26 Nov 2026); third-party listings say 75 W"
+					"url": "",
+					"where": "unsourced estimate: no maker's power rating found (26 Nov 2026); third-party listings say 75 W", "unsourced": true
 				},
 				"amps": {
-					"url": "https://www.sainsmart.com/products/genmitsu-gs-775m-20000rpm-775-cnc-spindle-motor-noise-suppression-compatible-with-3018-series",
-					"where": "estimate: derived 75 W / 24 V = 3.1 A at rated load, no maker's current found"
+					"url": "",
+					"where": "unsourced estimate: derived 75 W / 24 V = 3.1 A at rated load; no maker's current found", "unsourced": true
 				}
 			},
 			"notes": "The maker states 24 V, 20000 rpm and ER11 only; power and current are estimates until a datasheet turns up.",
@@ -3192,41 +3306,48 @@
 			"thermistor": "Semitec 104NT",
 			"buy": [
 				{
-					"supplier": "E3D",
-					"url": "https://e3d-online.com/products/v6-all-metal-hotend",
+					"supplier": "3DJake",
+					"url": "https://www.3djake.com/e3d/v6-all-metal-hotend-direct-drive-175-mm",
 					"packQty": 1,
-					"listed": { "price": 53.25, "currency": "GBP", "checked": "2026-11-30", "note": "kit, regular price; sold out on 30 Nov 2026" },
+					"listing": { "maker": "E3D", "part": "V6 All-Metal HotEnd 1.75mm 24V" },
+					"listed": { "price": 78.99, "currency": "EUR", "checked": "2026-12-07", "note": "each, V6 All-Metal Hotend Direct Drive 1.75 mm 24V (3DJake item E3D-V6-175-24V, maker no. V6-175-24V), in stock, incl. Austrian VAT", "vat": "inc" }
+				},
+				{
+					"supplier": "E3D",
+					"heldHost": "e3d-online.com",
+					"packQty": 1,
 					"listing": { "maker": "E3D", "part": "V6 All-Metal HotEnd 1.75mm 24V" }
 				}
 			],
 			"source": {
 				"volts": {
-					"url": "https://e3d-online.com/products/v6-all-metal-hotend",
-					"where": "Input type options \"24V Bowden\" / \"24V Direct Drive\""
+					"url": "",
+					"where": "E3D's page 'v6-all-metal-hotend', Input type options \"24V Bowden\" / \"24V Direct Drive\"; recorded 30 Nov 2026 (no link: e3d-online.com's terms forbid one)"
 				},
 				"heaterW": {
-					"url": "https://e3d-online.com/pages/e3d-classics-support-v6-hotend",
-					"where": "Product Specifications > Electrical Specifications: \"Nominal heater power: 30W\""
+					"url": "",
+					"where": "E3D's page 'e3d-classics-support-v6-hotend', Product Specifications > Electrical Specifications: \"Nominal heater power: 30W\"; recorded 30 Nov 2026 (no link: e3d-online.com's terms forbid one)"
 				},
 				"maxC": {
-					"url": "https://e3d-online.com/pages/e3d-classics-support-v6-hotend",
-					"where": "Summary: \"Maximum rated temperature: 300°C (upgradeable to 500°C)\"; product page \"Maximum temperature: 300ºC\""
+					"url": "",
+					"where": "E3D's page 'e3d-classics-support-v6-hotend', Summary: \"Maximum rated temperature: 300°C (upgradeable to 500°C)\"; product page \"Maximum temperature: 300ºC\"; recorded 30 Nov 2026 (no link: e3d-online.com's terms forbid one)"
 				},
 				"filamentMm": {
-					"url": "https://e3d-online.com/products/v6-all-metal-hotend",
-					"where": "Product title \"V6 1.75mm All-Metal HotEnd\""
+					"url": "",
+					"where": "E3D's page 'v6-all-metal-hotend', Product title \"V6 1.75mm All-Metal HotEnd\"; recorded 30 Nov 2026 (no link: e3d-online.com's terms forbid one)"
 				},
 				"thermistor": {
-					"url": "https://e3d-online.com/products/thermistor-cartridge",
-					"where": "\"Cartridge type thermistors use a Semitec 104NT thermistor.\" (V6 support page component list: \"1x Thermistor cartridge\")"
+					"url": "",
+					"where": "E3D's page 'thermistor-cartridge', \"Cartridge type thermistors use a Semitec 104NT thermistor.\" (V6 support page component list: \"1x Thermistor cartridge\"); recorded 30 Nov 2026 (no link: e3d-online.com's terms forbid one)"
 				}
 			},
-			"notes": "V6 product page is SOLD OUT (both 24V variants unavailable). Alternative: E3D Revo (Revo Six is a V6 drop-in): 40W 24V HeaterCore, \"Temperature sensor type: Thermistor, Semitec 104NT-4-R025H42G\", \"Max Printing Temperature: 300°C\", initial resistance 14.4 ohm at 23C, Molex Micro-Fit 3.0 connectors (https://e3d-online.com/pages/revo-support-40w-104nt-heatercore). Revo Six product page/price not fetched. Kit contents of the V6 not listed on the product page.",
+			"notes": "V6 product page is SOLD OUT (both 24V variants unavailable). Alternative: E3D Revo (Revo Six is a V6 drop-in): 40W 24V HeaterCore, \"Temperature sensor type: Thermistor, Semitec 104NT-4-R025H42G\", \"Max Printing Temperature: 300°C\", initial resistance 14.4 ohm at 23C, Molex Micro-Fit 3.0 connectors. Revo Six product page/price not fetched. Kit contents of the V6 not listed on the product page.",
 			"maker": "E3D",
 			"part": "V6 All-Metal HotEnd 1.75mm 24V"
 		},
 		{
 			"mpn": "Prusa MK52 magnetic heatbed 24V",
+			"orderSpec": "this exact part: Prusa Research MK52 magnetic heatbed 24V (the assembly). Check on the listing: 24 V, the MK52 (not the MK2.5's MK42), 254 x 264.4 mm, made for the MK3/MK3S/MK3S+",
 			"kind": "heated-bed",
 			"volts": 24,
 			"amps": 6.25,
@@ -3239,32 +3360,31 @@
 			"buy": [
 				{
 					"supplier": "Prusa Research",
-					"url": "https://www.prusa3d.com/product/magnetic-heatbed-mk52-24v-assembly/",
+					"heldHost": "prusa3d.com",
 					"packQty": 1,
-					"listing": { "maker": "Prusa Research", "part": "MK52 24V (assembly)" },
-					"listed": { "price": 109.99, "currency": "USD", "checked": "2026-12-04", "note": "each, Prusa's localized USD price (JSON-LD and gePricing; the $98.60 shown is its base price without VAT)" }
+					"listing": { "maker": "Prusa Research", "part": "MK52 24V (assembly)" }
 				}
 			],
 			"source": {
 				"volts": {
-					"url": "https://www.prusa3d.com/de/produkt/magnetic-heatbed-mk52-24v-assembly/",
-					"where": "Technische Daten: \"Spannung: 24V\""
+					"url": "",
+					"where": "Prusa Research's page 'magnetic-heatbed-mk52-24v-assembly', Technische Daten: \"Spannung: 24V\"; recorded 30 Nov 2026 (no link: prusa3d.com's terms forbid one)"
 				},
 				"amps": {
-					"url": "https://www.prusa3d.com/de/produkt/magnetic-heatbed-mk52-24v-assembly/",
-					"where": "Technische Daten: \"Strom: 6,25A\""
+					"url": "",
+					"where": "Prusa Research's page 'magnetic-heatbed-mk52-24v-assembly', Technische Daten: \"Strom: 6,25A\"; recorded 30 Nov 2026 (no link: prusa3d.com's terms forbid one)"
 				},
 				"watts": {
-					"url": "https://www.prusa3d.com/de/produkt/magnetic-heatbed-mk52-24v-assembly/",
-					"where": "NOT on page: computed 24 V x 6.25 A = 150 W"
+					"url": "",
+					"where": "Prusa Research's page 'magnetic-heatbed-mk52-24v-assembly', NOT on page: computed 24 V x 6.25 A = 150 W; recorded 30 Nov 2026 (no link: prusa3d.com's terms forbid one)"
 				},
 				"sizeMm": {
-					"url": "https://www.prusa3d.com/de/produkt/magnetic-heatbed-mk52-24v-assembly/",
-					"where": "Technische Daten: \"Breite: 254 mm\""
+					"url": "",
+					"where": "Prusa Research's page 'magnetic-heatbed-mk52-24v-assembly', Technische Daten: \"Breite: 254 mm\"; recorded 30 Nov 2026 (no link: prusa3d.com's terms forbid one)"
 				},
 				"maxC": {
-					"url": "https://www.prusa3d.com/de/produkt/magnetic-heatbed-mk52-24v-assembly/",
-					"where": "Technische Daten: \"Maximale Betriebstemperatur: 120°C\""
+					"url": "",
+					"where": "Prusa Research's page 'magnetic-heatbed-mk52-24v-assembly', Technische Daten: \"Maximale Betriebstemperatur: 120°C\"; recorded 30 Nov 2026 (no link: prusa3d.com's terms forbid one)"
 				}
 			},
 			"notes": "Bigger than the 220x220 target (254 x 264.4 mm PCB). Thermistor is included pre-mounted (\"bereits montiert\") but its type is NOT named on the page. Wattage NOT on the page; 150 W is V x I. Includes power cable, textile sleeve, cable cover, screws/nuts. In stock, 4-7 working days prep. Closer-size alternative: Ooznest clearance silicone heater 200x200 mm 24V 6.65A 160W, max 260C, 3M adhesive, but its thermistor type is not stated and the variant price is unclear (page shows GBP 22.38 for the selected variant). No Keenovo/E3D 220x220 24V bed was fetched.",
@@ -3281,32 +3401,32 @@
 			"buy": [
 				{
 					"supplier": "DigiKey",
-					"url": "https://www.digikey.at/en/products/detail/semitec-usa-corp/104NT-4-R025H42G/16578975",
+					"heldHost": "digikey.at",
 					"packQty": 1,
-					"listing": { "maker": "Semitec", "part": "104NT-4-R025H42G" },
-					"listed": { "price": 0.81, "currency": "EUR", "checked": "2026-12-04", "note": "each, ex VAT", "tiers": [{ "min": 1, "max": 4, "price": 0.81 }, { "min": 5, "max": 9, "price": 0.71 }, { "min": 10, "max": 24, "price": 0.675 }, { "min": 25, "max": 49, "price": 0.6308 }, { "min": 50, "max": 99, "price": 0.6016 }, { "min": 100, "max": 499, "price": 0.5745 }, { "min": 500, "max": 999, "price": 0.52026 }, { "min": 1000, "max": 4999, "price": 0.50011 }, { "min": 5000, "max": null, "price": 0.45956 }], "vat": "ex" }
+					"listing": { "maker": "Semitec", "part": "104NT-4-R025H42G" }
 				}
 			],
 			"source": {
 				"r25Ohm": {
-					"url": "https://www.digikey.at/en/products/detail/semitec-usa-corp/104NT-4-R025H42G/16578975",
-					"where": "Product attributes: Resistance @ 25°C 100k ohms"
+					"url": "",
+					"where": "Semitec NT thermistor sheet (sheet P18): 104NT-4-R025H42G, R25 100 kΩ; read 7 Dec 2026 (no link: semitec-global.com's terms forbid one)"
 				},
 				"betaK": {
-					"url": "https://www.digikey.at/en/products/detail/semitec-usa-corp/104NT-4-R025H42G/16578975",
-					"where": "Product attributes: B25/85 4267K"
+					"url": "",
+					"where": "Semitec NT thermistor sheet (sheet P18): 104NT-4-R025H42G, B25/85 4267 K ± 2%; read 7 Dec 2026 (no link: semitec-global.com's terms forbid one)"
 				},
 				"maxC": {
-					"url": "https://www.digikey.at/en/products/detail/semitec-usa-corp/104NT-4-R025H42G/16578975",
-					"where": "Operating Temperature \"-50°C ~ 300°C\""
+					"url": "",
+					"where": "Semitec NT thermistor sheet (sheet P18): operating range -50 to 300 °C (dry heat test 1000 hours at 300 °C); read 7 Dec 2026 (no link: semitec-global.com's terms forbid one)"
 				}
 			},
-			"notes": "This is NOT a beta-3950 part: Semitec 104NT/104GT have B25/85 = 4267 K. Use firmware table 'ATC Semitec 104NT-4-R025H42G' (Klipper) / Marlin type 5 (104GT-2), per https://e3d-online.com/pages/revo-support-40w-104nt-heatercore. Tolerance conflict on DigiKey: description says \"NTC THERMISTORS 100KOHM 3% GLASS\" but the attribute says ±1%; the 'H' code in the part number implies ±3%. Datasheet: https://www.semitec-global.com/uploads/2022/01/P18-NT-Thermistor.pdf (not fetched). A generic '3950' 100k thermistor from a reputable shop was not found/fetched.",
+			"notes": "This is NOT a beta-3950 part: Semitec 104NT/104GT have B25/85 = 4267 K. Use firmware table 'ATC Semitec 104NT-4-R025H42G' (Klipper) / Marlin type 5 (104GT-2), per Tolerance conflict on DigiKey: description says \"NTC THERMISTORS 100KOHM 3% GLASS\" but the attribute says ±1%; the 'H' code in the part number implies ±3%. Datasheet: (not fetched). A generic '3950' 100k thermistor from a reputable shop was not found/fetched.",
 			"maker": "Semitec",
 			"part": "104NT-4-R025H42G"
 		},
 		{
 			"mpn": "NMB 04010SS-24N-AT-00 40x40x10 24V fan",
+			"orderSpec": "this exact part: NMB 04010SS-24N-AT-00. Check on the listing: the full number with the -24N-AT-00 suffix (24 V, 40 x 40 x 10 mm, sleeve bearing); NMB states a long factory lead time, so check stock",
 			"kind": "fan-axial",
 			"sizeMm": [
 				40,
@@ -3314,36 +3434,36 @@
 				10
 			],
 			"volts": 24,
-			"amps": 0.046,
+			"amps": 0.05,
 			"buy": [
 				{
 					"supplier": "DigiKey",
-					"url": "https://www.digikey.at/en/products/detail/nmb-technologies-corporation/04010SS-24N-AT-00/6204931",
+					"heldHost": "digikey.at",
 					"packQty": 1,
-					"listing": { "maker": "NMB", "part": "04010SS-24N-AT-00" },
-					"listed": { "price": 6.88, "currency": "EUR", "checked": "2026-12-04", "note": "each, ex VAT", "tiers": [{ "min": 1, "max": 9, "price": 6.88 }, { "min": 10, "max": 24, "price": 5.599 }, { "min": 25, "max": 49, "price": 5.1132 }, { "min": 50, "max": 99, "price": 4.7632 }, { "min": 100, "max": 499, "price": 4.6935 }, { "min": 500, "max": null, "price": 4.42784 }], "vat": "ex" }
+					"listing": { "maker": "NMB", "part": "04010SS-24N-AT-00" }
 				}
 			],
 			"source": {
 				"sizeMm": {
-					"url": "https://www.digikey.at/en/products/detail/nmb-technologies-corporation/04010SS-24N-AT-00/6204931",
-					"where": "\"Fan Tubeaxial 24VDC Square - 40mm L x 40mm H Sleeve 6.7 CFM\"; 10 mm depth from DigiKey short description \"FAN AXIAL 40X10MM 24VDC WIRE\""
+					"url": "",
+					"where": "MinebeaMitsumi 04010SS sheet (dated 2023/12/27): Outline 40.0 ±0.5 mm square; 10 mm deep per the series code 04010 (40 × 40 × 10); read 7 Dec 2026 (no link: minebeamitsumi.com's terms forbid one)"
 				},
 				"volts": {
-					"url": "https://www.digikey.at/en/products/detail/nmb-technologies-corporation/04010SS-24N-AT-00/6204931",
-					"where": "Voltage - Rated \"24VDC\""
+					"url": "",
+					"where": "MinebeaMitsumi 04010SS sheet (dated 2023/12/27): 04010SS-24N-AA-00, rated 24 V (20.0 to 26.4 V); the -AT-00 adds the tach lead; read 7 Dec 2026 (no link: minebeamitsumi.com's terms forbid one)"
 				},
 				"amps": {
-					"url": "https://www.digikey.at/en/products/detail/nmb-technologies-corporation/04010SS-24N-AT-00/6204931",
-					"where": "Current - Rated \"0.046A\""
+					"url": "",
+					"where": "MinebeaMitsumi 04010SS sheet (dated 2023/12/27): 04010SS-24N-AA-00, rated current 0.05 A (1.10 W); the -AT-00 adds the tach lead. A distributor's listing said 0.046 A: the maker's figure is kept; read 7 Dec 2026 (no link: minebeamitsumi.com's terms forbid one)"
 				}
 			},
-			"notes": "Hotend heatsink fan. NMB 4010: sleeve bearing, 3-wire leads with tach, static pressure 47.3 Pa; datasheet https://mm.digikey.com/Volume0/opasdata/d220001/medias/docus/2316/04010SS_Sleeve.pdf. Mechatronics blower: ball bearing, 2-wire leads, datasheet https://www.mechatronics.com/pdf/B5015.pdf. The blower body is 51x51 mm, not the hobby '5015' 50x50 footprint, so a printed duct for a generic 5015 may not fit; check the datasheet outline. Sunon/GDStime/Delta 24V parts were not found on fetchable distributor pages (Sunon 40x10 parts on DigiKey are 5V; LCSC page for a Sunon 24V 4010 returned 'Part not found').",
+			"notes": "Hotend heatsink fan. NMB 4010: sleeve bearing, 3-wire leads with tach, static pressure 47.3 Pa; datasheet Mechatronics blower: ball bearing, 2-wire leads, datasheet The blower body is 51x51 mm, not the hobby '5015' 50x50 footprint, so a printed duct for a generic 5015 may not fit; check the datasheet outline. Sunon/GDStime/Delta 24V parts were not found on fetchable distributor pages (Sunon 40x10 parts on DigiKey are 5V; LCSC page for a Sunon 24V 4010 returned 'Part not found').",
 			"maker": "NMB",
 			"part": "04010SS-24N-AT-00"
 		},
 		{
 			"mpn": "Mechatronics B5015E24B-BSR 51x51x15 24V blower",
+			"orderSpec": "this exact part: Mechatronics B5015E24B-BSR. Check on the listing: the full number (B5015E = the 5 CFM model, 24 = 24 V, B = ball bearing), 51 x 51 x 15 mm",
 			"kind": "fan-blower",
 			"sizeMm": [
 				51,
@@ -3355,27 +3475,26 @@
 			"buy": [
 				{
 					"supplier": "DigiKey",
-					"url": "https://www.digikey.fi/en/products/detail/mechatronics-fan-group/B5015E24B-BSR/5209731",
+					"heldHost": "digikey.fi",
 					"packQty": 1,
-					"listing": { "maker": "Mechatronics", "part": "B5015E24B-BSR" },
-					"listed": { "price": 10.74, "currency": "EUR", "checked": "2026-12-04", "note": "each, ex VAT", "tiers": [{ "min": 1, "max": 9, "price": 10.74 }, { "min": 10, "max": 24, "price": 8.861 }, { "min": 25, "max": 49, "price": 8.138 }, { "min": 50, "max": 99, "price": 7.6134 }, { "min": 100, "max": 299, "price": 7.1136 }, { "min": 300, "max": null, "price": 6.46247 }], "vat": "ex" }
+					"listing": { "maker": "Mechatronics", "part": "B5015E24B-BSR" }
 				}
 			],
 			"source": {
 				"sizeMm": {
-					"url": "https://www.digikey.fi/en/products/detail/mechatronics-fan-group/B5015E24B-BSR/5209731",
-					"where": "\"Square/Rounded - 51mm L x 51mm H\"; Width \"15.70mm\""
+					"url": "https://www.mechatronics.com/pdf/B5015.pdf",
+					"where": "Mechatronics B5015 sheet (sheet B5015): 51 ±0.5 × 51 ±0.5 mm, 15.7 ±0.3 mm deep ('51 x 51 x 15 mm'); read 7 Dec 2026 (linked since mechatronics.com read silent, 8 Dec 2026)"
 				},
 				"volts": {
-					"url": "https://www.digikey.fi/en/products/detail/mechatronics-fan-group/B5015E24B-BSR/5209731",
-					"where": "Voltage - Rated \"24VDC\""
+					"url": "https://www.mechatronics.com/pdf/B5015.pdf",
+					"where": "Mechatronics B5015 sheet (sheet B5015): B5015E rated 12/24 V; read 7 Dec 2026 (linked since mechatronics.com read silent, 8 Dec 2026)"
 				},
 				"amps": {
-					"url": "https://www.digikey.fi/en/products/detail/mechatronics-fan-group/B5015E24B-BSR/5209731",
-					"where": "Current - Rated \"0.180A\""
+					"url": "https://www.mechatronics.com/pdf/B5015.pdf",
+					"where": "Mechatronics B5015 sheet (sheet B5015): B5015E current 180 mA at 24 V; read 7 Dec 2026 (linked since mechatronics.com read silent, 8 Dec 2026)"
 				}
 			},
-			"notes": "Part-cooling blower. NMB 4010: sleeve bearing, 3-wire leads with tach, static pressure 47.3 Pa; datasheet https://mm.digikey.com/Volume0/opasdata/d220001/medias/docus/2316/04010SS_Sleeve.pdf. Mechatronics blower: ball bearing, 2-wire leads, datasheet https://www.mechatronics.com/pdf/B5015.pdf. The blower body is 51x51 mm, not the hobby '5015' 50x50 footprint, so a printed duct for a generic 5015 may not fit; check the datasheet outline. Sunon/GDStime/Delta 24V parts were not found on fetchable distributor pages (Sunon 40x10 parts on DigiKey are 5V; LCSC page for a Sunon 24V 4010 returned 'Part not found').",
+			"notes": "Part-cooling blower. NMB 4010: sleeve bearing, 3-wire leads with tach, static pressure 47.3 Pa; datasheet Mechatronics blower: ball bearing, 2-wire leads, datasheet The blower body is 51x51 mm, not the hobby '5015' 50x50 footprint, so a printed duct for a generic 5015 may not fit; check the datasheet outline. Sunon/GDStime/Delta 24V parts were not found on fetchable distributor pages (Sunon 40x10 parts on DigiKey are 5V; LCSC page for a Sunon 24V 4010 returned 'Part not found').",
 			"maker": "Mechatronics",
 			"part": "B5015E24B-BSR"
 		},
@@ -3397,31 +3516,31 @@
 				},
 				{
 					"supplier": "E3D",
-					"url": "https://e3d-online.com/products/revo-six",
+					"heldHost": "e3d-online.com",
 					"packQty": 1,
 					"listing": { "maker": "E3D", "part": "Revo Six 24V 40W" }
 				}
 			],
 			"source": {
 				"volts": {
-					"url": "https://e3d-online.com/pages/revo-support-40w-104nt-heatercore",
-					"where": "40W 24V HeaterCore"
+					"url": "",
+					"where": "E3D's page 'revo-support-40w-104nt-heatercore', 40W 24V HeaterCore; recorded 30 Nov 2026 (no link: e3d-online.com's terms forbid one)"
 				},
 				"heaterW": {
-					"url": "https://e3d-online.com/pages/revo-support-40w-104nt-heatercore",
-					"where": "40W 24V HeaterCore"
+					"url": "",
+					"where": "E3D's page 'revo-support-40w-104nt-heatercore', 40W 24V HeaterCore; recorded 30 Nov 2026 (no link: e3d-online.com's terms forbid one)"
 				},
 				"maxC": {
-					"url": "https://e3d-online.com/pages/revo-support-40w-104nt-heatercore",
-					"where": "\"Max Printing Temperature: 300°C\""
+					"url": "",
+					"where": "E3D's page 'revo-support-40w-104nt-heatercore', \"Max Printing Temperature: 300°C\"; recorded 30 Nov 2026 (no link: e3d-online.com's terms forbid one)"
 				},
 				"thermistor": {
-					"url": "https://e3d-online.com/pages/revo-support-40w-104nt-heatercore",
-					"where": "\"Temperature sensor type: Thermistor, Semitec 104NT-4-R025H42G\""
+					"url": "",
+					"where": "E3D's page 'revo-support-40w-104nt-heatercore', \"Temperature sensor type: Thermistor, Semitec 104NT-4-R025H42G\"; recorded 30 Nov 2026 (no link: e3d-online.com's terms forbid one)"
 				},
 				"filamentMm": {
-					"url": "https://e3d-online.com/products/revo-six",
-					"where": "product page (Revo Six, a V6 drop-in for 1.75 mm filament), fetched 30 Nov 2026"
+					"url": "",
+					"where": "E3D's page 'revo-six', product page (Revo Six, a V6 drop-in for 1.75 mm filament), fetched 30 Nov 2026; read 30 Nov 2026 (no link: e3d-online.com's terms forbid one)"
 				}
 			},
 			"notes": "A V6 drop-in: Revo nozzles (not V6's) and a HeaterCore on a Molex Micro-Fit 3.0 plug; its thermistor is the same Semitec 104NT-4 (Marlin table 5). The product page publishes no price or stock data (checked 30 Nov 2026).",
@@ -3440,14 +3559,20 @@
 			"buy": [
 				{
 					"supplier": "MatterHackers",
-					"url": "https://www.matterhackers.com/store/l/bondtech-bmg-extruder/sk/M88WAUL2",
+					"heldHost": "matterhackers.com",
+					"packQty": 1,
+					"listing": { "maker": "Bondtech", "part": "BMG Extruder 1.75mm" }
+				},
+				{
+					"supplier": "Bondtech",
+					"url": "https://www.bondtech.se/product/bmg-extruder/",
 					"packQty": 1,
 					"listing": { "maker": "Bondtech", "part": "BMG Extruder 1.75mm" },
-					"listed": { "price": 80, "currency": "USD", "checked": "2026-12-04", "note": "each; no motor included (inferred from the listing)", "vat": "ex" }
+					"listed": { "price": 80, "currency": "USD", "checked": "2026-12-08", "note": "each, the standard (not mirrored) version, SKU EXT-BMG, EAN 7350011410309, sold without motor; the maker's own store, prices shown excl. tax (the shop's settings: prices_include_tax no, tax display excl); USD is the store's base currency (exchange rate from base 1; it also sells in EUR and SEK); tax depends on the buyer's country (the shop geolocates and calculates taxes): read from a non-EU address; 'In stock (can be backordered)'", "vat": "ex" }
 				}
 			],
-			"notes": "Dual-drive geared extruder, 3:1, for a NEMA 17 with a 5 mm shaft, 1.75 mm filament, 75 g, 415 E-steps/mm (the listing). MatterHackers' SKU M88WAUL2; Bondtech's own part number isn't on the page (checked 4 Dec 2026).",
-			"source": { "part": { "url": "https://www.matterhackers.com/store/l/bondtech-bmg-extruder/sk/M88WAUL2", "where": "product page: 'Bondtech BMG Extruder - 1.75mm', $80.00, InStock; 'Filament Diameter: 1.75mm Compatible Motor: Nema 17 ... Shaft Diameter: 5mm Gear Ratio: 3:1' (4 Dec 2026)" } }
+			"notes": "Dual-drive geared extruder. Bondtech's own page (read 8 Dec 2026, SKU EXT-BMG): 3:1 gearing, fits NEMA 17 motors, 1.75 mm filament only, 75 g without motor, E-step value 415. The 5 mm motor shaft is from MatterHackers' listing (SKU M88WAUL2, its terms forbid a link), not stated on Bondtech's page.",
+			"source": { "part": { "url": "https://www.bondtech.se/product/bmg-extruder/", "where": "Bondtech's own product page (read 8 Dec 2026, one read; terms silent, lead-6 7 Dec)" } }
 		}
 	],
 	"mains": [
@@ -3482,12 +3607,12 @@
 		}
 	],
 	"thermalCutoffs": [
-		{"mpn": "Cantherm SDF DF100S", "tripC": 100, "holdC": 78, "ratedA": 10, "ratedAcV": 250, "ratedDcV": null, "bodyMm": [10.5, 4.0], "source": {"trip": {"url": "https://datasheet.lcsc.com/datasheet/pdf/830bf4ff30e2c7126668d71e1be210ab.pdf?productCode=C17479167", "where": "Cantherm SDF datasheet (2016/June) p.3 table: DF100S Tf 100 °C, Th 78 °C; Tf tolerance +0/-5 °C"}, "rating": {"url": "https://datasheet.lcsc.com/datasheet/pdf/830bf4ff30e2c7126668d71e1be210ab.pdf?productCode=C17479167", "where": "p.3 Rated Voltage & Current Max.: UL/cUL 250V/10A, VDE 250V/15A; no DC rating given"}, "lcsc": {"url": "https://www.lcsc.com/product-detail/C17423043.html", "where": "LCSC C17423043: SDF DF100S, 10A"}}, "buy": [{"supplier": "LCSC", "url": "https://www.lcsc.com/product-detail/C17423043.html"}]},
-		{"mpn": "Cantherm SDF DF119S", "tripC": 119, "holdC": 95, "ratedA": 10, "ratedAcV": 250, "ratedDcV": null, "bodyMm": [10.5, 4.0], "source": {"trip": {"url": "https://datasheet.lcsc.com/datasheet/pdf/830bf4ff30e2c7126668d71e1be210ab.pdf?productCode=C17479167", "where": "Cantherm SDF datasheet (2016/June) p.3 table: DF119S Tf 119 °C, Th 95 °C; Tf tolerance +0/-5 °C"}, "rating": {"url": "https://datasheet.lcsc.com/datasheet/pdf/830bf4ff30e2c7126668d71e1be210ab.pdf?productCode=C17479167", "where": "p.3 Rated Voltage & Current Max.: UL/cUL 250V/10A, VDE 250V/15A; no DC rating given"}, "lcsc": {"url": "https://www.lcsc.com/product-detail/C17680384.html", "where": "LCSC C17680384: SDF DF119S, 10A"}}, "buy": [{"supplier": "LCSC", "url": "https://www.lcsc.com/product-detail/C17680384.html"}]},
-		{"mpn": "Cantherm SDF DF128S", "tripC": 128, "holdC": 106, "ratedA": 10, "ratedAcV": 250, "ratedDcV": null, "bodyMm": [10.5, 4.0], "source": {"trip": {"url": "https://datasheet.lcsc.com/datasheet/pdf/830bf4ff30e2c7126668d71e1be210ab.pdf?productCode=C17479167", "where": "Cantherm SDF datasheet (2016/June) p.3 table: DF128S Tf 128 °C, Th 106 °C; Tf tolerance +0/-5 °C"}, "rating": {"url": "https://datasheet.lcsc.com/datasheet/pdf/830bf4ff30e2c7126668d71e1be210ab.pdf?productCode=C17479167", "where": "p.3 Rated Voltage & Current Max.: UL/cUL 250V/10A, VDE 250V/15A; no DC rating given"}, "lcsc": {"url": "https://www.lcsc.com/product-detail/C17314340.html", "where": "LCSC C17314340: SDF DF128S, 10A"}}, "buy": [{"supplier": "LCSC", "url": "https://www.lcsc.com/product-detail/C17314340.html"}]},
-		{"mpn": "Cantherm SDF DF144S", "tripC": 144, "holdC": 120, "ratedA": 15, "ratedAcV": 250, "ratedDcV": null, "bodyMm": [10.5, 4.0], "source": {"trip": {"url": "https://datasheet.lcsc.com/datasheet/pdf/830bf4ff30e2c7126668d71e1be210ab.pdf?productCode=C17479167", "where": "Cantherm SDF datasheet (2016/June) p.3 table: DF144S Tf 144 °C, Th 120 °C; Tf tolerance +0/-5 °C"}, "rating": {"url": "https://datasheet.lcsc.com/datasheet/pdf/830bf4ff30e2c7126668d71e1be210ab.pdf?productCode=C17479167", "where": "p.3 Rated Voltage & Current Max.: UL/cUL 250V/10A, VDE 250V/15A; no DC rating given"}, "lcsc": {"url": "https://www.lcsc.com/product-detail/C17244985.html", "where": "LCSC C17244985: SDF DF144S, 15A"}}, "buy": [{"supplier": "LCSC", "url": "https://www.lcsc.com/product-detail/C17244985.html"}]},
-		{"mpn": "Cantherm SDF DF152S", "tripC": 152, "holdC": 128, "ratedA": 15, "ratedAcV": 250, "ratedDcV": null, "bodyMm": [10.5, 4.0], "source": {"trip": {"url": "https://datasheet.lcsc.com/datasheet/pdf/830bf4ff30e2c7126668d71e1be210ab.pdf?productCode=C17479167", "where": "Cantherm SDF datasheet (2016/June) p.3 table: DF152S Tf 152 °C, Th 128 °C; Tf tolerance +0/-5 °C"}, "rating": {"url": "https://datasheet.lcsc.com/datasheet/pdf/830bf4ff30e2c7126668d71e1be210ab.pdf?productCode=C17479167", "where": "p.3 Rated Voltage & Current Max.: UL/cUL 250V/10A, VDE 250V/15A; no DC rating given"}, "lcsc": {"url": "https://www.lcsc.com/product-detail/C17479167.html", "where": "LCSC C17479167: SDF DF152S, 15A"}}, "buy": [{"supplier": "LCSC", "url": "https://www.lcsc.com/product-detail/C17479167.html"}]},
-		{"mpn": "SETfuse U2 115C", "tripC": 115, "holdC": 85, "ratedA": 10, "ratedAcV": 250, "ratedDcV": 60, "bodyMm": [14.0, 4.0], "source": {"trip": {"url": "https://datasheet.lcsc.com/datasheet/pdf/ab4d856e04c803394f0fa0c3352e8418.pdf?productCode=C3032541", "where": "SETsafe spec SET-1001-U-B004 v1.0 p.1 and §6 table: Tf 115 °C, Th 85 °C, Tm 200 °C; Tf tolerance +0/-10 °C (§2.3)"}, "rating": {"url": "https://datasheet.lcsc.com/datasheet/pdf/ab4d856e04c803394f0fa0c3352e8418.pdf?productCode=C3032541", "where": "p.1, §6: 10 A, AC 250 V, DC 60 V (TUV, CCC)"}, "lcsc": {"url": "https://www.lcsc.com/product-detail/C3032541.html", "where": "LCSC C3032541: SETfuse U2 115 °C"}}, "buy": [{"supplier": "LCSC", "url": "https://www.lcsc.com/product-detail/C3032541.html"}]}
+		{"mpn": "Cantherm SDF DF100S", "tripC": 100, "holdC": 78, "ratedA": 10, "ratedAcV": 250, "ratedDcV": null, "bodyMm": [10.5, 4.0], "source": {"trip": {"url": "https://datasheet.lcsc.com/datasheet/pdf/830bf4ff30e2c7126668d71e1be210ab.pdf?productCode=C17479167", "where": "Cantherm SDF datasheet (2016/June) p.3 table: DF100S Tf 100 °C, Th 78 °C; Tf tolerance +0/-5 °C (first recorded 4 Dec 2026, before the host refused automated reads)"}, "rating": {"url": "https://datasheet.lcsc.com/datasheet/pdf/830bf4ff30e2c7126668d71e1be210ab.pdf?productCode=C17479167", "where": "p.3 Rated Voltage & Current Max.: UL/cUL 250V/10A, VDE 250V/15A; no DC rating given (first recorded 4 Dec 2026, before the host refused automated reads)"}, "lcsc": {"url": "https://www.lcsc.com/product-detail/C17423043.html", "where": "LCSC C17423043: SDF DF100S, 10A"}}, "buy": [{"supplier": "LCSC", "url": "https://www.lcsc.com/product-detail/C17423043.html"}]},
+		{"mpn": "Cantherm SDF DF119S", "tripC": 119, "holdC": 95, "ratedA": 10, "ratedAcV": 250, "ratedDcV": null, "bodyMm": [10.5, 4.0], "source": {"trip": {"url": "https://datasheet.lcsc.com/datasheet/pdf/830bf4ff30e2c7126668d71e1be210ab.pdf?productCode=C17479167", "where": "Cantherm SDF datasheet (2016/June) p.3 table: DF119S Tf 119 °C, Th 95 °C; Tf tolerance +0/-5 °C (first recorded 4 Dec 2026, before the host refused automated reads)"}, "rating": {"url": "https://datasheet.lcsc.com/datasheet/pdf/830bf4ff30e2c7126668d71e1be210ab.pdf?productCode=C17479167", "where": "p.3 Rated Voltage & Current Max.: UL/cUL 250V/10A, VDE 250V/15A; no DC rating given (first recorded 4 Dec 2026, before the host refused automated reads)"}, "lcsc": {"url": "https://www.lcsc.com/product-detail/C17680384.html", "where": "LCSC C17680384: SDF DF119S, 10A"}}, "buy": [{"supplier": "LCSC", "url": "https://www.lcsc.com/product-detail/C17680384.html"}]},
+		{"mpn": "Cantherm SDF DF128S", "maker": "Cantherm", "part": "SDF DF128S", "tripC": 128, "holdC": 106, "ratedA": 10, "ratedAcV": 250, "ratedDcV": null, "bodyMm": [10.5, 4.0], "source": {"trip": {"url": "https://datasheet.lcsc.com/datasheet/pdf/830bf4ff30e2c7126668d71e1be210ab.pdf?productCode=C17479167", "where": "Cantherm SDF datasheet (2016/June) p.3 table: DF128S Tf 128 °C, Th 106 °C; Tf tolerance +0/-5 °C (first recorded 4 Dec 2026, before the host refused automated reads)"}, "rating": {"url": "https://datasheet.lcsc.com/datasheet/pdf/830bf4ff30e2c7126668d71e1be210ab.pdf?productCode=C17479167", "where": "p.3 Rated Voltage & Current Max.: UL/cUL 250V/10A, VDE 250V/15A; no DC rating given (first recorded 4 Dec 2026, before the host refused automated reads)"}, "lcsc": {"url": "https://www.lcsc.com/product-detail/C17314340.html", "where": "LCSC C17314340: SDF DF128S, 10A"}}, "buy": [{"supplier": "LCSC", "url": "https://www.lcsc.com/product-detail/C17314340.html", "packQty": 1, "listing": {"maker": "Cantherm", "part": "SDF DF128S"}, "listed": {"price": 1.0853, "currency": "USD", "checked": "2026-12-08", "note": "each (reference unit price); standard packaging 100 per bag; read once by hand in a browser (BRI-172)", "tiers": [{"min": 1, "max": 199, "price": 1.0853}, {"min": 200, "max": 499, "price": 0.4335}, {"min": 500, "max": 999, "price": 0.4197}, {"min": 1000, "max": null, "price": 0.412}], "stock": "out of stock", "vat": "ex"}}]},
+		{"mpn": "Cantherm SDF DF144S", "tripC": 144, "holdC": 120, "ratedA": 15, "ratedAcV": 250, "ratedDcV": null, "bodyMm": [10.5, 4.0], "source": {"trip": {"url": "https://datasheet.lcsc.com/datasheet/pdf/830bf4ff30e2c7126668d71e1be210ab.pdf?productCode=C17479167", "where": "Cantherm SDF datasheet (2016/June) p.3 table: DF144S Tf 144 °C, Th 120 °C; Tf tolerance +0/-5 °C (first recorded 4 Dec 2026, before the host refused automated reads)"}, "rating": {"url": "https://datasheet.lcsc.com/datasheet/pdf/830bf4ff30e2c7126668d71e1be210ab.pdf?productCode=C17479167", "where": "p.3 Rated Voltage & Current Max.: UL/cUL 250V/10A, VDE 250V/15A; no DC rating given (first recorded 4 Dec 2026, before the host refused automated reads)"}, "lcsc": {"url": "https://www.lcsc.com/product-detail/C17244985.html", "where": "LCSC C17244985: SDF DF144S, 15A"}}, "buy": [{"supplier": "LCSC", "url": "https://www.lcsc.com/product-detail/C17244985.html"}]},
+		{"mpn": "Cantherm SDF DF152S", "tripC": 152, "holdC": 128, "ratedA": 15, "ratedAcV": 250, "ratedDcV": null, "bodyMm": [10.5, 4.0], "source": {"trip": {"url": "https://datasheet.lcsc.com/datasheet/pdf/830bf4ff30e2c7126668d71e1be210ab.pdf?productCode=C17479167", "where": "Cantherm SDF datasheet (2016/June) p.3 table: DF152S Tf 152 °C, Th 128 °C; Tf tolerance +0/-5 °C (first recorded 4 Dec 2026, before the host refused automated reads)"}, "rating": {"url": "https://datasheet.lcsc.com/datasheet/pdf/830bf4ff30e2c7126668d71e1be210ab.pdf?productCode=C17479167", "where": "p.3 Rated Voltage & Current Max.: UL/cUL 250V/10A, VDE 250V/15A; no DC rating given (first recorded 4 Dec 2026, before the host refused automated reads)"}, "lcsc": {"url": "https://www.lcsc.com/product-detail/C17479167.html", "where": "LCSC C17479167: SDF DF152S, 15A"}}, "buy": [{"supplier": "LCSC", "url": "https://www.lcsc.com/product-detail/C17479167.html"}]},
+		{"mpn": "SETfuse U2 115C", "tripC": 115, "holdC": 85, "ratedA": 10, "ratedAcV": 250, "ratedDcV": 60, "bodyMm": [14.0, 4.0], "source": {"trip": {"url": "https://datasheet.lcsc.com/datasheet/pdf/ab4d856e04c803394f0fa0c3352e8418.pdf?productCode=C3032541", "where": "SETsafe spec SET-1001-U-B004 v1.0 p.1 and §6 table: Tf 115 °C, Th 85 °C, Tm 200 °C; Tf tolerance +0/-10 °C (§2.3) (first recorded 4 Dec 2026, before the host refused automated reads)"}, "rating": {"url": "https://datasheet.lcsc.com/datasheet/pdf/ab4d856e04c803394f0fa0c3352e8418.pdf?productCode=C3032541", "where": "p.1, §6: 10 A, AC 250 V, DC 60 V (TUV, CCC) (first recorded 4 Dec 2026, before the host refused automated reads)"}, "lcsc": {"url": "https://www.lcsc.com/product-detail/C3032541.html", "where": "LCSC C3032541: SETfuse U2 115 °C"}}, "buy": [{"supplier": "LCSC", "url": "https://www.lcsc.com/product-detail/C3032541.html"}]}
 	],
 	"filaments": [
 		{"mpn": "3DJAKE easyPETG Black 1.75 mm 1000 g", "maker": "3DJAKE", "part": "CLP-9010707006077", "gtin13": "9010707006077", "material": "PETG", "spoolG": 1000, "filamentMm": 1.75, "buy": [{"supplier": "3DJake", "url": "https://www.3djake.com/3djake/easypetg-black", "packQty": 1, "listing": {"maker": "3DJAKE", "part": "CLP-9010707006077"}, "listed": {"price": 24.99, "currency": "EUR", "checked": "2026-12-07", "note": "one 1000 g spool, inc 20% VAT (Austria), excludes delivery", "vat": "inc"}}], "source": {"gtin13": {"url": "https://www.3djake.com/3djake/easypetg-black", "where": "the page's product JSON-LD: \"gtin13\":\"9010707006077\" (read by lead-3, 7 Dec 2026)"}, "spoolG": {"url": "https://www.3djake.com/3djake/easypetg-black", "where": "product title: '3DJAKE easyPETG Black, 1,75 mm / 1000 g'"}, "filamentMm": {"url": "https://www.3djake.com/3djake/easypetg-black", "where": "product title: '3DJAKE easyPETG Black, 1,75 mm / 1000 g'"}, "material": {"url": "https://www.3djake.com/3djake/easypetg-black", "where": "product description: 'PETG filament for robust & precise prints in black'"}}},

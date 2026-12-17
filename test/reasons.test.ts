@@ -30,7 +30,7 @@ test("a chosen part shows the reason recorded when it was chosen, and its catalo
 	const u2 = partReasons(logger()).find((x) => x.ref === "U2")!
 	assert.equal(u2.source.kind, "recorded")
 	assert.match(u2.why, /temperature and humidity/i)
-	assert.match(u2.facts ?? "", /±1\.8 %RH/)
+	assert.match(u2.facts ?? "", /±2 %RH/)
 	assert.ok(u2.nets.includes("I2C_SDA"))
 })
 

@@ -33,9 +33,9 @@ test("a board size request reaches the outline", { timeout: 120_000 }, async () 
 })
 
 test("a part swap keeps the ref and changes the part", { timeout: 120_000 }, async () => {
-	const r = await change("briefs/logger.md", "swap U2 SHT40-AD1B-R2 for the SHTC3-TR-2.5KS (C194656) from the catalog")
+	const r = await change("briefs/logger.md", "swap U2 AHT20 for the SHTC3-TR-2.5KS (C194656) from the catalog")
 	assert.ok(r.ripple.fieldsChanged.includes("parts"))
-	assert.match(r.summary, /swapped U2 SHT40-AD1B-R2 → SHTC3-TR-2\.5KS/)
+	assert.match(r.summary, /swapped U2 AHT20 → SHTC3-TR-2\.5KS/)
 })
 
 test("a narrower rover: the plate and the track both 20 mm less", { timeout: 120_000 }, async () => {

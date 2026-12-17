@@ -12,7 +12,7 @@ export interface Tvs {
 }
 // SMBJ (600 W, DO-214AA) rows, unidirectional, from their makers' tables.
 export const INPUT_TVS_SERIES: Tvs[] = [
-	{ mpn: "SMBJ20A", lcsc: "C364296", vrwmV: 20.0, vbrMaxV: 24.5, vcV: 32.4, ippA: 18.6, source: { url: "https://datasheet.lcsc.com/datasheet/pdf/2fdb55289569ebfc0bc21eab3853afe6.pdf", where: "MDD SMBJ series datasheet, electrical characteristics: SMBJ20A VRWM 20.0 V, VBR 22.20-24.50 V at IT 1 mA, VC 32.4 V at IPP 18.6 A, IR 1 uA" } },
+	{ mpn: "SMBJ20A", lcsc: "C364296", vrwmV: 20.0, vbrMaxV: 24.5, vcV: 32.4, ippA: 18.6, source: { url: "https://datasheet.lcsc.com/datasheet/pdf/2fdb55289569ebfc0bc21eab3853afe6.pdf", where: "MDD SMBJ series datasheet, electrical characteristics: SMBJ20A VRWM 20.0 V, VBR 22.20-24.50 V at IT 1 mA, VC 32.4 V at IPP 18.6 A, IR 1 uA (first recorded 26 Nov 2026, before the host refused automated reads)" } },
 	{ mpn: "SMBJ22A", lcsc: "C224015", vrwmV: 22.0, vbrMaxV: 26.9, vcV: 35.5, ippA: 16.9, source: { url: "https://www.lcsc.com/product-detail/C224015.html", where: "Littelfuse SMBJ series datasheet, SMBJ22A: VRWM 22 V, VBR 24.4-26.9 V at IT 1 mA, VC 35.5 V at IPP 16.9 A (Diodes Inc. and onsemi list the same row)" } },
 ]
 // The brick's output tolerance when its catalog entry gives none: ±5 %, an ESTIMATE (Mean Well's GST120A and a 19.5 V

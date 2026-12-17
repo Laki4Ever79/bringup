@@ -52,7 +52,7 @@ test("no library: no findings, and checkConsistency is what it was", () => {
 })
 
 test("an off-library part warns, and wakes nobody", () => {
-	const v = libraryFindings(parts(), ctx(lib({ preferred: [ESP, SHTC3, { role: "led", mpn: "KT-0603R" }] })))
+	const v = libraryFindings(parts(), ctx(lib({ preferred: [ESP, SHTC3, { role: "led", mpn: "KT-0603R" }, { role: "ldo", mpn: "RT9080-33GJ5" }] })))
 	assert.equal(v.length, 1)
 	assert.equal(v[0].kind, "library-off-library")
 	assert.match(v[0].message, /^U2 \(SHT40-AD1B-R2\) isn't in your team library/)
@@ -63,12 +63,12 @@ test("an off-library part warns, and wakes nobody", () => {
 
 test("an off-library part's own reason is quoted in its finding", () => {
 	const p = parts().map((x) => (x.ref === "U2" ? { ...x, reason: "the SHTC3 is out of stock" } : x))
-	const v = libraryFindings(p, ctx(lib({ preferred: [ESP, SHTC3, { role: "led", mpn: "KT-0603R" }] })))
+	const v = libraryFindings(p, ctx(lib({ preferred: [ESP, SHTC3, { role: "led", mpn: "KT-0603R" }, { role: "ldo", mpn: "RT9080-33GJ5" }] })))
 	assert.ok(v[0].message.includes('(its stated reason: "the SHTC3 is out of stock")'), v[0].message)
 })
 
 test('under rules.offLibrary "block" an off-library part blocks and goes to the parts list\'s owner', () => {
-	const v = libraryFindings(parts(), ctx(lib({ preferred: [ESP, SHTC3, { role: "led", mpn: "KT-0603R" }], rules: { offLibrary: "block" } })))
+	const v = libraryFindings(parts(), ctx(lib({ preferred: [ESP, SHTC3, { role: "led", mpn: "KT-0603R" }, { role: "ldo", mpn: "RT9080-33GJ5" }], rules: { offLibrary: "block" } })))
 	assert.equal(v.length, 1)
 	assert.equal(v[0].kind, "library-off-library")
 	assert.equal(v[0].severity, undefined)
@@ -122,7 +122,7 @@ test("a banned part's reason is quoted data, and its swap is a structured field 
 	assert.deepEqual(v[0].swapTo, { ref: "U2", mpn: "SHTC3-TR-2.5KS", lcsc: "C194656" })
 	// The scripted parts agent takes the swap from swapTo only.
 	const swapped = libraryBannedSwaps(parts(), v, loadCatalog(resolve(import.meta.dirname, "..")))
-	assert.deepEqual(swapped?.map((p) => p.mpn), ["ESP32-C3-MINI-1", "SHTC3-TR-2.5KS", "KT-0603R"])
+	assert.deepEqual(swapped?.map((p) => p.mpn), ["ESP32-C3-MINI-1", "SHTC3-TR-2.5KS", "KT-0603R", "RT9080-33GJ5"])
 	assert.equal(libraryBannedSwaps(parts(), v.map(({ swapTo: _, ...x }) => x), loadCatalog(resolve(import.meta.dirname, ".."))), null, "no swapTo, no swap: the message text is never parsed")
 })
 
@@ -132,7 +132,7 @@ test("under block, a supplier finding still only warns and wakes nobody: no agen
 })
 
 test("a problem in banned.jsonl blocks, naming the file and line; one in preferred.jsonl or rules.json only warns", () => {
-	const l = { ...lib({ preferred: [ESP, SHTC3, { role: "led", mpn: "KT-0603R" }] }), problems: [{ file: "banned.jsonl", line: 7, why: "invalid JSON: Unexpected token" }, { file: "preferred.jsonl", line: 2, why: "mpn must be a non-empty string" }, { file: "rules.json", line: 1, why: "minPassive must be one of 0201, 0402, 0603, 0805" }] }
+	const l = { ...lib({ preferred: [ESP, SHTC3, { role: "led", mpn: "KT-0603R" }, { role: "ldo", mpn: "RT9080-33GJ5" }] }), problems: [{ file: "banned.jsonl", line: 7, why: "invalid JSON: Unexpected token" }, { file: "preferred.jsonl", line: 2, why: "mpn must be a non-empty string" }, { file: "rules.json", line: 1, why: "minPassive must be one of 0201, 0402, 0603, 0805" }] }
 	const v = libraryFindings([], ctx(l)).filter((x) => x.kind === "library-problem")
 	assert.equal(v.length, 3)
 	const ban = v.find((x) => /^banned\.jsonl line 7: /.test(x.message))!

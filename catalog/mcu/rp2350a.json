@@ -712,7 +712,7 @@
 		"source": "RP2350 datasheet (build 01/10/2026) §14.9.7: hello_serial at 150 MHz 51.1 mW total at 3.3 V = 15.5 mA (Table 1693); low-power state P1.0 548 µW = 166 µA, the deepest P1.7 188 µW = 57 µA (Table 1692); Bringup has no RP2350 firmware, so which state it would sleep in is open and the higher figure is taken. No minimum supply current stated; 100 mA is Bringup's margin"
 	},
 	"firmware": {
-		"platform": "https://github.com/maxgerhardt/platform-raspberrypi.git",
+		"platform": "https://github.com/maxgerhardt/platform-raspberrypi.git#b106a2793bfc7d17ad6914f17bc8c8e2ddafb723",
 		"board": "rpipico2",
 		"framework": "arduino",
 		"arch": "rp2040",
@@ -767,8 +767,8 @@
 	},
 	"priceUsd": {
 		"qty": 100,
-		"usd": 1.15,
-		"source": "LCSC C42411118 $1.29 @1, $1.15 @100, 5,343 in stock, JLCPCB Extended (jlcpcb.com parts API, 14 Nov 2026); plus an external QSPI flash"
+		"usd": 1.1805,
+		"source": "LCSC's page (https://www.lcsc.com/product-detail/C42411118.html), one read 7 Dec 2026: RP2350A $1.3293 @1, $1.1805 @100 (the step from 100), 7,609 in stock; plus an external QSPI flash"
 	},
 	"sources": [
 		"RP2350 datasheet (build 01/10/2026): §1.2.1.1 QFN-60 pinout, Tables 1674–1679 pin numbers (Table 1679 lists IOVDD on 54, which Figure 2 and Table 1675's QSPI_IOVDD place on 54: IOVDD is 1, 11, 20, 30, 38, 45), §9.4 GPIO function table (F1 SPI, F2 UART, F3 I2C, F4 PWM, F11 UART TX/RX on the CTS/RTS pins; SPI RX/TX written MISO/MOSI as on the RP2040), GPIO26–29 ADC0–3, ground through the exposed pad",

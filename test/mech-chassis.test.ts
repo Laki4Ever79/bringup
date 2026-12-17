@@ -14,15 +14,17 @@ const ROOT = resolve(import.meta.dirname, "..")
 const python = join(ROOT, ".venv/bin/python")
 const rover = (): ContractSnapshot => ({ revision: 3, versions: {} as never, values: JSON.parse(JSON.stringify(ROVER_BOARD)) })
 
-test("the chassis spec carries the plate, both motors, the caster's holes, the battery, the board and the sensor", () => {
+test("the chassis spec carries the plate, both motors, the caster's riser, the battery, the board and the sensor", () => {
 	const spec = chassisSpec(rover())!
-	assert.deepEqual([spec.plate.lengthMm, spec.plate.widthMm, spec.plate.clearanceMm], [150, 96, 50.5])
+	assert.deepEqual([spec.plate.lengthMm, spec.plate.widthMm, spec.plate.clearanceMm], [150, 96, 47])
 	assert.deepEqual(spec.motors.map((m) => m.side), ["left", "right"])
-	assert.equal(spec.caster!.holesMm.length, 4)
+	// rover-1's Stylea (9 Dec 2026): a stem caster on a 12 mm printed riser, no bolt holes.
+	assert.equal(spec.caster!.holesMm.length, 0)
+	assert.equal(spec.caster!.riser?.heightMm, 12)
 	assert.deepEqual(spec.boards.map((b) => [b.name, b.widthMm, b.heightMm]), [["main", 60, 40]])
 	assert.equal(spec.sensor.xMm, 73.6)
-	assert.equal(spec.edgeMm, 3, "the simulated course's step is the brief's edge")
-	assert.ok(spec.motors.every((m) => m.axleDropMm === 10.5), "the brackets drop to the 40 mm axle")
+	assert.equal(spec.edgeMm, 5, "the simulated course's step is the brief's edge")
+	assert.ok(spec.motors.every((m) => m.axleDropMm === 7), "the cradles drop to the 40 mm axle")
 	assert.ok(spec.massG > 100 && spec.com.length === 3, "mass and centre of mass for the simulation")
 })
 
@@ -47,7 +49,8 @@ test("the chassis spec carries the wheel and caster masses the simulation splits
 	const cat = JSON.parse(readFileSync("catalog/mechanics.json", "utf8"))
 	const mech = rover().values.mechanics!
 	assert.equal(spec.wheelMassG, cat.wheels.find((w: { mpn: string }) => w.mpn === mech.drive.wheel).massG)
-	assert.equal(spec.casterMassG, cat.casters.find((c: { mpn: string }) => c.mpn === mech.drive.caster).massG)
+	// A stem caster's printed riser rides with it (mechanics/riser.ts).
+	assert.equal(spec.casterMassG, cat.casters.find((c: { mpn: string }) => c.mpn === mech.drive.caster).massG + spec.caster!.riser!.massG)
 })
 
 // Final review: mechanics without motion targets would have the chassis and drive wait for motion forever.

@@ -23,7 +23,7 @@ export function pinSpelling(p: McuProfile | null | undefined, index: number): st
 // Libraries hal.h needs on each core, beside the profile's own (exact versions, like every library the template pins).
 // STM32: the core's EEPROM emulation (built in, named so the library finder builds it: hal.h includes it by macro) and
 // STM32duino Low Power with the RTC it sleeps on (July 2025 releases, built against core 2.12 / framework 4.21200).
-const HAL_LIBS: Partial<Record<McuProfile["firmware"]["arch"], string[]>> = {
+export const HAL_LIBS: Partial<Record<McuProfile["firmware"]["arch"], string[]>> = {
 	stm32: ["EEPROM", "stm32duino/STM32duino Low Power@1.5.0", "stm32duino/STM32duino RTC@1.8.0"],
 }
 // RP2040 (Arduino's mbed core, framework-arduino-mbed 4.6.0) and nRF52 (Adafruit nRF52 core 1.7.0): everything hal.h

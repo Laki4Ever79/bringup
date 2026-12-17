@@ -55,12 +55,12 @@
 				"heightMm": 30
 			},
 			"source": {
-				"url": "https://datasheets.raspberrypi.com/rpizero2/raspberry-pi-zero-2-w-mechanical-drawing.pdf",
-				"where": "overall 65 and 30"
+				"url": "",
+				"where": "Raspberry Pi zero 2 w mechanical drawing (sheet raspberry-pi-zero-2-w-mechanical-drawing), overall 65 and 30; recorded 15 Nov 2026 (no link: raspberrypi.com's terms forbid one)"
 			},
 			"also": {
-				"url": "https://datasheets.raspberrypi.com/rpizero2/raspberry-pi-zero-2-w-product-brief.pdf",
-				"where": "Specification, Form factor: 65mm × 30mm"
+				"url": "",
+				"where": "Raspberry Pi zero 2 w product brief (sheet raspberry-pi-zero-2-w-product-brief), Specification, Form factor: 65mm × 30mm; recorded 15 Nov 2026 (no link: raspberrypi.com's terms forbid one)"
 			}
 		},
 		"holes": {
@@ -87,8 +87,8 @@
 				}
 			],
 			"source": {
-				"url": "https://datasheets.raspberrypi.com/rpizero2/raspberry-pi-zero-2-w-mechanical-drawing.pdf",
-				"where": "holes 3.5 from the left, right and bottom edges, 23 between centres vertically"
+				"url": "",
+				"where": "Raspberry Pi zero 2 w mechanical drawing (sheet raspberry-pi-zero-2-w-mechanical-drawing), holes 3.5 from the left, right and bottom edges, 23 between centres vertically; recorded 15 Nov 2026 (no link: raspberrypi.com's terms forbid one)"
 			},
 			"note": "the hole diameter isn't on the Zero 2 W drawing: measure a board or take the vendor's model before cutting standoffs"
 		},
@@ -102,8 +102,8 @@
 			"fitted": {
 				"value": false,
 				"source": {
-					"url": "https://datasheets.raspberrypi.com/rpizero2/raspberry-pi-zero-2-w-product-brief.pdf",
-					"where": "'an unpopulated footprint for a HAT-compatible 40-pin GPIO header'"
+					"url": "",
+					"where": "Raspberry Pi zero 2 w product brief (sheet raspberry-pi-zero-2-w-product-brief), 'an unpopulated footprint for a HAT-compatible 40-pin GPIO header'; recorded 15 Nov 2026 (no link: raspberrypi.com's terms forbid one)"
 				},
 				"note": "the 40-pin header is an unpopulated footprint: solder one in (or the carrier brings its own) before a HAT can sit on it"
 			},
@@ -117,8 +117,8 @@
 					"pin1": "lower-left of the header"
 				},
 				"source": {
-					"url": "https://datasheets.raspberrypi.com/rpizero2/raspberry-pi-zero-2-w-mechanical-drawing.pdf",
-					"where": "header centre 29 right of the left holes (3.5 + 29), on the top holes' row"
+					"url": "",
+					"where": "Raspberry Pi zero 2 w mechanical drawing (sheet raspberry-pi-zero-2-w-mechanical-drawing), header centre 29 right of the left holes (3.5 + 29), on the top holes' row; recorded 15 Nov 2026 (no link: raspberrypi.com's terms forbid one)"
 				},
 				"pin1Source": {
 					"url": "https://github.com/raspberrypi/documentation/blob/master/documentation/asciidoc/computers/raspberry-pi/gpio-on-raspberry-pi.adoc",
@@ -204,12 +204,12 @@
 				}
 			],
 			"source": {
-				"url": "https://datasheets.raspberrypi.com/rpizero2/raspberry-pi-zero-2-w-mechanical-drawing.pdf",
-				"where": "bottom-edge centres 12.4, 41.4 and 54 from the left edge; the camera connector sits on the right edge, not dimensioned"
+				"url": "",
+				"where": "Raspberry Pi zero 2 w mechanical drawing (sheet raspberry-pi-zero-2-w-mechanical-drawing), bottom-edge centres 12.4, 41.4 and 54 from the left edge; the camera connector sits on the right edge, not dimensioned; recorded 15 Nov 2026 (no link: raspberrypi.com's terms forbid one)"
 			},
 			"also": {
-				"url": "https://datasheets.raspberrypi.com/rpizero2/raspberry-pi-zero-2-w-product-brief.pdf",
-				"where": "'a microSD card slot, a CSI-2 camera connector, a USB On-The-Go (OTG) port' ... 'powered via a micro USB socket. Video output is via a mini HDMI port'"
+				"url": "",
+				"where": "Raspberry Pi zero 2 w product brief (sheet raspberry-pi-zero-2-w-product-brief), 'a microSD card slot, a CSI-2 camera connector, a USB On-The-Go (OTG) port' ... 'powered via a micro USB socket. Video output is via a mini HDMI port'; recorded 15 Nov 2026 (no link: raspberrypi.com's terms forbid one)"
 			},
 			"note": "the drawing doesn't say which micro-USB is power and which is OTG data"
 		},
@@ -252,8 +252,8 @@
 				"value": 2.5,
 				"unit": "A",
 				"source": {
-					"url": "https://datasheets.raspberrypi.com/rpizero2/raspberry-pi-zero-2-w-product-brief.pdf",
-					"where": "Specification, Input power: 5V DC 2.5A"
+					"url": "",
+					"where": "Raspberry Pi zero 2 w product brief (sheet raspberry-pi-zero-2-w-product-brief), Specification, Input power: 5V DC 2.5A; recorded 15 Nov 2026 (no link: raspberrypi.com's terms forbid one)"
 				}
 			}
 		},
@@ -263,8 +263,8 @@
 					"via": "micro-usb",
 					"what": "5V",
 					"source": {
-						"url": "https://datasheets.raspberrypi.com/rpizero2/raspberry-pi-zero-2-w-product-brief.pdf",
-						"where": "'It is powered via a micro USB socket'"
+						"url": "",
+						"where": "Raspberry Pi zero 2 w product brief (sheet raspberry-pi-zero-2-w-product-brief), 'It is powered via a micro USB socket'; recorded 15 Nov 2026 (no link: raspberrypi.com's terms forbid one)"
 					}
 				},
 				{

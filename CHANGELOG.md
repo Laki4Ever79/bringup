@@ -1,5 +1,192 @@
 # Changelog
 
+## 0.4.4 (13 Dec 2026)
+
+### Release notes: what changes for you
+- **Reading LCSC politely, under our own name.** Every live read of LCSC (a part's price and stock, its product page,
+  the parts search) now asks the shop's robots.txt first and does what it says. It waits at least 3 seconds between two
+  pages of one shop, or longer if the shop asks for that. It also introduces itself as `Oposum-parts-check`, with a
+  link to a page saying what it reads and how a shop can opt out. Before, these reads went out under a browser's name
+  with no robots check. A page read today is kept on your machine for a day (~/.cache/bringup) rather than read again.
+  A shop whose terms forbid automated reads, or whose terms we haven't read yet, is never asked at all.
+  - A live price or stock line says when it was read ("in stock at LCSC, read 2026-12-09 15:40 UTC"), not "read
+    live", since a kept read can be up to a day old.
+  - A part whose LCSC page says "Page Not Found" counts as no longer listed from that read on: its cost line is
+    unpriced and it blocks the order. A bot check or a refused read stays "not known", never "not listed".
+  - When the newest saved read and the newest live read disagree, the newer one wins, and on the same day "no longer
+    listed" wins.
+  - A shop that refuses a product page (401, 403, 429 or a bot check) isn't asked again in the same run, and its lines
+    say "refused by the shop".
+  - datasheet.lcsc.com can't be read automatically (its robots.txt is a web page), so datasheets are no longer fetched
+    from it. Datasheet facts read from it earlier say so in their citations.
+- **An order checklist before you pay.** The "Ready to order" package's README is now a checklist made from the
+  design's own files:
+  - what JLCPCB places and what you solder by hand;
+  - the board parts to sort out before you pay: out of stock, fewer in stock than the order needs, no longer listed at
+    LCSC, or marked NRND/EOL by their maker (with the maker's recommended variants; nothing is swapped for you);
+  - a robot's printed parts (the STLs are in the zip);
+  - what to buy elsewhere, grouped by shop, with what to ask for at any shop and its delivery note;
+  - each part whose orientation matters, with its rotation and the mark to check in JLCPCB's placement preview.
+- **A build kit in one zip.** The build guide's flash step has a "Download the build kit" button. The zip holds the
+  firmware folder, bringup.md and the printed parts, laid out so the guide's commands run as written, with a README of
+  the steps. Someone who isn't the design's owner gets the firmware only when its build files pass a check (only the
+  platforms and libraries Oposum itself writes, no scripts); anything left out is listed. Every platform and library
+  the firmware uses is now pinned to an exact release.
+- **Prices you can check, and plain notices.**
+  - Stock is given in words with the date it was read ("fewer than the 10 needed at LCSC, read 8 Dec"), never a bare
+    count that goes stale.
+  - An unpriced line says why (no shop, a page not read, a refused read, sold by the carton, no price on the page), and
+    the total names each unpriced board part. The order checklist gives the same reason, never "no price stated" for a
+    shop whose page was never read.
+  - A line converted from another currency shows the shop's own sum, the rate and its date. The total says it isn't
+    a landed cost (shipping, import VAT and duty are not included), and says so when it mixes prices with and
+    without VAT.
+  - Once the board is built, the cost matches its fab BOM line for line, and the parts card, the build guide, the order
+    checklist and an agent's `read_contract` all give that same total.
+  - A bought part the buy list can't name is an unpriced entry, never a line left out without a word. A rover whose
+    chassis can't be laid out yet says its fasteners and cables aren't counted and names the part that stops it; each
+    screw, nut or cable the catalog doesn't stock is its own entry by size.
+  - A second shop for the rover's wheels and its sensor cable when the first is out of stock (Opencircuit); the line
+    says the shop's delivery time.
+  - No JLCPCB fee in dollars is shown for now: parts.md says "a feeder fee (JLCPCB's quote)".
+  - Order files name the exact variant LCSC sells (ESP32-C3-MINI-1-N4, ESP32-S3-MINI-1-N8).
+  - One stock reading no longer changes which chip a design gets; stock is a notice on the line.
+  - The AHT20 is the orderable humidity sensor (LCSC stopped listing the SHT40 and SHTC3 on 8 Dec). A part LCSC no
+    longer lists is never offered, and it blocks the order.
+  - Every connector on a power net is checked against the most current that net can carry: over 70 % of its rating is a
+    warning, over the rating an error.
+  - Links go only to shops whose terms allow them. Parts with no such shop say what to buy and what to check on the
+    listing, and EasyEDA's footprint service is no longer used.
+- **Boards with the ESP32 modules, ready to make.**
+  - The ESP32-C3 and ESP32-S3 modules use Espressif's own land patterns, with every GND pad connected to ground.
+  - Two-layer boards have ground poured on both sides.
+  - The debug footprint and the bottom test pads stay out of the module antenna's keep-out band.
+  - Every board's TC2030 debug footprint puts BOOT on GPIO9.
+- **Decoupling capacitors measured on the real copper.** Each capacitor that must sit close to its chip is now
+  measured along the routed board's own tracks and vias, not by the router's own bookkeeping, which could charge a
+  rail's whole route to one capacitor. That bookkeeping had refused the small rover board (49×29 mm) built without
+  Freerouting, at both ends of a capacitor's trace; neither end is held by it now. For now an over-long path is a warning, not a refusal: the build's output reports it, and the order
+  checklist gives each supply pin's over-long path a WARNING line ("… mm of copper, over its … mm bound") to shorten
+  in KiCad before ordering, by moving the capacitor or rerouting its trace.
+- **Small boards build without Freerouting.** Built with tscircuit's own router, the small rover board (49×29 mm) and
+  the example rover no longer fail on split ground copper: an ESP32 module's ground pads count as one connection, and
+  ground pads are stitched to the ground plane with vias where one fits. A 2-layer board now moves to 4 layers only
+  when that leaves fewer faults. A chip's own capacitors are placed beside the pins they serve.
+- **A failed build says why.** When a board build fails, the run's report, its progress line and the order checklist
+  now give the reason, not just "tscircuit build failed".
+- **A power rail needs something feeding it.** A rail with only loads on it (a chip, a sensor, an LED, a resistor) and
+  no regulator, battery or connector feeding it is now refused, naming the loads and what would supply it. Before,
+  such a rail could pass once two parts happened to share it.
+- **Pi 5 carrier.** The carrier's 40-pin header is the rated Samtec ESQ-120-14-G-D (5.7 A per pin): the Pi's 5 A on
+  its two 5 V pins is 44 % of the rating, under the 70 % margin. The unrated header it replaces only drew warnings.
+- **Printed parts and CNC.** The assembly check asks that a part's bolted face rests on its rail, not past it into the
+  air; an overhang by design is allowed and said. A CNC cut's force is cited per material (wood and wood panels from
+  Goli et al., 2018) and is never taken over the spindle's power.
+- **CNC machines and printers get their input fuse.** A CNC or printer design was held forever on "the machine's
+  input has no fuse", because the catalog had none to add. Now the input gets a Littelfuse 0997020.WXN (20 A, 58 V DC)
+  in a Keystone 3568 holder, between the power jack and the motor rail, and the printer's hotend and fans each get
+  their own branch fuse. The fuse sits at its plug.
+  - A fuse counts only up to the DC voltage its datasheet rates it for. A supply above that asks for a fuse rated
+    there.
+  - A fuse carries what it feeds: the power jack's header, now ahead of the fuse, is checked against the motor rail's
+    current. Before, its net carried no current and its rating went unchecked. With more than one rail off the same
+    input, this is a lower bound.
+  - The wires a fuse adds (the jack to the input fuse, the branch fuse to the hotend's plug) get a track width for the
+    current they carry and are checked for narrow copper; before, they were drawn at the fab's 0.2 mm minimum,
+    unchecked. A plug's return carries only its own load's current, never a shared rail's.
+  - The board's parts list orders the holder under its own name; the fuse plugs in after assembly and is a line of
+    the machine's bought parts. When a part the board solders is listed at 0 in stock at LCSC, as the holder is now,
+    the order checklist says NOT IN STOCK: JLCPCB can't place it until it's restocked, so solder it by hand or order
+    it into JLCPCB's parts stock.
+  - Two checks are warnings until they can be made: the supply copper against the input fuse's opening current, and
+    plug-in inrush against each fuse.
+  - Still open (BRI-145): the supply copper is sized from the rail's recorded current, not yet from the motors' peak
+    or a fault.
+- **A bought part with an LCSC number shows its LCSC price.** A bought line whose only shop is LCSC, like the input
+  fuse, is priced from LCSC's dated listing (its minimum order and price steps), instead of being left unpriced.
+- **A bought part keeps the shop's own price precision.** A piece priced at a fraction of a cent keeps that price, and
+  only the line's total is rounded to the cent; before, rounding each piece first could add up to a visibly wrong line
+  for a large count. A bought line priced from LCSC orders LCSC's own order count, and is checked against its dated
+  listing.
+- **A switching regulator's inductor stays near its switch pin.** The board places each step-down regulator's inductor
+  beside its switch pin, and keeps a layout only when no inductor ends farther from its switch pin, unless that's the
+  price of keeping a decoupling capacitor within reach: capacitors come first. An inductor more than 10 mm from its
+  switch pin is named as a warning.
+- **A power plane isn't cut in two silently.** On a 4-layer board, each power rail's region of the inner plane is one piece, or the
+  rail comes off the plane and the build says so; before, a placement change could leave a rail cut in two.
+- **A machine's motor, spindle and coil wires are sized from their real current.** One current model now sizes every
+  track, pour and connector check: each load (a motor at stall, a stepper's coils, a heater, the spindle) is summed
+  onto its supply and carried back through its switches and fuses. When a stepper coil's or the spindle's track is
+  routed narrower than its current needs, the build names it in plain words as a warning. A narrow supply track still
+  holds the design.
+- **A bigger 2-layer board first, 4 layers only after a 2-layer build falls short.** A board with wide supply tracks
+  grows so they fit on 2 layers. Only after a 2-layer build has measurably failed does it move to 4 layers, at the
+  smaller size those layers allow.
+- **Warnings and holds in plain words.** The warnings a robot or machine design shows now start with what is wrong, why it matters and what to do,
+  with the check's own text folded under "details"; numbers you may need (a fuse's current, how long it can pass it)
+  stay in the first sentence. Part fields read as words ("thread pitch"), not field names. A design that stopped
+  shows why at the top of its page, each hold in plain words, with what the agents were told under "details". The
+  printer's parts row and cost card agree on what is soldered and its stock, and a part out of stock says what to do.
+- **Bring-up and bench.** bringup.md checks the battery's polarity with a meter before it goes in, names the real pads
+  for the boot pin and the battery, and scans a cabled sensor at its own address. The motor bench firmware turns each
+  motor forward and then back first, so a swapped motor lead shows on the bench, not on the floor.
+- **Studio.** The design page says whether your machine is taking this design's changes right now, or what is waiting
+  for it. A linked machine that never connects is removed after 30 days. Signed out, a page that doesn't exist shows a
+  "not found" page, not a sign-in page. A first-visit hint no longer covers the box it points at, and a reader's page
+  fetches the build guide once. Live simulations on Studio's server run in a sandbox with time and memory
+  limits.
+- **Free the space a CNC pack takes.** `npx bringup-mcp setup` shows each CNC pack's size on disk, and
+  `npx bringup-mcp setup remove <pack>` removes it; FluidNC's alone is 2.9 GB.
+- **Routing in its own setup step.** `npx bringup-mcp setup routing` installs Freerouting and a pinned Java runtime
+  (about 125 MB), downloaded from their own releases and checked against checksums fixed in the source; a download that
+  doesn't match installs nothing. Freerouting's board steps and the fab checks use your own KiCad 10 when kicad-cli and
+  its Python both report 10.x; otherwise Docker's kicad/kicad:10.0 image (about 2.6 GB). An older KiCad is named, with
+  its version, and not used. `npx bringup-mcp doctor` shows a KiCad row with the reason and a Freerouting row.
+  - **A missing router is said first.** When a board needs Freerouting and it isn't set up, the build's error starts
+    with that and names `npx bringup-mcp setup routing`, instead of "4 connection(s) left unconnected".
+    `BRINGUP_FREEROUTING=off` keeps the build's own message.
+- **Setup offers what your designs need.** `npx bringup-mcp setup` reads the designs on your machine and offers only
+  the tools they use: the board with its routing for any design with a board, the case and firmware, the simulator for
+  a robot, and a CNC or printer pack only for a machine on that firmware. With no designs yet, it offers what a first
+  design needs: board, routing, case and firmware. Every other tool is still listed, with when it will be offered;
+  `setup all` and installing a tool by name work as before.
+- **Nexar (Octopart) as a shop key.** `npx -y bringup-mcp shops add nexar` saves your own Nexar app's Client ID and
+  Secret. A part you open in the local hub (or `shops price <part>`) then shows Nexar's lowest one-off US-dollar price
+  and stock across authorized sellers, linked to the part on Octopart, as its terms ask. Answers are kept on this
+  machine at most 24 hours (~/.bringup/cache, which also spares your monthly quota), never in the design, the catalog
+  or Studio. Not yet tried against the live API: that waits for someone with a key to run `shops test nexar` and one
+  lookup.
+- **"No answer" is no longer "not listed".** When DigiKey, Mouser or Nexar doesn't answer (a spent quota, an outage, a
+  refused key), the part's line says so instead of claiming the shop doesn't list it.
+- **Docs: your own shop keys.** A new page says what a shop key is, that it stays on your machine, and how to add, check
+  and remove one; Studio's "where to buy" points to it.
+- **Login without opening a browser.** `BRINGUP_NO_BROWSER=1` (or `BROWSER=true`) stops `login` and `connect` from
+  opening a tab: they print a code to type at Studio's pair page, as on a machine without a browser. Your agent's
+  `studio_login` then asks you to run `npx -y bringup-mcp connect` in your own terminal. Closing the login prompt while
+  it waits for approval saves nothing and cancels the code at Studio.
+
+### Known issues
+- The CNC example's report can list decoupling capacitors a little past 5 mm of copper from their pins (for example
+  C15/C21 on the stepper drivers); these are warnings to check in KiCad, not holds.
+
+### For contributors
+- **Tests never read your cache.** Every test runner (`npm test`, test:affected, test:slow) gives the tests their own
+  empty cache folder, so a part read on your machine today never changes a test's answer.
+- **test:affected runs the tests that read files by name.** A change to a catalog data file runs every test that
+  names it, and a change to the pages runs the HTML escape check.
+- **No silent skips in the heavy test slot.** A test skipped because a toolchain is missing (PlatformIO, QEMU, the
+  .venv's tools) now fails its file there, and the run names the missing links. Before, a heavy run that had skipped
+  every firmware build still looked green.
+- **Timing tests hold on a busy machine.** A speed check compares the same code at twice the input (about twice the
+  time, never four) or against a baseline measured alongside it, never a fixed number of milliseconds.
+- **The tournament score prices a design's own part** even when LCSC no longer lists it.
+- **A test gate never runs the whole suite by accident.** `test:affected --run` refuses an empty selection, or one
+  with only heavy files without `--heavy`, and exits 2, so a gate chained with `&&` stops there. `npm run test:light`
+  runs the affected unit files only; browser files wait for a slot.
+- **Browser tests never pass by skipping.** A browser test file that skips because Playwright's Chromium isn't found
+  now fails its run, in the slot or out of it, and the runner finds Playwright's browsers in the login user's cache
+  even when a test run moves HOME.
+
 ## 0.4.3 (7 Dec 2026)
 
 ### Release notes: what changes for you

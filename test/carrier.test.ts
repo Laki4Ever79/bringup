@@ -21,8 +21,8 @@ test("the carrier brief: 5 A at 5.1 V into pins 2 and 4, the Pi's outline and it
 	assert.match(b, /85 × 56 mm, with 4 Ø2\.7 mm mounting holes at \(3\.5, 3\.5\), \(61\.5, 3\.5\), \(3\.5, 52\.5\), \(61\.5, 52\.5\) mm from the lower-left corner, 58 × 49 mm between centres/)
 	assert.match(b, /2 × 20 female stacking header on the underside, 2\.54 mm pitch,\*\* centred at \(32\.5, 52\.5\) mm in the same frame, so it mates with the Raspberry Pi 5's header pins, which point up from its top face/)
 	assert.match(b, /A HAT for the Raspberry Pi 5, for a robot: it sits on top of the Raspberry Pi 5/)
-	assert.match(b, /stands on 16 mm spacers on those holes \(https:\/\/www\.raspberrypi\.com\/products\/m2-hat-plus\//)
-	assert.match(b, /raspberry-pi-5-mechanical-drawing\.pdf/)
+	assert.match(b, /stands on 16 mm spacers on those holes \(Raspberry Pi's page 'M\.2 HAT\+': /)
+	assert.match(b, /Raspberry Pi 5 mechanical drawing \(sheet raspberry-pi-5-mechanical-drawing\), .*no link: raspberrypi\.com/)
 	assert.match(b, /power-supplies\.adoc/)
 	// The default link is the MCU board's own USB: no link pins on the carrier.
 	assert.match(b, /link to the main board is that board's own USB\*\* .*\/dev\/ttyACM0/)

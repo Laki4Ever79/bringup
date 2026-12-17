@@ -1,6 +1,8 @@
 // Live progress of a system run (the lines of <out>/system-trace.jsonl, streamed by GET /api/systems/:id/stream):
 // progressState folds them into where every board is; mountProgress draws that as a strip of chips under the stage.
 // Nothing here runs between lines: the strip redraws once per animation frame after a line arrives.
+import { failureLine } from "./failure-line.js"
+
 export const STEPS = ["contract", "board", "case", "chassis", "firmware", "boot", "drive", "testkit", "link", "assembly", "request", "settled"]
 // What a chip says: the step in words a first-time reader knows ("contract" is the design record agents agree on).
 const STEP_WORDS = { contract: "plan", testkit: "test kit", request: "change" }
@@ -46,7 +48,7 @@ export function stepOfEvent(event) {
 	}
 	if (event?.type === "artifact.failed") {
 		const step = KIND_STEP[String(p.kind)]
-		return step ? { step, status: "failed", revision: Number(p.revision), detail: String(p.error ?? "").split("\n")[0].slice(0, 200) } : null
+		return step ? { step, status: "failed", revision: Number(p.revision), detail: failureLine(p.error).slice(0, 200) } : null
 	}
 	if (event?.type === "firmware.booted") return { step: "boot", status: p.booted ? "ok" : "failed", revision: Number(p.revision) }
 	if (event?.type === "design.settled") return { step: "settled", status: p.settled ? "ok" : "failed", revision: Number(p.revision) }

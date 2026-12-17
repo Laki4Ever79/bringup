@@ -49,10 +49,12 @@ test("a button on GPIO8 keeps its pull-up on its net; an LED there is a violatio
 	assert.deepEqual(v[0].affects, ["architect"])
 })
 
-test("a board that never deep-sleeps has no recovery pads, so nothing is added for GPIO8", () => {
+// Since the TC2030's BOOT pin reaches GPIO9 on every ESP32-C3 board, not only a deep-sleeping one (BRI-173, 8 Dec
+// 2026), an always-on board needs GPIO8 high at reset for download boot too.
+test("a board that never deep-sleeps still pulls GPIO8 up: its debug cable's BOOT pin enters download boot", () => {
 	const s = logger()
 	delete s.values.requirements!.dutyCycle
 	s.values.pins = s.values.pins!.map((p) => (p.gpio === 8 ? { ...p, gpio: 6 } : p))
-	assert.equal(downloadStrap(s), null)
-	assert.equal(strapPullups(s).length, 0)
+	assert.equal(downloadStrap(s)?.pin, "GPIO8")
+	assert.equal(strapPullups(s).length, 1)
 })

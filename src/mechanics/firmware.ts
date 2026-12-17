@@ -120,7 +120,7 @@ export function roverHeader(s: ContractSnapshot): string {
 		// A pull-cord start (main.cpp, match.h): the match length, when the mechanics give one; PIN_START comes below.
 		...(mech.safety?.start?.matchS ? [`#define MATCH_MS ${Math.round(mech.safety.start.matchS * 1000)}UL`] : []),
 		// What else the rover firmware drives and reads, named as the product firmware names them so the same checks
-		// apply: the status LED (a 1 Hz heartbeat) and the payload sensor hw_board.cpp reads (SHT40 or SHTC3).
+		// apply: the status LED (a 1 Hz heartbeat) and the payload sensor hw_board.cpp reads (SHT40, SHTC3 or AHT20).
 		...(v.pins ?? []).filter((p) => p.signal === "STATUS_LED").map((p) => `#define PIN_STATUS_LED ${int(p.gpio, "pin STATUS_LED's gpio", ...GPIO)}`),
 		// Servos and a spare motor through a PCA9685 on the I2C bus (circuit.ts servoOutputs; pca9685.h): its address
 		// (A0-A5 low), the servo count on channels 0.., and the spare motor on channels 2 and 3.

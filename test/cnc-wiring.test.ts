@@ -31,7 +31,7 @@ const sorted = (m: Map<string, string[]>) => [...m.entries()].map(([n, ps]) => `
 
 test("every hand-written net of the scripted CNC comes back from code, and the board's nets are the same", () => {
 	const hand = CNC_DESIGN.parts!.filter((p) => p.role !== "mcu" && p.nets).map((p) => p.ref)
-	assert.deepEqual(hand.sort(), ["J2", "J3", "JE1", "JX1", "JX2", "JX3", "JX4", "Q1", "R20"])
+	assert.deepEqual(hand.sort(), ["F2", "J2", "J3", "JE1", "JX1", "JX2", "JX3", "JX4", "Q1", "R20"])
 	const w = withCncWiring(bare, cnc(bare))
 	assert.ok(w.note)
 	for (const p of CNC_DESIGN.parts!.filter((x) => x.role !== "mcu" && x.nets)) {
@@ -81,7 +81,8 @@ test("through the contract tools: bare parts first, the mechanics engineer's cnc
 	startTurn(mech, "design the machine")
 	const part = (ref: string) => state.contract.get("parts")!.find((p) => p.ref === ref)
 	await waitFor(() => state.contract.version("cnc") === 1 && part("JX4")?.nets?.A1 === "@Z_A1")
-	assert.equal(part("J2")!.nets!.VIN, "VMOT")
+	assert.equal(part("J2")!.nets!.VIN, "@VIN_RAW", "into the input fuse (BRI-145)")
+	assert.equal(part("F2")!.nets!.OUT, "VMOT")
 	assert.equal(part("J3")!.nets!.POS, "@VMOT_SW")
 	assert.equal(part("R20")!.nets!.pin2, "@STEPPER_UART")
 	assert.equal(part("JE1")!.nets!.LOOP, "@ESTOP_LOOP")

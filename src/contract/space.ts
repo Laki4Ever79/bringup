@@ -1,9 +1,10 @@
 import { connectorsOntoEdges } from "./connectors.ts"
-import { antennaOverhang, boardLayers, boardParts, debugPort, layoutBoard, LANES_4L_SHARE, moduleBlocked, moduleFreedAlongEdges, placeParts, placingOnly, railCorridors, recoveryPads, stackLayersFor, stackRoutedAreaMm2, STACK_ROUTED_PINS_PER_CM2, testPoints, type RailCorridor } from "../codegen/circuit.ts"
+import { antennaOverhang, boardLayers, boardParts, measuredLayersKey, debugPort, layoutBoard, LANES_4L_SHARE, moduleBlocked, moduleFreedAlongEdges, placeParts, placingOnly, railCorridors, recoveryPads, stackLayersFor, stackRoutedAreaMm2, STACK_ROUTED_PINS_PER_CM2, testPoints, type RailCorridor } from "../codegen/circuit.ts"
 export { boardLayers, LANES_4L_SHARE, railCorridors, type RailCorridor }
 import { caseOf, minCaseHeight } from "./case.ts"
 import { switchingCapsFar } from "./switching-caps.ts"
 import type { AgentRole, ContractSnapshot, FieldName, SizeReason } from "./types.ts"
+import { selectorWords } from "../timeline/selector-words.js"
 
 // Space rules (docs/space-rules.md), approved by the engineer on 6 Nov 2026:
 // 1. Hard limits (manufacturing, printing, keep-outs, connector access) are part of the minimum, never traded away.
@@ -162,9 +163,14 @@ export function connectorsAt(s: ContractSnapshot, w: number, h: number): NonNull
 export function minimumBoard(s: ContractSnapshot): MinimumBoard | null {
 	const o = s.values.outline
 	if (!o || !s.values.parts?.length) return null
-	const { parts, connectors, pins, rails } = s.values
+	// Keyed on every field placement reads (placesAll: the parts, the debug footprint, the recovery and test pads), the
+	// outline's own size aside. Keyed on parts, connectors, pins and rails alone, a production test added later kept the
+	// minimum from before its pads: the logger's "make it 35 mm wide" was refused as having no spot, with 35×30 among the
+	// "sizes near it that place" (BRI-173 test pass, 8 Dec 2026).
+	const { parts, connectors, pins, rails, test, requirements, mechanics, cnc, arm, links, cncTargets } = s.values
 	const failed = routingFailures(s)
-	const key = JSON.stringify({ parts, connectors, pins, rails, t: o.thicknessMm, aspect: [o.widthMm, o.heightMm], failed })
+	const { widthMm: _w, heightMm: _h, ...shape } = o
+	const key = JSON.stringify({ parts, connectors, pins, rails, test, requirements, mechanics, cnc, arm, links, cncTargets, shape, aspect: [o.widthMm, o.heightMm], failed, measured: measuredLayersKey(s) })
 	if (cache.has(key)) return cache.get(key)!
 	// A size inside one that failed to route doesn't count, however well it places.
 	const fits = (w: number, h: number) => !insideFailed(s, w, h) && placesAll(s, w, h)
@@ -220,7 +226,12 @@ export function minimumBoard(s: ContractSnapshot): MinimumBoard | null {
 	// area, every shape scaled alike so it keeps its proportions.
 	// On 4 layers the rails ride the power plane: no lanes beside the parts. A printer's heater stack puts it on 4 whatever
 	// its size (circuit.ts stackLayersFor): its lanes grew the printer's minimum to 94x68 mm for copper that rides In2.
-	const corridors = s.values.outline?.layers === 4 || stackLayersFor(s).length ? [] : railCorridors(s, atSize)
+	// Nor once a build has measured it: a 2-layer build that fell short was built on 4 (board.ts onFour), and the board
+	// comes back to its size without lanes, 4 layers at the smaller size. Bigger 2-layer first, 4 layers only when the
+	// copper doesn't fit on 2 (the user's choice, 11 Dec 2026, BRI-186): the CNC grown to 88x72 for its lanes, its 2-layer
+	// route failed there, and it was built 4 layers at 88x72 instead of the 83x66 those layers allow.
+	const measured = boardLayers(s).reason?.by === "measured"
+	const corridors = s.values.outline?.layers === 4 || measured || stackLayersFor(s).length ? [] : railCorridors(s, atSize)
 	const corridorMm2 = corridors.reduce((a, c) => a + c.areaMm2, 0)
 	if (corridorMm2 > 0) {
 		const need = Math.max(packed, floorArea) + corridorMm2
@@ -476,9 +487,9 @@ export const ROUTING_FAILURE = /Autorouting was skipped because \d+ PCB placemen
 // with its ends and length; anything else stays the general reason.
 export function routingFailureReason(message: string): string {
 	const routed = /PCB trace is ([\d.]+)mm long, exceeding the ([\d.]+)mm maximum \(([^)]+)\)/.exec(message)
-	if (routed) return `a decoupling trace exceeded its ${routed[2]} mm bound (${routed[3]}: ${routed[1]} mm)`
+	if (routed) return `a decoupling trace exceeded its ${routed[2]} mm bound (${selectorWords(routed[3])}: ${routed[1]} mm)`
 	const before = /the ([\d.]+)mm maximum length for (.+?) cannot be satisfied: its endpoints are ([\d.]+)mm apart/.exec(message)
-	if (before) return `a decoupling trace exceeded its ${before[1]} mm bound (${before[2]}: ${before[3]} mm apart)`
+	if (before) return `a decoupling trace exceeded its ${before[1]} mm bound (${selectorWords(before[2])}: ${before[3]} mm apart)`
 	const left = /the board failed to route: (\d+) connection\(s\) left unconnected/.exec(message)
 	if (left) return `${left[1]} connection(s) stayed unconnected, on 2 layers and on 4`
 	return "tscircuit left pins without a trace"

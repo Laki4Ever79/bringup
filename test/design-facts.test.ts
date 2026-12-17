@@ -40,7 +40,8 @@ test("part-unconnected: a part no pin uses and the board generator doesn't wire 
 	c.values.parts = [
 		...c.values.parts!,
 		{ ref: "D2", role: "led", mpn: "KT-0603R", lcsc: "C2286", footprint: "0603", pins: ["A", "K"] },
-		{ ref: "C9", role: "capacitor", mpn: "CL10A106KP8NNNC", lcsc: "C19702", footprint: "0603", pins: ["pin1", "pin2"] },
+		// A capacitor no generated part uses (the fixture's regulator takes a C19702 10 µF itself since BRI-181).
+		{ ref: "C9", role: "capacitor", mpn: "CL05B104KO5NNNC", lcsc: "C1525", footprint: "0402", pins: ["pin1", "pin2"] },
 	]
 	const found = checkConsistency(c, {}).filter((v) => v.kind === "part-unconnected")
 	assert.deepEqual(found.map((v) => [v.message.split(" ")[0], v.fields, v.affects]), [["D2", ["parts", "pins"], ["architect"]], ["C9", ["parts", "pins"], ["architect"]]])

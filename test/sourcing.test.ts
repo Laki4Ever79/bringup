@@ -7,7 +7,7 @@ import { createChangeDesk } from "../src/change-control.ts"
 import { makeEvent } from "../src/events.ts"
 import { LOGGER_DESIGN } from "../src/inference/scripts.ts"
 import { BringupState, emit, join as joinRuntime, startRuntime } from "../src/runtime.ts"
-import { alternativesFor, orderReadiness, parseSwap, sourcesFor, stockSuggestion, swapEffects, swapRequest } from "../src/tools/sourcing.ts"
+import { alternativesFor, orderReadiness, parseSwap, pinList, sourcesFor, stockSuggestion, swapEffects, swapRequest } from "../src/tools/sourcing.ts"
 import { sensorDriver } from "../src/codegen/firmware.ts"
 import { sourcingLine } from "../src/report.ts"
 import { loadCatalog } from "../src/tools/parts-search.ts"
@@ -86,7 +86,7 @@ test("bom.json carries sources, alternatives and the order readiness", async () 
 	startRuntime(state, undefined, null)
 	const desk = createChangeDesk()
 	joinRuntime(desk)
-	joinRuntime(createBomWriter({ fetch: f, debounceMs: 20, root }))
+	joinRuntime(createBomWriter({ gentle: false, fetch: f, debounceMs: 20, root }))
 	const r = state.contract.propose({ field: "parts", value: LOGGER_DESIGN.parts, by: "parts", baseVersion: 0 })
 	if (r.status !== "applied") throw new Error(r.status)
 	emit(makeEvent("contract.changed", desk.getId(), { field: "parts", version: r.version, revision: r.revision, by: "parts" }), desk.getId())
@@ -109,7 +109,7 @@ test("whenIdle waits for a pending or running bom.json write", async () => {
 	startRuntime(state, undefined, null)
 	const desk = createChangeDesk()
 	joinRuntime(desk)
-	const writer = createBomWriter({ fetch: slow, debounceMs: 50, root })
+	const writer = createBomWriter({ gentle: false, fetch: slow, debounceMs: 50, root })
 	joinRuntime(writer)
 	assert.equal(writer.idle, true)
 	const r = state.contract.propose({ field: "parts", value: LOGGER_DESIGN.parts, by: "parts", baseVersion: 0 })
@@ -163,26 +163,29 @@ test("out of stock: other suppliers first, then an in-stock drop-in and a reques
 	assert.equal(stockSuggestion({ ref: "U2", mpn: "SHT40-AD1B-R2" }, sources, [{ ...alts[0], stock: 0, inStock: false }]).request, null, "no drop-in that is itself out of stock")
 })
 
+// The drop-in offered is the AHT20 since 8 Dec 2026: LCSC no longer lists the SHTC3 (catalog lcscCheck), so it is never offered.
 test("bom.json and the report name the out-of-stock line's options, and nothing is requested on their own", async () => {
-	const f = fakeLcsc({ C2909890: { stock: 0, price: 0.5 }, C194656: { stock: 1200, price: 0.4 } })
+	const f = fakeLcsc({ C2909890: { stock: 0, price: 0.5 }, C194656: { stock: 1200, price: 0.4 }, C2757850: { stock: 1200, price: 0.8 } })
 	const state = new BringupState(tempDir())
 	startRuntime(state, undefined, null)
 	const desk = createChangeDesk()
 	joinRuntime(desk)
-	joinRuntime(createBomWriter({ fetch: f, debounceMs: 20, root }))
-	const r = state.contract.propose({ field: "parts", value: LOGGER_DESIGN.parts, by: "parts", baseVersion: 0 })
+	joinRuntime(createBomWriter({ gentle: false, fetch: f, debounceMs: 20, root }))
+	// The logger as it was before 8 Dec, with the SHT40 at U2: the line that runs out and gets the AHT20 offered.
+	const sht40 = { ref: "U2", role: "sensor", mpn: "SHT40-AD1B-R2", lcsc: "C2909890", footprint: "sht4x_dfn4", pins: ["SDA", "SCL", "VDD", "VSS"] }
+	const r = state.contract.propose({ field: "parts", value: LOGGER_DESIGN.parts.map((p) => (p.ref === "U2" ? sht40 : p)), by: "parts", baseVersion: 0 })
 	if (r.status !== "applied") throw new Error(r.status)
 	emit(makeEvent("contract.changed", desk.getId(), { field: "parts", version: r.version, revision: r.revision, by: "parts" }), desk.getId())
 	const path = join(state.outDir, "bom.json")
 	await waitFor(() => existsSync(path))
 	const bom = JSON.parse(readFileSync(path, "utf8")) as Bom
 	const u2 = bom.items.find((i) => i.ref === "U2")!
-	assert.equal(u2.suggestion?.alternative?.mpn, "SHTC3-TR-2.5KS")
-	assert.ok(u2.suggestion!.alternative!.changes!.includes("I2C address 0x44 → 0x70"))
+	assert.equal(u2.suggestion?.alternative?.mpn, "AHT20")
+	assert.ok(u2.suggestion!.alternative!.changes!.includes("I2C address 0x44 → 0x38"), u2.suggestion!.alternative!.changes!.join(" | "))
 	assert.equal(bom.items.find((i) => i.ref === "U1")!.suggestion, undefined, "in-stock or unchecked lines get no suggestion")
 	const line = sourcingLine(path)
 	assert.match(line, /U2 SHT40-AD1B-R2 is out of stock at LCSC\. Try Digi-Key or Mouser first/)
-	assert.match(line, /Or switch to SHTC3-TR-2\.5KS \(C194656, 1200 in stock\): footprint sht4x_dfn4 → shtc3_dfn4ep/)
+	assert.match(line, /Or switch to AHT20 \(C2757850, 1200 in stock\): footprint sht4x_dfn4 → aht20_dfn6/)
 	assert.match(line, /src\/request\.ts .* 'U2 SHT40-AD1B-R2 is out of stock/)
 	assert.equal(existsSync(join(state.outDir, "requests.jsonl")), false, "the suggestion is never sent on its own")
 })
@@ -222,4 +225,13 @@ test("the report lists what the robot's design doesn't fasten yet", () => {
 	const path = join(dir, "bom.json")
 	writeFileSync(path, JSON.stringify({ revision: 1, totalUsd: null, items: [], robot: { live: false, knownUsd: null, warn: false, summary: "10 robot parts · not checked (mock run)", lines: [], notes: ["the sensor bracket: no screw holes yet"] } }))
 	assert.match(sourcingLine(path), /  - Not fastened yet: the sensor bracket: no screw holes yet/)
+})
+
+test("a switch's missing pins: six names and how many more, never a 48-pin list", () => {
+	assert.equal(pinList(["A", "B"]), "A, B")
+	assert.equal(pinList(["1", "2", "3", "4", "5", "6"]), "1, 2, 3, 4, 5, 6")
+	assert.equal(pinList(Array.from({ length: 48 }, (_, i) => `P${i}`)), "P0, P1, P2, P3, P4, P5 and 42 more")
+	const side = (mpn: string, pins: string[]) => ({ mpn, role: "mcu", footprint: mpn, pins, notes: "" })
+	const fx = swapEffects(side("A", Array.from({ length: 10 }, (_, i) => `G${i}`)), side("B", []), () => null)
+	assert.ok(fx.includes("no G0, G1, G2, G3, G4, G5 and 4 more pins: pins assigned to them must move"), fx.join(" | "))
 })

@@ -11,7 +11,7 @@ import { sensorDriver } from "../codegen/firmware.ts"
 import { roverHeader } from "../mechanics/firmware.ts"
 import type { ContractSnapshot } from "../contract/types.ts"
 
-export type DriverId = "drv8833" | "vl53l0x" | "sht40" | "shtc3" | "lsm6ds3"
+export type DriverId = "drv8833" | "vl53l0x" | "sht40" | "shtc3" | "aht20" | "lsm6ds3"
 
 export interface DriverTestResult {
 	ok: boolean | null // null: not run (skipped says why)
@@ -25,18 +25,19 @@ export interface DriverTestResult {
 const TIMEOUT_MS = 60_000
 
 // The drivers a design's firmware is built with. A robot (the rover firmware): the DRV8833, the VL53L0X and, when its
-// header selects one, the SHT40 payload. Otherwise the product firmware's climate sensor, as pins.h selects it.
+// header selects one, its payload sensor (any of them: only the SHT40's was tested before the AHT20, 8 Dec 2026).
+// Otherwise the product firmware's climate sensor, as pins.h selects it.
 export function driverSet(s: ContractSnapshot): DriverId[] {
 	const sensorMpn = (s.values.parts ?? []).find((p) => p.role === "sensor")?.mpn ?? ""
 	if (s.values.mechanics && s.values.motion) {
-		const payload = /#define SENSOR_SHT40 1/.test(safeRoverHeader(s)) ? (["sht40"] as const) : []
+		const payload = sensorTest(/^#define SENSOR_(\w+) 1\s*$/m.exec(safeRoverHeader(s))?.[1] ?? null)
 		// Every robot's IMU (the user, 17 Nov 2026: "Every robot"): the gyro's heading closes its turns.
 		const imu = (s.values.parts ?? []).some((p) => p.role === "imu") ? (["lsm6ds3"] as const) : []
 		return ["drv8833", "vl53l0x", ...payload, ...imu]
 	}
-	const d = sensorDriver(sensorMpn)
-	return d === "SHTC3" ? ["shtc3"] : d === "SHT40" ? ["sht40"] : []
+	return sensorTest(sensorDriver(sensorMpn))
 }
+const sensorTest = (d: string | null): DriverId[] => (d === "SHTC3" ? ["shtc3"] : d === "SHT40" ? ["sht40"] : d === "AHT20" ? ["aht20"] : [])
 
 function safeRoverHeader(s: ContractSnapshot): string {
 	try {

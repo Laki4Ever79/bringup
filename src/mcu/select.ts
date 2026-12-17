@@ -24,10 +24,11 @@ export interface Ranked {
 }
 
 // Score weights (points; higher ranks first). Chosen so one term rarely outweighs fitting at all: a battery design loses
-// 1 point per µA of sleep current (capped at 40), any design 5 points per USD at 100 pcs, 15 for fewer than 100 in
-// stock, 10 for an unknown price, and gains 10 when a simulator boots its firmware. A radio the design doesn't use
-// costs 5 (certification and current for nothing).
-export const WEIGHTS = { sleepPerUa: 1, sleepCap: 40, perUsd: 5, lowStock: 15, unknownPrice: 10, simulator: 10, unusedRadio: 5 }
+// 1 point per µA of sleep current (capped at 40), any design 5 points per USD at 100 pcs, 10 for an unknown price, and
+// gains 10 when a simulator boots its firmware. A radio the design doesn't use costs 5 (certification and current for
+// nothing). Stock is a notice on the line, never a score term (lead-2, 8 Dec 2026: "One read of stock must not flip a
+// design's chip").
+export const WEIGHTS = { sleepPerUa: 1, sleepCap: 40, perUsd: 5, unknownPrice: 10, simulator: 10, unusedRadio: 5 }
 
 export function stockOf(p: McuProfile): number | null {
 	const m = /([\d,]+) in stock/.exec(p.priceUsd?.source ?? "")
@@ -62,10 +63,7 @@ export function rankMcus(req: McuRequest, profiles: McuProfile[] = loadProfiles(
 			why.push(`price unknown: -${WEIGHTS.unknownPrice}`)
 		}
 		const stock = stockOf(p)
-		if (stock !== null && stock < 100) {
-			score -= WEIGHTS.lowStock
-			why.push(`stock ${stock}: -${WEIGHTS.lowStock}`)
-		}
+		if (stock !== null && stock < 100) why.push(`stock ${stock} at the last read: a notice, not scored`)
 		if (p.sim.backend) {
 			score += WEIGHTS.simulator
 			why.push(`simulator ${p.sim.backend}: +${WEIGHTS.simulator}`)

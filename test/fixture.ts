@@ -38,6 +38,8 @@ export function unpricedFixture(): ContractSnapshot {
 				{ ref: "U1", role: "mcu", mpn: "ESP32-C3-MINI-1", lcsc: "C2838502", footprint: "module", pins: ["GPIO8", "GPIO9", "GPIO10", "3V3", "GND"] },
 				{ ref: "U2", role: "sensor", mpn: "SHT40-AD1B-R2", lcsc: "C2909890", footprint: "dfn4", pins: ["SDA", "SCL", "VDD", "VSS"] },
 				{ ref: "D1", role: "led", mpn: "KT-0603R", lcsc: "C2286", footprint: "0603", pins: ["A", "K"] },
+				// The 3V3 rail's source (the logger's regulator): a rail with only loads on it is refused (BRI-181).
+				{ ref: "U4", role: "ldo", mpn: "RT9080-33GJ5", lcsc: "C841192", footprint: "sot23_5_dbv", pins: ["VIN", "GND", "EN", "NC", "VOUT"] },
 			],
 			pins: [
 				{ signal: "I2C_SDA", gpio: 8, partRef: "U2", partPin: "SDA" },
@@ -52,7 +54,8 @@ export function fixtureArtifacts(): Artifacts {
 		board: {
 			revision: 6, dir: "/tmp/b", pcbPath: "/tmp/b/board.kicad_pcb", stepPath: null, renderPath: null,
 			widthMm: 50, heightMm: 30,
-			nets: { I2C_SDA: ["U1.GPIO8", "U2.SDA"], I2C_SCL: ["U1.GPIO9", "U2.SCL"], V3V3: ["U1.3V3", "U2.VDD"] },
+			// The regulator U4 (BRI-181) between USB-C's VBUS and the 3V3 rail, as the generator wires it.
+			nets: { I2C_SDA: ["U1.GPIO8", "U2.SDA"], I2C_SCL: ["U1.GPIO9", "U2.SCL"], V3V3: ["U1.3V3", "U2.VDD", "U4.VOUT"], VBUS: ["U4.VIN", "U4.EN", "J1.pin6", "J1.pin15"] },
 		},
 		enclosure: {
 			revision: 6, stlPath: "/tmp/e/case.stl", stepPath: "/tmp/e/case.step",

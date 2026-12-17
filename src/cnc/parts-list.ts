@@ -16,10 +16,12 @@
 // user: "definitely don't to commision over function"); robot-parts.ts checkRobotParts then checks stock on the best and,
 // when it can't be had, on the alternatives, and says what each gives up.
 import type { ContractSnapshot } from "../contract/types.ts"
+import { readFileSync } from "node:fs"
 import { brickPick, sustainedA, type MachinePart, type MechCatalog, type PlugFamily, type PowerBrickPart } from "../mechanics/catalog.ts"
 import { hotendMinWatts, isPrint, type CncAxis, type CncSpec, type PrintSpec } from "./types.ts"
 import { listedUnavailable, USD_PER, type BuyLink, type RobotPartLine } from "../tools/robot-parts.ts"
 import { everyListing } from "../tools/shop-terms.ts"
+import { lcscListedPrice } from "../tools/lcsc-read.ts"
 import { BED_TCO_HOLD_MARGIN_C, pickBedCutoff } from "./print-checks.ts"
 import { DEFAULT_REPEAT_MM, machinePrintedParts, PRINTED_CLAMP_MM, toolMmOf } from "../printer/printed-parts.ts"
 
@@ -124,9 +126,18 @@ export function listedUsd(p: WithBuy): number | null {
 
 const packs = (qty: number, buy: BuyLink[] | undefined) => Math.ceil(qty / (buy?.[0]?.packQty ?? 1))
 function lineOf(item: RobotPartLine["item"], part: WithBuy | undefined, fallbackMpn: string, qty: number, why: string, chosen: MachineLine["chosen"], covers?: string): MachineLine {
-	const buy = (part?.buy ?? []) as BuyLink[]
-	return { item, mpn: part?.mpn ?? fallbackMpn, qty, packs: packs(qty, buy), buy, why, chosen, ...(covers ? { covers } : {}) }
+	// Each LCSC link with no listing of its own priced from the dated LCSC listing (lcscListedPrice): one source for LCSC
+	// prices, the model rule as on the board's lines.
+	const buy = ((part?.buy ?? []) as BuyLink[]).map((b) => {
+		if (b.listed || !/lcsc\.com/i.test(b.url ?? "")) return b
+		const l = lcscListedPrice(b.url!, part?.mpn ?? fallbackMpn, qty)
+		return l ? { ...b, listed: { price: l.price, currency: l.currency, checked: l.checked, tiers: l.tiers, ...(l.vat ? { vat: l.vat } : {}) }, per: b.per ?? ("piece" as const) } : b
+	})
+	// LCSC sells at its minimum and in its multiple: the line buys that count, as the board's lines do (orderOf).
+	const lcscCount = buy.length && !(part?.buy ?? [])[0]?.listed && /lcsc\.com/i.test(buy[0].url ?? "") ? lcscListedPrice(buy[0].url!, part?.mpn ?? fallbackMpn, qty)?.count : undefined
+	return { item, mpn: part?.mpn ?? fallbackMpn, qty, packs: lcscCount ?? packs(qty, buy), buy, why, chosen, ...(covers ? { covers } : {}), ...(typeof part?.orderSpec === "string" ? { orderSpec: part.orderSpec } : {}) }
 }
+const BOARD_PARTS = JSON.parse(readFileSync(new URL("../../catalog/parts.json", import.meta.url), "utf8")) as { mpn: string; plugIn?: unknown }[]
 const byMpn = <T extends { mpn: string }>(list: T[] | undefined, mpn: string | undefined) => (mpn ? (list ?? []).find((p) => p.mpn === mpn) : undefined)
 const kinds = (cat: MechCatalog, kind: MachinePart["kind"]) => (cat.machine ?? []).filter((m) => m.kind === kind) as (MachinePart & WithBuy)[]
 // Whether a length part can give a piece this long: a fixed stock length the shop sells (stockLengthMm: RobotDigg's 300 to
@@ -395,6 +406,12 @@ export function cncPartLines(s: ContractSnapshot, cat: MechCatalog, jack: { plug
 	// bought line: unpriced while the catalog lists none, never left off the list.
 	for (const p of machinePrintedParts(spec, cat, s.values.cncTargets?.repeatMm ?? DEFAULT_REPEAT_MM, toolMmOf(s.values.cncTargets)))
 		if (p.made === "bought" && !out.some((l) => l.item === p.replaces)) add(lineOf(p.replaces as RobotPartLine["item"], undefined, `${p.replaces} for the ${p.name.replace(/-/g, " ")} (no catalog listing yet: unpriced)`, p.qty, `${p.why.replace(/^bought: /, "bought, not printed: ")}`, "default"))
+	// A plug-in input fuse (BRI-145): JLCPCB solders its holder; the fuse itself is bought with the machine's parts and
+	// pressed in at assembly. Unpriced until a permitted dated read gives it (lead-6's shop sweep).
+	for (const f of (s.values.parts ?? []).filter((p) => p.role === "input-fuse")) {
+		const plugIn = (BOARD_PARTS.find((c) => c.mpn === f.mpn)?.plugIn ?? null) as { mpn: string; maker?: string; url?: string; why?: string } | null
+		if (plugIn) add(lineOf("input fuse", { mpn: plugIn.mpn, buy: plugIn.url ? [{ supplier: "LCSC", url: plugIn.url }] : [] }, plugIn.mpn, 1, `${f.ref}'s fuse: ${plugIn.why ?? "it plugs into the board's holder"}`, "design", "cnc.input"))
+	}
 	const lines = merged(out)
 	for (const r of refused) {
 		const l = lines.find((x) => x.item === r.item)

@@ -1,4 +1,14 @@
-import { switchingCapsFar } from "./switching-caps.ts"
+import { join } from "node:path"
+import { switchingCapsFar, switchingInductorsFar } from "./switching-caps.ts"
+import { DETAILS } from "../timeline/failure-line.js"
+// A long decoupling path in a newcomer's words (lead-2, 10 Dec 2026): which capacitor, which pin, how far against how far
+// it should be, why it matters and what to do. The label is the check's ".U2 > .VDD to .C9 > .pin1".
+export function decouplingPlain(label: string, mm: number, bound: number, ground = false): string {
+	const m = /^\.([\w-]+) > \.([\w+-]+) to \.([\w-]+) > \.[\w+-]+$/.exec(label)
+	const cap = m ? `Capacitor ${m[3]}` : "A decoupling capacitor", pin = m ? `${m[1]}'s ${m[2]} pin` : "its pin"
+	if (ground) return `${cap}'s ground end is ${mm.toFixed(1)} mm of track from ${pin}, with no ground pour joining them; it should be within ${bound} mm. The longer return path filters the supply less well: check it in KiCad before ordering.`
+	return `${cap} is ${mm.toFixed(1)} mm of copper from ${pin}; it should be within ${bound} mm. The longer path filters that pin's supply less well: check it in KiCad before ordering.`
+}
 import { readFileSync } from "node:fs"
 import type { ArmDriveArtifact, DriveArtifact } from "../tools/drive.ts"
 import type { CncSimArtifact } from "../tools/cnc-sim.ts"
@@ -6,16 +16,17 @@ import type { MachineFwArtifact } from "../tools/machine-fw.ts"
 import { armBuildChecks, type ArmArtifact } from "../tools/arm.ts"
 import { rosBuiltChecks } from "../ros/checks.ts"
 import { boardMountChecks, chassisPrintChecks, interferenceChecks, packOnStandoffs, type ChassisArtifact, type Interference } from "../tools/chassis.ts"
-import { hardwareChecks } from "../tools/robot-parts.ts"
+import { hardwareChecks, unsourcedPartChecks } from "../tools/robot-parts.ts"
 import { costChecks, type CostViolationKind } from "../tools/cost.ts"
 import { defaultCheckCatalog, mechanicsChecks, type MechViolation } from "../mechanics/checks.ts"
 import { byMpn } from "../mechanics/catalog.ts"
 import { drivenWheels, packOhm } from "../mechanics/model.ts"
 import { motionBriefChecks } from "../mechanics/brief.ts"
 import { mustHaveChecks } from "./must-haves.ts"
+import { connectorCurrentChecks } from "./connector-current.ts"
 import { dutyCycleCheckLines, estimatePower } from "./power.ts"
 import { linkChecks, type LinkViolation } from "./links.ts"
-import { powerTree, VIN_OR_NET, connectorAlongMm, connectorBoxes, connectorExtents, downloadStrap, generatedNets, netName, powerPlaneRegions, supplyWidths, heaterStack, HEATER_STACK, stackBridged, MIC_PORT, moduleBlocked, partPads, recoveryBootPin, recoveryPads, sharesBootPin, supportParts, usbWake } from "../codegen/circuit.ts"
+import { powerTree, VIN_OR_NET, connectorAlongMm, connectorBoxes, connectorExtents, downloadStrap, generatedNets, netName, planeAllocation, supplyWidths, supplyOnlyWidths, supplyNets, netCurrents, heaterStack, HEATER_STACK, stackBridged, MIC_PORT, moduleBlocked, partPads, recoveryBootPin, recoveryPads, sharesBootPin, supportParts, usbWake } from "../codegen/circuit.ts"
 import { mcuCurrents, regulatorRating } from "./power.ts"
 import { armPowerChecks } from "./power-auto.ts"
 import { DEFAULT_PERIOD_S, HISTORY_CAPACITY_BYTES, HISTORY_RECORD_BYTES, sensorDriver } from "../codegen/firmware.ts"
@@ -23,7 +34,7 @@ import { enclosureMode, type AgentRole, type Connector, type ContractSnapshot, t
 import { modelChecks, type ModelViolation } from "./model.ts"
 import { fixtureChecks, testChecks, type TestViolation } from "./testkit.ts"
 import { builtFeatureChecks, caseChecks, MIN_WALL_MM, SLOT_MARGIN_MM, type BuiltFeature, type CaseViolation } from "./case.ts"
-import type { CaseFeature } from "./types.ts"
+import type { CaseFeature, Part } from "./types.ts"
 import { blockedPins, spaceChecks, switchingRoom, type SpaceViolation } from "./space.ts"
 import { connectivityChecks, radioPeakMa, type ConnectivityViolation } from "./connectivity.ts"
 import type { TestPoint } from "../codegen/circuit.ts"
@@ -31,6 +42,7 @@ import { mcuPinName } from "../mcu/pins.ts"
 import { libraryFindings, type LibraryContext } from "./library-check.ts"
 import { openViolations } from "./violations.js"
 import { briefQuoteChecks, type BriefQuoteViolation } from "./brief-quote.ts"
+import { unverifiedPartChecks } from "./part-unverified.ts"
 
 export interface BoardArtifact {
 	revision: number
@@ -46,6 +58,8 @@ export interface BoardArtifact {
 	drc?: import("../tools/drc.ts").DrcSummary | null
 	// The wide nets routed thinner than they need over more than the neck-downs into pins (track-widths.ts).
 	narrowNets?: import("../tools/track-widths.ts").NetCopper[]
+	// The bounded pin-to-capacitor traces whose copper runs past their bound, measured on the board (copper-path.ts).
+	longCapPaths?: import("../tools/copper-path.ts").CapPath[]
 	// 4 on a board whose wide rails ride a power layer (circuit.ts boardLayers), and why: the estimate or a measured
 	// shortfall at 2 layers.
 	layers?: 2 | 4
@@ -153,8 +167,11 @@ export const WAITING_ON_CONTRACT = /^waiting on the contract:/
 
 export type ViolationKind =
 	| CostViolationKind
+	| "part-unverified"
 	| "drc-errors"
 	| "track-width-narrow"
+	| "decoupling-copper-long"
+	| "plane-rail-off"
 	| "outline-mismatch"
 	| "net-missing"
 	| "plug-without-edge"
@@ -191,8 +208,10 @@ export type ViolationKind =
 	| "brief-must-have"
 	| "field-missing"
 	| "connector-clash"
+	| "connector-current"
 	| "module-blocked"
 	| "switching-cap-far"
+	| "switching-inductor-far"
 	| "download-pin-low"
 	| "led-pin"
 	| "rail-underrated"
@@ -260,6 +279,13 @@ const MOUNTING_PAIR_MM = 5
 // Plain-code check of every artifact against the contract. Each rule runs only when its inputs exist,
 // so a half-built design reports what is wrong so far rather than what is missing.
 // brief: the product brief, for the battery capacity it states; without it, requirements.batteryMah.
+// The built board's fab BOM, when the board is this revision's (a stale board's would compare old parts). A failed
+// build leaves the last good board in place, built from older parts, so it counts as stale here (runtime.ts
+// currentFabBom is the same test on the run state, for pricing).
+export function currentFabBom(a: Artifacts, opts: { boardStale?: boolean; boardFailed?: boolean }): string | undefined {
+	return a.board?.fabDir && !opts.boardStale && !opts.boardFailed ? join(a.board.fabDir, "bom.csv") : undefined
+}
+
 // quick: the board page's per-move check, which leaves out the smallest-board search (spaceChecks).
 // whatIf (and quick): a hypothetical design (a swap tried, an edit checked, an experiment's arm): its cost isn't judged
 // stale, since code prices the cost from the design once the change is applied (BRI-141; every design has a cost).
@@ -271,13 +297,15 @@ export function checkConsistency(c: ContractSnapshot, a: Artifacts, brief = "", 
 	v.push(...libraryFindings(c.values.parts ?? [], opts.library))
 	// A part reason that quotes the brief (a warning: the reason should say what the part does; brief-quote.ts).
 	v.push(...briefQuoteChecks(c, brief))
+	v.push(...unverifiedPartChecks(c.values.parts ?? []))
+	if (c.values.mechanics || c.values.arm || c.values.cnc) v.push(...unsourcedPartChecks(c))
 	// A failed firmware-in-the-loop drive (docs/mechanics.md): the mechanics must change. "not run" (no QEMU, a stubbed
 	// run) wakes nobody: the report says "not proven in simulation". Not the firmware reviewer: the rover's firmware is
 	// generated from the contract, so its only lever was the pin map (real rover run 8, 15 Nov: it rewired pins on a
 	// guess that the sensor was off the bus, and the next drive crawled at 0.09 m/s).
 	if (a.drive?.result === "fail")
 		v.push({ kind: "mech-drive", message: `the simulated drive failed: ${a.drive.reason}`, fields: ["mechanics"], affects: ["mechanics"] })
-	v.push(...unconnectedParts(c), ...connectorsWithoutParts(c), ...plugsWithoutEdge(c), ...bootPinTaken(c), ...downloadPinLow(c), ...usbWakePinTaken(c), ...unreachableButtons(c), ...buttonActuationChecks(c), ...connectorClashes(c), ...connectorsOffEdge(c), ...pinnedBlocked(c), ...moduleEdgeBlocked(c), ...ledOnCathode(c), ...underratedRails(c), ...supplyWiring(c, { boardFailed: opts.boardFailed }), ...packVoltage(c), ...modelChecks(c), ...testChecks(c), ...fixtureChecks(c, a.board, a.testkit), ...caseChecks(c), ...builtFeatureChecks(c, a.enclosure), ...spaceChecks(c, opts), ...(opts.quick ? [] : switchingCapsWithRoom(c)), ...connectivityChecks(c), ...linkChecks(c), ...mechanicsChecks(c), ...armPowerChecks(c), ...motionBriefChecks(c, brief), ...mustHaveChecks(c, brief))
+	v.push(...unconnectedParts(c), ...connectorsWithoutParts(c), ...plugsWithoutEdge(c), ...bootPinTaken(c), ...downloadPinLow(c), ...usbWakePinTaken(c), ...unreachableButtons(c), ...buttonActuationChecks(c), ...connectorClashes(c), ...connectorsOffEdge(c), ...pinnedBlocked(c), ...moduleEdgeBlocked(c), ...ledOnCathode(c), ...underratedRails(c), ...supplyWiring(c, { boardFailed: opts.boardFailed }), ...packVoltage(c), ...modelChecks(c), ...testChecks(c), ...fixtureChecks(c, a.board, a.testkit), ...caseChecks(c), ...builtFeatureChecks(c, a.enclosure), ...spaceChecks(c, opts), ...(opts.quick ? [] : switchingCapsWithRoom(c)), ...(opts.quick ? [] : switchingInductorsFar(c)), ...connectivityChecks(c), ...linkChecks(c), ...mechanicsChecks(c), ...connectorCurrentChecks(c), ...armPowerChecks(c), ...motionBriefChecks(c, brief), ...mustHaveChecks(c, brief))
 	// A built chassis (not a stub) whose standoffs miss a board's mounting holes.
 	// The chassis built for an older contract disagrees until it's rebuilt: addressed to nobody meanwhile, as net-missing
 	// on a stale board (rover mock, 26 Nov 2026: it woke the mechanics agent at the revision before the rebuild).
@@ -310,7 +338,7 @@ export function checkConsistency(c: ContractSnapshot, a: Artifacts, brief = "", 
 	// Every fastener in the robot's parts list fits the hole it goes through (tools/robot-parts.ts).
 	if (c.values.mechanics) v.push(...hardwareChecks(c))
 	// What the bought parts cost: current for the design, sums right, buyable, in budget (BRI-141).
-	v.push(...costChecks(c).filter((x) => !((opts.quick || opts.whatIf) && x.kind === "cost-stale")))
+	v.push(...costChecks(c, { fabBom: currentFabBom(a, opts) }).filter((x) => !((opts.quick || opts.whatIf) && x.kind === "cost-stale")))
 	// Battery life, live: when even the contract's own stated averages (the optimistic figure) fall short of its
 	// battery-life target, the design can't meet it; the architect hears it during design, not at the final review.
 	const power = estimatePower(c, brief)
@@ -337,12 +365,42 @@ export function checkConsistency(c: ContractSnapshot, a: Artifacts, brief = "", 
 			affects: ["architect"],
 		})
 	}
+	// A load's own nets (the stepper coils, the spindle's) got widths with BRI-186 and the router doesn't hold them yet
+	// through a driver's fan-out: named, a warning, until it does (lead-2, 12 Dec 2026). The supply nets still hold.
+	const supply = a.board?.narrowNets?.length ? supplyNets(c) : new Set<string>()
 	for (const n of a.board?.narrowNets ?? [])
-		v.push({
+		if (!supply.has(n.net))
+			v.push({
+				kind: "track-width-narrow",
+				severity: "warn",
+				message: `Track ${n.net} should be ${n.needMm} mm wide for its current, but only ${Math.round(n.atWidthMm)} of its ${Math.round(n.totalMm)} mm is that wide on the rev ${a.board!.revision} board: check these track widths in KiCad before ordering. Details: IPC-2221, 1 oz copper, 10 °C rise, an estimate; the router doesn't hold a load net's width through a driver's pins yet`,
+				fields: [],
+				affects: [],
+			})
+		else v.push({
 			kind: "track-width-narrow",
 			message: `${n.net} needs ${n.needMm} mm of 1 oz copper for its peak (IPC-2221, 10 °C rise, an estimate), but only ${Math.round(n.atWidthMm)} of its ${Math.round(n.totalMm)} mm of track on the rev ${a.board!.revision} board is that wide (narrower than the neck-downs into pins allow): give the router room for it (outline.sizeReason "routing"), or lower the rail's peak`,
 			fields: ["outline", "rails"],
 			affects: ["architect"],
+		})
+	// A supply pin's decoupling capacitor farther from it in copper than its bound, measured on the routed board
+	// (copper-path.ts), whatever tscircuit charged the copper to (BRI-179, 8 Dec 2026). A GND end's length counts tracks
+	// only, so it warns only when the pour network doesn't join its two pads either (judgeGroundEnds: "apart", a lone
+	// sliver joined only inside a part, or no pour at all; lead-2, 10 Dec 2026). A GND end the pour joins, or one on a
+	// board whose pour wasn't read, is a note in report.md's Artifacts (groundEndNotes), not a warning.
+	// Report-only for now (a warning that wakes no agent; lead-2, 9 Dec 2026): the board agent has no fix for it yet, so
+	// as a violation it only rebuilt the same board until the run ended unsettled (the FR rover's U6.VDD to C8, 7.56 mm;
+	// the CNC's four TMC2209 VCP caps 4.67 mm from their pins). It blocks again once the placement keeps bounded caps
+	// within reach and the stub retry draws the rest. The fab README's checklist carries each pair as a WARNING.
+	for (const c of (a.board?.longCapPaths ?? []).filter((c) => !c.ground || c.pour === "apart"))
+		v.push({
+			kind: "decoupling-copper-long",
+			message: `${decouplingPlain(c.label, c.mm!, c.bound, c.ground)} ${DETAILS}${c.ground
+				? `${selectorWords(c.label)}: ${c.mm!.toFixed(2)} mm of track on the rev ${a.board!.revision} board, over its ${c.bound} mm bound, and no piece of ground pour joins the two pads (only a part's internal ground or nothing): the capacitor's return runs only through that loop.`
+				: `${selectorWords(c.label)}: ${c.mm!.toFixed(2)} mm of copper on the rev ${a.board!.revision} board, over its ${c.bound} mm bound: the capacitor decouples the pin only through that loop.`}`,
+			fields: ["outline"],
+			affects: [],
+			severity: "warn",
 		})
 	if (a.board && outline) {
 		if (Math.abs(a.board.widthMm - outline.widthMm) > OUTLINE_TOLERANCE_MM || Math.abs(a.board.heightMm - outline.heightMm) > OUTLINE_TOLERANCE_MM) {
@@ -671,7 +729,10 @@ export function bootPinTaken(c: ContractSnapshot): Violation[] {
 // Download boot needs the MCU's download strap (the ESP32-C3's GPIO8) high at reset; the generator pulls it up
 // (circuit.ts downloadStrap). A signal that holds it low defeats the recovery pads: an LED (and the pull-up would light it
 // through the LED all the time), or a line the generator pulls down.
+// Only a deep-sleeping design is held for it (its recovery pads are its only way back): on another one the debug cable's
+// BOOT pin (debugBootPin) is a convenience, and the generator pulls the strap up where nothing holds it low.
 export function downloadPinLow(c: ContractSnapshot): Violation[] {
+	if (!recoveryBootPin(c)) return []
 	const strap = downloadStrap(c)
 	const on = strap && (c.values.pins ?? []).find((p) => p.gpio === strap.gpio)
 	if (!strap || !on) return []
@@ -705,6 +766,8 @@ export function usbWakePinTaken(c: ContractSnapshot): Violation[] {
 // The connector checks and the packer live in ./connectors.ts (space.ts uses the packer too, and importing this module
 // from there made a cycle).
 import { connectorClashes, connectorsOffEdge, connectorsOntoEdges } from "./connectors.ts"
+import { withSourceNote } from "../tools/cite.ts"
+import { selectorWords } from "../timeline/selector-words.js"
 export { connectorClashes, connectorsOffEdge, connectorsOntoEdges }
 
 // A part the engineer placed on the board page (Part.at) that doesn't fit there: the layout leaves it off rather than
@@ -842,9 +905,21 @@ export function unconnectedParts(c: ContractSnapshot): Violation[] {
 // The supply pins a board's generator can't wire, and rails it wires to nothing (the rpi-5 HAT, 15 Nov 2026: its 5V rail
 // was declared, but the header's pins are numbered 1-40, so no pin was joined to it and the HAT fed the Pi nothing).
 // - part-net-unknown: a Part.nets entry naming a pin the part lacks, or a rail the contract doesn't have.
-// - rail-unwired: a rail no two pads share (nothing feeds it, or nothing draws from it).
+// - rail-unwired: a rail nothing is on, one with only loads on it (nothing feeds it, BRI-181), or one with only its
+//   source (nothing draws from it).
 // - rail-current-copper: a second rail too wide for a track while the one top-layer pour is taken (two layers).
 // boardFailed: the board's latest build failed (artifactFailures.board), so no layout exists to judge its plane widths.
+// Parts that only draw from a rail: they never feed one. Anything else on a rail may (a regulator, battery, charger,
+// power connector or header, bought module, switch, diode, a generated inductor), so the check refuses only a rail
+// whose every part is one of these (BRI-181). A generated part (not in the contract) is a load when it is a resistor or
+// capacitor (R…, C…: pull-ups, dividers, decoupling); a link connector the board feeds (supply "out") is a load too.
+const LOAD_ROLES = new Set(["mcu", "sensor", "imu", "led", "charge-led", "button", "pwm-driver", "stepper-driver", "motor-driver", "servo", "usb-uart", "current-sense", "enable-gate", "limit-switch", "thermistor", "fan", "auto-reset", "spindle-driver", "heater-gate-driver", "resistor", "capacitor", "mic", "display"])
+function feedsRail(ref: string, parts: Part[], sinks: Set<string>): boolean {
+	const p = parts.find((x) => x.ref === ref)
+	if (!p) return !/^(R|C|TP|TPR)\d/.test(ref)
+	return !LOAD_ROLES.has(p.role.toLowerCase()) && !sinks.has(ref)
+}
+
 export function supplyWiring(c: ContractSnapshot, o: { boardFailed?: boolean } = {}): Violation[] {
 	const { parts = [], rails = [] } = c.values
 	// Parts on a supply pin (3V3, VDD, VCC) or a regulator with no 3V3 rail in the contract: the generator wires no supply
@@ -872,9 +947,20 @@ export function supplyWiring(c: ContractSnapshot, o: { boardFailed?: boolean } =
 	for (const [end, ns] of on)
 		if (ns.length > 1)
 			v.push({ kind: "net-short", message: `${end} is on ${ns.join(" and ")}: that pad joins them, shorting ${ns.join(" to ")}. A pin takes one net: if two sources must feed it, add a power path (two Schottky diodes or a load switch, ORing them) and put the pin on its output; else drop it from one net${Object.entries(c.values.parts?.find((p) => p.ref === end.split(".")[0])?.nets ?? {}).some(([pin]) => pin === end.split(".")[1]) ? ` (the board generator wires ${end} itself: drop it from ${end.split(".")[0]}'s nets)` : ""}`, fields: ["parts", "rails"], affects: ["architect"] })
-	for (const r of rails)
-		if (!nets.has(netName(r.name)))
-			v.push({ kind: "rail-unwired", message: `rail ${r.name} (${r.voltageV} V, ${r.loadMa} mA) reaches no two pads: nothing on the board is wired to it. A part whose supply pin isn't labelled ${r.name === "3V3" ? "3V3/VDD/VCC" : "by the rail"} (a numbered header pin, a power input) names it in its nets, e.g. { "2": "${r.name}" }`, fields: ["parts", "rails"], affects: ["architect"] })
+	const all = generatedNets(c, { all: true })
+	const sinks = new Set((c.values.links ?? []).filter((l) => l.supply === "out").map((l) => l.connector))
+	for (const r of rails) {
+		const refs = [...new Set((all.get(netName(r.name)) ?? []).map((e) => e.split(".")[0]))]
+		const head = `rail ${r.name} (${r.voltageV} V, ${r.loadMa} mA)`
+		const loads = refs.filter((ref) => !feedsRail(ref, parts, sinks))
+		if (!refs.length)
+			v.push({ kind: "rail-unwired", message: `${head} reaches no part: nothing on the board is wired to it. A part whose supply pin isn't labelled ${r.name === "3V3" ? "3V3/VDD/VCC" : "by the rail"} (a numbered header pin, a power input) names it in its nets, e.g. { "2": "${r.name}" }`, fields: ["parts", "rails"], affects: ["architect"] })
+		else if (loads.length === refs.length) {
+			const named = loads.slice(0, 5).map((ref) => `${ref} (${parts.find((p) => p.ref === ref)?.role ?? (ref.startsWith("R") ? "resistor" : "capacitor")})`).join(", ")
+			v.push({ kind: "rail-unwired", message: `${head} has no source: only loads are on it (${named}${loads.length > 5 ? ` and ${loads.length - 5} more` : ""}) and nothing feeds it. Add what supplies it: a regulator (role ldo${r.name === "3V3" ? ", e.g. RT9080-33GJ5" : ""}, or buck), the battery, or the connector or bought module it comes in on, naming the rail in its nets, e.g. { "VOUT": "${r.name}" }`, fields: ["parts", "rails"], affects: ["architect"] })
+		} else if (refs.length < 2)
+			v.push({ kind: "rail-unwired", message: `${head} is fed by ${refs[0]}, but nothing on the board draws from it: a part whose supply pin isn't labelled ${r.name === "3V3" ? "3V3/VDD/VCC" : "by the rail"} names it in its nets, e.g. { "2": "${r.name}" }; or drop the rail`, fields: ["parts", "rails"], affects: ["architect"] })
+	}
 	// A 4-layer board's rail on its power plane (In2): each region's narrowest passage between its pads must take the rail's
 	// IPC-2221 width (lead-2, 26 Nov 2026: a rail whose pads sit far apart can get a thin region).
 	// Not while the board doesn't build: the regions are those of a layout that failed (real CNC run 3, 27 Nov 2026: every
@@ -883,7 +969,11 @@ export function supplyWiring(c: ContractSnapshot, o: { boardFailed?: boolean } =
 	// A rail whose region is in more than one piece is split by another rail's region: that is where its parts sit, not
 	// the board's size (real CNC run 3: VMOT in three islands across VMOT_SW, and the architect grew the board twice for
 	// nothing). Said so once, instead of the neck; a narrower neck on a single region stays a room question.
-	const regions = o.boardFailed ? [] : powerPlaneRegions(c)
+	// The allocation that keeps each rail whole, a rail taken off the plane where none does (planeAllocation): said so,
+	// report only; that rail is routed and judged as a track (board.ts).
+	const plane = o.boardFailed ? { regions: [], offPlane: [] } : planeAllocation(c)
+	const regions = plane.regions
+	for (const x of plane.offPlane) v.push({ kind: "plane-rail-off", severity: "warn", fields: ["parts"], affects: [], message: `The ${x.net} supply runs as a wide track instead of on the board's power layer, so it takes routing room; the board still carries its full current. ${DETAILS}${x.net} is off the power layer (In2): ${x.why}` })
 	// A stacked heater net in pieces that its B.Cu corridor joins, with its vias in each, is one conductor (stackBridged).
 	const bridged = stackBridged(c, regions)
 	const split = new Set(regions.filter((r, i) => regions.findIndex((x) => x.net === r.net) !== i).map((r) => r.net).filter((n) => !bridged.has(n)))
@@ -897,8 +987,19 @@ export function supplyWiring(c: ContractSnapshot, o: { boardFailed?: boolean } =
 		const need = h ? h.widthMm : supplyWidths(c).get(r.net)
 		if (h && r.neckMm < h.widthMm && !split.has(r.net))
 			v.push({ kind: "track-width-narrow", message: `${r.net} carries ${h.amps} A of heater current on its B.Cu pour and its region of In2 together, which need ${h.widthMm} mm (IPC-2221, ${HEATER_STACK.riseC} °C rise, ${HEATER_STACK.outerOz} oz outer and ${HEATER_STACK.innerOz} oz inner copper, an estimate), but the region narrows to ${r.neckMm} mm between its pads: move its parts closer together, or give the board room`, fields: ["outline", "parts"], affects: ["architect"] })
-		else if (!h && need !== undefined && r.neckMm < need && !split.has(r.net))
-			v.push({ kind: "track-width-narrow", message: `${r.net} needs ${need} mm of 1 oz copper for its peak (IPC-2221, 10 °C rise, an estimate), but its region of the power layer (In2) narrows to ${r.neckMm} mm between its pads: move its parts closer together, or give the board room`, fields: ["outline", "parts"], affects: ["architect"] })
+		else if (!h && need !== undefined && r.neckMm < need && !split.has(r.net)) {
+			// Short even of the supply side's own current (rails, motors, heaters): the design waits, as before. Short only once a
+			// switched load's current is on it too (the CNC spindle's 3.13 A on VMOT, BRI-186): named, a warning, never silent
+			// (lead-2, 10 Dec 2026; the plane's 0.5 oz inner copper is judged at the outer width, an open question of its own).
+			const base = supplyOnlyWidths(c).get(r.net) ?? 0
+			const on = [...new Set((generatedNets(c).get(r.net) ?? []).map((e) => e.split(".")[0]))]
+			const where = `between ${on.slice(0, 6).join(", ")}${on.length > 6 ? ` and ${on.length - 6} more` : ""}`
+			const amps = netCurrents(c).get(r.net)
+			if (r.neckMm < base)
+				v.push({ kind: "track-width-narrow", message: `${r.net} needs ${need} mm of 1 oz copper for its peak (IPC-2221, 10 °C rise, an estimate), but its region of the power layer (In2) narrows to ${r.neckMm} mm between its pads: move its parts closer together, or give the board room`, fields: ["outline", "parts"], affects: ["architect"] })
+			else
+				v.push({ kind: "track-width-narrow", severity: "warn", message: `${r.net} carries ${amps ? Math.round(amps.amps * 100) / 100 : "?"} A with its switched loads (${amps?.what ?? "its loads"}), which needs ${need} mm of 1 oz copper (IPC-2221, 10 °C rise, an estimate), but its region of the power layer (In2) narrows to ${r.neckMm} mm ${where}: the supply's own ${base} mm fits; widen the neck or give the load's current another path`, fields: ["outline", "parts"], affects: ["architect"] })
+		}
 	}
 	// A rail wider than a track reaching a pin (MAX_TRACK_MM) with the pour taken was a violation here (rail-current-copper);
 	// since 26 Nov 2026 it is routed at its width by Freerouting, which necks it down at the pins (circuit.ts wideTracks),
@@ -920,7 +1021,7 @@ export function packVoltage(c: ContractSnapshot): Violation[] {
 		const e = (cat.boardParts as unknown as { mpn: string; maxInV?: number; maxInVSource?: string; cells?: number; floatV?: number; cellsSource?: string; source?: Record<string, { url: string; where: string }> }[]).find((x) => x.mpn.toUpperCase() === mpn.toUpperCase())
 		// A part's source is a flat "<field>Source" line or its source map's entry ({url, where}).
 		const map = e?.source?.maxInV
-		return e && !e.maxInVSource && map ? { ...e, maxInVSource: `${map.url}, ${map.where}` } : e
+		return e && !e.maxInVSource && map ? { ...e, maxInVSource: `${map.url}, ${withSourceNote(map.where, map.url)}` } : e
 	}
 	const v: Violation[] = []
 	const charger = parts.find((p) => p.role === "charger")

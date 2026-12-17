@@ -34,7 +34,7 @@ export interface BoardTiming {
 // The stages in build order; "other" is what none of them covers (file copies, placement maths inside a layout).
 // Freerouting's own phases, from its log, are parts of "freerouting" (its DSN export and SES import are the rest): the
 // rover's +30% after the SHT40's body keepouts was its optimizer, 6 passes where it had taken 2 (1 Dec 2026).
-export const STAGES = ["plan layouts", "tscircuit build", "body keepouts", "freerouting", "freerouting · fanout", "freerouting · routing", "freerouting · optimizer", "fix-ups", "export", "drc", "other"] as const
+export const STAGES = ["plan layouts", "tscircuit build", "body keepouts", "freerouting", "freerouting · fanout", "freerouting · routing", "freerouting · optimizer", "fix-ups", "ground", "export", "drc", "other"] as const
 export type Stage = (typeof STAGES)[number]
 // A part of a stage above it, not counted again in the total.
 const isPart = (k: string) => k.includes(" · ")

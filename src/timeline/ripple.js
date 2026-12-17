@@ -5,6 +5,7 @@
 // Plain ES module with no dependencies but lanes.js: the page imports it from /ripple.js, the tests in Node.
 import { BUILDS, LANES, agreeLine, applyLaneEvent, createLanes, shownLanes } from "./lanes.js"
 import { blockingCount, openViolations } from "../contract/violations.js"
+import { PROBLEM } from "./problems.js"
 
 const KEYS = LANES.map((l) => l.key)
 const AGENTS = new Set(["architect", "parts", "ml", "test", "enclosure", "mechanics", "connectivity", "firmware", "reviewer"])
@@ -273,25 +274,7 @@ export function whatMoved(before, after) {
 // What is happening now, in plain words (who is rebuilding for what, what doesn't line up yet, what the bench is
 // doing), then how the change ended. Everything comes from the ripple and the latest consistency check.
 
-// The latest check's violations in words: the domains that disagree.
-export const PROBLEM = {
-	"outline-mismatch": "board and case outlines differ",
-	"cutout-misaligned": "the case's cutouts don't line up with the board",
-	"cutout-missing": "the case is missing a cutout for a connector",
-	"standoff-mismatch": "the case's standoffs don't meet the board's holes",
-	"pin-mismatch": "the firmware's pins don't match the board",
-	"net-missing": "the board is missing a connection",
-	"part-mismatch": "the board's parts don't match the parts list",
-	"sensor-mismatch": "the firmware drives a different sensor than the board has",
-	"firmware-build-failed": "the firmware doesn't build",
-	"history-overflow": "the history doesn't fit in flash",
-	"part-unconnected": "a part is connected to nothing",
-	"rail-underrated": "a rail is sized below the chip's current",
-	"battery-short": "the battery won't last the target",
-	"connector-off-edge": "a connector runs past the end of its edge",
-	"part-pinned-blocked": "a part placed on the board page doesn't fit there",
-	"link-edge": "a cable connector is off the edge the system runs its cable from",
-}
+export { PROBLEM } from "./problems.js"
 const WHO_SHORT = { architect: "architect", parts: "parts", firmware: "firmware agent", reviewer: "reviewer", "build:board": "board", "build:enclosure": "case", "build:firmware": "firmware", "build:testkit": "test kit", "build:cncsim": "simulated machine", "build:machinefw": "machine firmware", test: "test engineer", enclosure: "case designer", connectivity: "connectivity engineer", mechanics: "mechanics engineer", ml: "ML engineer", grounding: "datasheet check", consistency: "consistency check" }
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1)
 const and = (xs) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`)

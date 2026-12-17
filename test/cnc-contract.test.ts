@@ -72,12 +72,18 @@ test("cnc checks with the catalog: the fixture passes; each axis's screw, curren
 	assert.deepEqual(driverRmsA({}, cat), { mpn: "TMC2209-LA", contA: 1.4 }, "the catalog's number (datasheet §20.1)")
 	// A 0.02 mm repeatability: one 1.8° step of an 8 mm lead is 0.040 mm.
 	assert.match(run(CNC, { ...CNC_TARGETS, repeatMm: 0.02 })[0].message, /one full step moves the X axis 0\.040 mm/)
-	// A 9600 mm/min rapid is 1200 rpm on the 8 mm lead, where the motor pulls 0.10 N·m: Z's lift (spindle carriage,
-	// gravity, the cut, ×2) needs 0.107 N·m and fails; X and Y, with no gravity, pass. At 9000 (1125 rpm, 0.119) Z passes.
+	// The cut (BRI-162, src/cnc/cut-force.ts): 3 mm of plywood at 600 mm/min is 25.28 N (Goli et al.'s beech LVL, worst
+	// grain; the uncited kc 50 gave 2.25 N). At the scripted 1500 mm/min rapid (188 rpm, 0.408 N·m) every axis passes:
+	// Z needs 0.302 N·m (its lift, gravity, the cut, ×2), X 0.221, Y 0.114 over its two motors.
+	assert.deepEqual(run(CNC, CNC_TARGETS), [])
+	// A 9600 mm/min rapid is 1200 rpm on the 8 mm lead, where the motor pulls 0.10 N·m: all three fall short, the cut's
+	// source in the message.
 	const fast = run(CNC, { ...CNC_TARGETS, rapidMmMin: 9600 })
-	assert.deepEqual(fast.map((v) => v.message.match(/the ([XYZ]) motor/)?.[1]), ["Z"], fast.map((v) => v.message).join("\n"))
-	assert.match(fast[0].message, /at the 9600 mm\/min rapid \(1200 rpm\) the Z motor pulls 0\.100 N·m at 1\.2 A, short of the 0\.107 N·m/)
-	assert.deepEqual(run(CNC, { ...CNC_TARGETS, rapidMmMin: 9000 }), [])
+	assert.deepEqual(fast.map((v) => v.message.match(/the ([XYZ]) motor/)?.[1]), ["X", "Y", "Z"], fast.map((v) => v.message).join("\n"))
+	assert.match(fast[2].message, /at the 9600 mm\/min rapid \(1200 rpm\) the Z motor pulls 0\.100 N·m at 1\.2 A, short of the 0\.302 N·m its load needs \(35\.6 N through the screw, the cut 25\.28 N: plywood as beech LVL's worst grain \(Goli et al\., Materials 2018\), a 0\.015 mm chip below the fit's 0\.041 mm \(extrapolated\)/)
+	// A material with no cited figure takes the spindle's power bound (lead-2): the 180 W proxy on the 3.175 mm tool, 54.14 N.
+	const acrylic = run(CNC, { ...CNC_TARGETS, rapidMmMin: 9600, cut: { ...(CNC_TARGETS as { cut: { material: string; depthMm: number; toolMm: number } }).cut, material: "acrylic" } } as CncTargets)
+	assert.match(acrylic[0].message, /the cut 54\.14 N: the upper bound from spindle power, 180 W \(the 775-class proxy, labelled: no maker rating\) at 20000 rpm on a 3\.175 mm tool \(Sandvik Coromant's torque formula\); no cited cutting force for acrylic/)
 	assert.ok(Math.abs(pulloutAt(cat.mech.steppers![0], 450) - 0.325) < 1e-9, "linear between 300 and 600 rpm")
 	// A brick the catalog doesn't have (48 V): a parts finding.
 	assert.match(run({ ...CNC, input: { ...CNC.input, volts: 48 } }).find((v) => v.kind === "cnc-parts")?.message ?? "", /a 48 V brick of at least 6\.67 A \(powerBricks: [^)]*24 V 6\.67 A[^)]*\)/) // the catalog's bricks listed, whatever else it holds

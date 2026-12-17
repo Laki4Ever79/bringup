@@ -5,7 +5,8 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
-import { boardLayers, forgetLayerShortfall, layoutBoard, powerPlaneRegions, recordLayerShortfall, supplyWidths } from "../src/codegen/circuit.ts"
+import { boardLayers, forgetLayerShortfall, layoutBoard, powerPlaneRegions, recordLayerShortfall, supplyOnlyWidths, supplyWidths } from "../src/codegen/circuit.ts"
+import { supplyWiring } from "../src/contract/consistency.ts"
 
 const run3 = () => {
 	const s = JSON.parse(readFileSync(new URL("./fixtures/cnc3-real-rev28.json", import.meta.url), "utf8"))
@@ -26,7 +27,15 @@ test("each motor rail is one region of the power layer, wide enough for its peak
 	for (const net of ["VMOT", "VMOT_SW"]) {
 		const mine = regions.filter((r) => r.net === net)
 		assert.equal(mine.length, 1, `${net} in ${mine.length} pieces`)
-		assert.ok(mine[0].neckMm >= supplyWidths(s).get(net)!, `${net} neck ${mine[0].neckMm} mm`)
+		assert.ok(mine[0].neckMm >= supplyOnlyWidths(s).get(net)!, `${net} neck ${mine[0].neckMm} mm`)
+		// The spindle's 3.13 A on top (BRI-186) needs more than VMOT's In2 neck: never silent, a warning naming the net, the
+		// need and the neck (lead-2, 10 Dec 2026).
+		if (mine[0].neckMm < supplyWidths(s).get(net)!) {
+			const w = supplyWiring(s).find((v) => v.kind === "track-width-narrow" && v.message.startsWith(`${net} carries `))
+			assert.ok(w, `${net} neck ${mine[0].neckMm} mm under ${supplyWidths(s).get(net)} mm, not named`)
+			assert.equal(w.severity, "warn")
+			assert.match(w.message, new RegExp(`needs ${supplyWidths(s).get(net)} mm .* narrows to ${mine[0].neckMm} mm between `))
+		}
 	}
 })
 
@@ -51,7 +60,9 @@ test("a layout made before the board was measured to need 4 layers isn't reused 
 	const printer = { ...p0, values: { ...p0.values, outline: { ...p0.values.outline, widthMm: 100, heightMm: 80, layers: undefined } } }
 	assert.equal(boardLayers(printer).layers, 4, "the printer's heater stack puts it on 4 layers before any build")
 	const s0 = JSON.parse(readFileSync(new URL("./fixtures/cnc-81x66.json", import.meta.url), "utf8"))
-	const s = { ...s0, values: { ...s0.values, outline: { ...s0.values.outline, layers: undefined } } }
+	// With its 75 W spindle's current on VMOT_SW (BRI-186) the CNC's lanes sit at the 15 % line and estimate 4 layers before
+	// any layout; a 5 W spindle keeps it a 2-layer board, which this test needs.
+	const s = { ...s0, values: { ...s0.values, cnc: { ...s0.values.cnc, spindle: { ...s0.values.cnc.spindle, watts: 5 } }, outline: { ...s0.values.outline, layers: undefined } } }
 	assert.equal(boardLayers(s).layers, 2)
 	// The whole layout, not one part: which parts move depends on the board (Q2 stayed put once the spindle driver's input
 	// got its pull-down, 4 Dec 2026).

@@ -30,7 +30,8 @@ From 0.4.2, where a browser can open on this machine, the login opens Studio's a
 signed in, and Studio sends that browser back to this machine to finish; there is no code to type. It names this
 machine, where the request came from, and says designs on Free are public. Without a browser (a remote shell), or if
 the approval doesn't come back within 10 minutes (a browser that blocks the page from reaching this machine), it prints a
-code to type at Studio's pair page instead, as 0.4.1 always does. When this machine gets linked, or linked to a
+code to type at Studio's pair page instead, as 0.4.1 always does. To keep it from opening a browser, set
+`BRINGUP_NO_BROWSER=1` (or `BROWSER=true`): it then prints the code to type, as without a browser. When this machine gets linked, or linked to a
 different account, your desktop says so in a notification of its own.
 
 From inside your AI agent (0.4.2): ask it to link this machine to Studio. Its `studio_login` tool opens the same approval

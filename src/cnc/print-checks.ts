@@ -1,3 +1,4 @@
+import { DETAILS } from "../timeline/failure-line.js"
 import type { ContractValues, Part } from "../contract/types.ts"
 import type { MechCatalog, ThermalCutoffPart } from "../mechanics/catalog.ts"
 import type { MechViolation } from "../mechanics/checks.ts"
@@ -19,9 +20,9 @@ export const PRINTER_ROLES = { hotendSwitch: "heater-hotend", bedSwitch: "heater
 export const MCU_GATE_V = 3.3
 export const DRIVER_GATE_V = 5
 
-// The share of a part's continuous rating a heater may draw (estimate: a common derating for a part that runs warm for
-// hours).
-export const RATING_MARGIN = 0.7
+// The share of a part's continuous rating a heater may draw: one value for every rating check (src/contract/ratings.ts).
+export { RATING_MARGIN } from "../contract/ratings.ts"
+import { RATING_MARGIN } from "../contract/ratings.ts"
 // The heater interlock's gate divider (catalog AO3400A support): 200k from VMOT_SW over the 100k pull-down.
 export const INTERLOCK_GATE_SHARE = 100 / 300
 // What a package can dissipate on a hobby board's copper without a heatsink, W: ESTIMATES (each maker's figure depends on
@@ -133,7 +134,7 @@ export function printChecks(values: Partial<ContractValues>, cat?: { mech: MechC
 	if (!(tr?.hotend === true && tr?.bed === true)) mech("print-safety", `thermal-runaway protection must be on for both heaters: set cnc.safety.thermalRunaway to {hotend: true, bed: true} (now ${tr ? `hotend ${tr.hotend}, bed ${tr.bed}` : "not set"}); the firmware cuts a heater whose temperature stops following its power, and no build may turn it off`)
 	// 8. The hotend fan follows the hotend's temperature (Marlin's EXTRUDER_AUTO_FAN_TEMPERATURE).
 	const fanC = p.safety?.hotendFanOnAboveC
-	if (fanC !== undefined && fanC > HOTEND_FAN_ON_C && fanC <= HOTEND_FAN_MAX_C) warn("print-safety", `the hotend fan turns on at ${fanC} °C, over the ${HOTEND_FAN_ON_C} °C design value (Marlin's default) though within the ${HOTEND_FAN_MAX_C} °C limit (warning)`)
+	if (fanC !== undefined && fanC > HOTEND_FAN_ON_C && fanC <= HOTEND_FAN_MAX_C) warn("print-safety", `the hotend fan turns on at ${fanC} °C, later than the usual ${HOTEND_FAN_ON_C} °C (Marlin's default) though within the ${HOTEND_FAN_MAX_C} °C limit`)
 	if (fanC === undefined || fanC > HOTEND_FAN_MAX_C) mech("print-safety", `the hotend fan must turn on above the hotend's temperature, at ${HOTEND_FAN_ON_C} °C or lower: set cnc.safety.hotendFanOnAboveC (now ${fanC === undefined ? "not set" : `${fanC} °C, over the ${HOTEND_FAN_MAX_C} °C limit`}), or the heatsink heats up and the filament jams in the cold end`)
 
 	// 7a. Each thermistor's Marlin sensor type (lead-6's P3): a sensor the firmware has no table for is refused, not
@@ -149,7 +150,7 @@ export function printChecks(values: Partial<ContractValues>, cat?: { mech: MechC
 		const cpc = adcCountsPerC(topC, ntc)
 		const what = `the ${name}'s thermistor (${ntc.r25 / 1000} kΩ NTC, B ${ntc.beta}${ntc.assumed ? ": assumed, its name gives no R25 and B" : ""}) on a ${NTC_PULLUP_OHM / 1000} kΩ pull-up and a 12-bit ADC reads ${round(cpc)} counts per °C at ${topC} °C (Beta model, estimate)`
 		if (cpc < ADC_MIN_COUNTS_PER_C) out.push({ kind: "print-thermal", message: `${what}: under ${ADC_MIN_COUNTS_PER_C}, so the firmware can't tell 1 °C apart there; a thermistor for high temperatures (a PT1000 or a 100 kΩ with a lower B) or a smaller pull-up`, fields: ["cnc"], affects: ["mechanics"] })
-		else if (cpc < ADC_WARN_COUNTS_PER_C) warn("print-thermal", `${what}: under ${ADC_WARN_COUNTS_PER_C}, so a few counts of noise are a degree or more (warning)`)
+		else if (cpc < ADC_WARN_COUNTS_PER_C) warn("print-thermal", `At ${topC} °C the ${name}'s temperature reading is coarse: a little electrical noise reads as a degree or more, so the temperature may wobble slightly. ${DETAILS}${what}: under ${ADC_WARN_COUNTS_PER_C}`)
 	}
 
 	// 11. The bed's thermal cutoff: one from the catalog must fit, or the design is refused.
@@ -160,7 +161,7 @@ export function printChecks(values: Partial<ContractValues>, cat?: { mech: MechC
 	}
 	// 5. The bed's heat-up time (a warning, never a block).
 	const heat = bedHeatUpS(p.bed, bedC)
-	if (heat.s > BED_HEAT_WARN_S) warn("print-thermal", `the ${p.bed.watts} W bed takes about ${round(heat.s / 60, 1)} min from ${ROOM_C} °C to ${bedC} °C (estimate: a ${p.bed.sizeMm[0]} × ${p.bed.sizeMm[1]} × ${BED_PLATE_MM} mm aluminium plate, ${round(heat.massKg)} kg, ${ALU_J_KGK} J/kg·K, ${BED_LOSS_AT_TOP * 100} % of its power lost at the top), over ${BED_HEAT_WARN_S / 60} min: more watts or a thinner plate (warning)`)
+	if (heat.s > BED_HEAT_WARN_S) warn("print-thermal", `the ${p.bed.watts} W bed takes about ${round(heat.s / 60, 1)} min from ${ROOM_C} °C to ${bedC} °C (estimate: a ${p.bed.sizeMm[0]} × ${p.bed.sizeMm[1]} × ${BED_PLATE_MM} mm aluminium plate, ${round(heat.massKg)} kg, ${ALU_J_KGK} J/kg·K, ${BED_LOSS_AT_TOP * 100} % of its power lost at the top), over ${BED_HEAT_WARN_S / 60} min: more watts or a thinner plate`)
 
 	// 6. The bed's moving mass against Y's acceleration and its motor's torque through the belt.
 	const y = p.axes.find((a) => a.name === "y")

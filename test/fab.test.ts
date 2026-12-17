@@ -12,7 +12,7 @@ test("bom.csv has JLC's headers and groups identical parts by LCSC number", () =
 	assert.equal(lines.length, 4)
 	assert.ok(lines.includes('"MPN-C25744","R2,R10","0402","C25744"'), csv)
 	assert.ok(lines.includes('"1k","R1","0402","C11702"'), "an added passive's comment is its value")
-	assert.ok(lines.includes('"ESP32-C3-MINI-1","U1","esp32_c3_mini_1","C2838502"'))
+	assert.ok(lines.includes('"ESP32-C3-MINI-1-N4","U1","esp32_c3_mini_1","C2838502"'), "the module by the variant LCSC sells (order-name.ts)")
 })
 
 test("bom.csv keeps parts without an LCSC number, grouped by MPN", () => {

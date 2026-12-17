@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { antennaOverhang, boardParts, circuitFromContract, MOUNTING_HOLE, mountingHoles, placeParts, type Placed } from "../src/codegen/circuit.ts"
+import { antennaOverhang, boardParts, CHIP_GAP_MM, circuitFromContract, MOUNTING_HOLE, pinCapOwners, mountingHoles, placeParts, type Placed } from "../src/codegen/circuit.ts"
+import type { ContractSnapshot } from "../src/contract/types.ts"
 import { LOGGER_DESIGN } from "../src/inference/scripts.ts"
 import { fixtureContract } from "./fixture.ts"
 
@@ -10,8 +11,8 @@ test("codegen emits board size and nets", () => {
 	assert.match(src, /width="50mm"/)
 	assert.match(src, /height="30mm"/)
 	for (const pin of s.values.pins!) assert.match(src, new RegExp(`<net name="${pin.signal}" />`))
-	// The fixture's signals plus GND and the 3V3 rail; no VBUS because there is no regulator.
-	assert.equal(src.match(/<net /g)?.length, s.values.pins!.length + 2)
+	// The fixture's signals plus GND, the 3V3 rail and VBUS (USB-C into its regulator, U4).
+	assert.equal(src.match(/<net /g)?.length, s.values.pins!.length + 3)
 })
 
 test("codegen joins the MCU GPIO and the part pin on each signal", () => {
@@ -28,7 +29,7 @@ test("every trace is named", () => {
 
 test("one chip per part with pin labels from part.pins", () => {
 	const src = circuitFromContract(fixtureContract())
-	assert.equal(src.match(/<chip /g)?.length, 3)
+	assert.equal(src.match(/<chip /g)?.length, 4)
 	assert.match(src, /name="U2"[^>]*pinLabels=\{\{ pin1: "SDA", pin2: "SCL", pin3: "VDD", pin4: "VSS" \}\}/)
 })
 
@@ -53,6 +54,7 @@ test("connector on the bottom edge offsets along x", () => {
 
 function withLdo() {
 	const s = fixtureContract()
+	s.values.parts = s.values.parts!.filter((p) => p.role !== "ldo")
 	s.values.parts!.push({ ref: "U3", role: "ldo", mpn: "AP2112K-3.3TRG1", lcsc: "C51118", footprint: "sot23_5", pins: ["VIN", "GND", "EN", "NC", "VOUT"] })
 	return s
 }
@@ -105,7 +107,9 @@ test("USB-C power pads: GND pads always, VBUS to the regulator's VIN and EN", ()
 })
 
 test("no VBUS net without a regulator to feed", () => {
-	assert.doesNotMatch(circuitFromContract(fixtureContract()), /VBUS/)
+	const s = fixtureContract()
+	s.values.parts = s.values.parts!.filter((p) => p.role !== "ldo")
+	assert.doesNotMatch(circuitFromContract(s), /VBUS/)
 })
 
 // The shape of a real mock run: USB-C on the bottom, a button on top, and 14 passives.
@@ -125,7 +129,9 @@ function busyContract() {
 
 const GAP_MM = 1.5
 
-function assertSpaced(boxes: Placed[], w: number, h: number) {
+// A pin capacitor may sit the placer's chip gap from its own part (pinCapOwners, CHIP_GAP_MM); any other pair keeps GAP_MM.
+function assertSpaced(boxes: Placed[], w: number, h: number, s?: ContractSnapshot) {
+	const owners = s ? pinCapOwners(s) : new Map<string, string>()
 	for (const b of boxes) {
 		// A connector sits at its edge by design: its courtyard (the USB-C shell) may reach 0.03 mm past it, which
 		// tscircuit accepts (real 50 mm build); nothing else may.
@@ -137,7 +143,8 @@ function assertSpaced(boxes: Placed[], w: number, h: number) {
 			const [a, b] = [boxes[i], boxes[j]]
 			const gapX = Math.abs(a.x - b.x) - (a.w + b.w) / 2
 			const gapY = Math.abs(a.y - b.y) - (a.h + b.h) / 2
-			assert.ok(Math.max(gapX, gapY) >= GAP_MM - 1e-9, `${a.ref} and ${b.ref} are closer than ${GAP_MM} mm`)
+			const min = owners.get(a.ref) === b.ref || owners.get(b.ref) === a.ref ? CHIP_GAP_MM : GAP_MM
+			assert.ok(Math.max(gapX, gapY) >= min - 1e-9, `${a.ref} and ${b.ref} are closer than ${min} mm`)
 		}
 	}
 }
@@ -147,7 +154,7 @@ test("placement: every part and connector is inside the board with a 1.5 mm gap"
 		const boxes = placeParts(s)
 		const refs = [...s.values.parts!.map((p) => p.ref), ...s.values.connectors!.map((c) => c.ref)]
 		for (const ref of refs) assert.ok(boxes.some((b) => b.ref === ref), `${ref} not placed`)
-		assertSpaced(boxes, s.values.outline!.widthMm, s.values.outline!.heightMm)
+		assertSpaced(boxes, s.values.outline!.widthMm, s.values.outline!.heightMm, s)
 	}
 })
 
@@ -193,8 +200,9 @@ test("every chip and the added resistor get a fixed position", () => {
 
 test("ESP32-C3-MINI-1 gets the module land pattern with datasheet pin numbers", () => {
 	const src = circuitFromContract(fixtureContract())
-	// The module's own pads only (other parts may draw their own land patterns too: the SHT40's, 29 Nov 2026).
-	assert.equal(src.split("\n").find((l) => /<chip name="U1"/.test(l))?.match(/<smtpad /g)?.length, 53)
+	// The module's own pads only (other parts may draw their own land patterns too: the SHT40's, 29 Nov 2026). 62 since
+	// the land pattern is Espressif's own: pads 1-53 and the thermal pad's nine paste windows (BRI-173, 8 Dec 2026).
+	assert.equal(src.split("\n").find((l) => /<chip name="U1"/.test(l))?.match(/<smtpad /g)?.length, 62)
 	assert.match(src, /name="U1"[^>]*pinLabels=\{\{[^}]*pin22: "GPIO8"/)
 	assert.match(src, /pin23: "GPIO9"/)
 	assert.match(src, /pin16: "GPIO10"/)
@@ -288,17 +296,20 @@ test("bypass caps: 1uF on VBUS and VBAT, 10uF on 3V3", () => {
 	assert.equal(lcsc("V3V3"), "C19702")
 })
 
-test("the mock logger needs no added parts, and boardParts lists every part with its LCSC number", () => {
+test("the mock logger gets only its two catalog-asked parts added, and boardParts lists every part with its LCSC number", () => {
+	// The two its makers ask for that the mock design doesn't list (BRI-173 audit, 8 Dec 2026): the ESP32-C3's GPIO2
+	// strap pull-up and the AHT20's one 10 uF on VDD.
 	const s = loggerContract()
-	assert.doesNotMatch(circuitFromContract(s), /<(resistor|capacitor) /, "codegen added a part the contract lacks")
 	const parts = boardParts(s)
-	assert.deepEqual(parts.map((p) => p.ref).sort(), LOGGER_DESIGN.parts.map((p) => p.ref).sort())
+	assert.deepEqual(parts.filter((p) => p.added).map((p) => p.value).sort(), ["10k", "10uF"])
+	assert.deepEqual(parts.filter((p) => !p.added).map((p) => p.ref).sort(), LOGGER_DESIGN.parts.map((p) => p.ref).sort())
 	for (const p of parts) assert.ok(p.lcsc, `${p.ref} has no LCSC number`)
 })
 
 test("boardParts includes the parts codegen adds, with their LCSC numbers", () => {
 	const added = boardParts(fixtureContract()).filter((p) => p.added)
-	assert.deepEqual(added.map((p) => p.lcsc).sort(), ["C11702", "C25744", "C25744", "C25905", "C25905"])
+	// The regulator's (U4) 1 µF and 10 µF capacitors (C52923, C19702) among them.
+	assert.deepEqual(added.map((p) => p.lcsc).sort(), ["C11702", "C19702", "C25744", "C25744", "C25905", "C25905", "C52923"])
 })
 
 test("button: A on its GPIO, B to GND, on opposite sides of the switch (pin1 the top pads, pin2 the bottom ones)", () => {
@@ -324,7 +335,7 @@ test("placement: the complete logger fits with a 1.5 mm gap at every swept width
 		const s = loggerContract(w)
 		const boxes = placeParts(s)
 		for (const p of s.values.parts!) assert.ok(boxes.some((b) => b.ref === p.ref), `${p.ref} not placed at ${w} mm`)
-		assertSpaced(boxes, w, s.values.outline!.heightMm)
+		assertSpaced(boxes, w, s.values.outline!.heightMm, s)
 	}
 })
 
@@ -338,7 +349,7 @@ test("a 3-pin LDO without EN: VIN on the battery, VOUT on 3V3, GND on GND", () =
 	onNet(src, ".U3 > .GND", "GND")
 	assert.doesNotMatch(src, /\.U3 > \.EN/)
 	const boxes = placeParts(s)
-	assertSpaced(boxes, s.values.outline!.widthMm, s.values.outline!.heightMm)
+	assertSpaced(boxes, s.values.outline!.widthMm, s.values.outline!.heightMm, s)
 })
 
 test("generatedNets lists the power and USB nets the generator wires, as REF.pin ends", async () => {

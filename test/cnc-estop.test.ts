@@ -20,7 +20,7 @@ const cnc = (edit: (parts: NonNullable<(typeof CNC_DESIGN)["parts"]>) => typeof 
 test("the e-stop switch: Q2 between VMOT and VMOT_SW, the drivers and the spindle after it, the logic before it", () => {
 	const s = cnc()
 	const nets = generatedNets(s)
-	for (const e of ["Q2.S", "Q2.S_3", "J2.VIN"]) assert.ok(nets.get("VMOT")!.includes(e), e)
+	for (const e of ["Q2.S", "Q2.S_3", "F2.OUT", "F2.OUT_2"]) assert.ok(nets.get("VMOT")!.includes(e), e)
 	for (const e of ["Q2.D", "Q2.D_4", "U4.VS", "U7.VS2", "J3.POS"]) assert.ok(nets.get("VMOT_SW")!.includes(e), e)
 	assert.ok(!nets.get("VMOT")!.includes("U4.VS"), "no driver on the unswitched rail")
 	const buck = s.values.parts!.find((p) => p.role === "buck")!

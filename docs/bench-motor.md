@@ -18,7 +18,8 @@ It doesn't measure floor grip (`floorMu`) or rolling resistance. Those stay esti
 
 ## You need
 
-- The rover board (or any ESP32-C3 with a DRV8833 on the same pins), the motor on JM1 and the cell on its connector.
+- The rover board (or any ESP32-C3 with a DRV8833 on the same pins), both motors on JM1 (left) and JM2 (right), and the
+  cell on its connector. Check the cell's lead polarity with the meter before plugging it in: packs disagree.
 - A multimeter on its 10 A range **in series with the cell's red lead**. Don't measure on USB: USB powers the board,
   not the motor.
 - A marker dot on the wheel, the wheel off the table, and a USB cable for the serial monitor.
@@ -26,11 +27,16 @@ It doesn't measure floor grip (`floorMu`) or rolling resistance. Those stay esti
 ## Steps
 
 1. Build and flash: `pio run -d <firmware dir> -e bench_motor -t upload`, then `pio device monitor -b 115200`.
-2. The board waits 3 s, then steps the left motor through duty 0.2, 0.3 … 1.0. It holds each step for 10 s and pauses
+2. The board waits 3 s, then checks directions: each motor in turn, forward then back, at half duty for 2 s each, with
+   both wheels off the table. It prints `D left fwd`, `D left rev`, `D right fwd`, `D right rev`, then `D end`.
+   Check that the named wheel turns, and that on `fwd` each wheel turns the way that would drive the rover forward.
+   A wheel that turns the wrong way on `fwd` has its motor leads swapped: swap them at the connector and send any
+   character to run again. Do this before the rover ever touches the floor.
+3. Then it steps the left motor through duty 0.2, 0.3 … 1.0. It holds each step for 10 s and pauses
    3 s between steps. Each step starts with a line `B <duty> 10000`; the run ends with `B end`.
-3. During each hold, count the marker's turns over the 10 s and read the meter. Write both in the table below.
-4. Stall, at the 1.0 step only: hold the wheel still for **at most 2 s** and read the meter. Longer heats the motor.
-5. Send any character in the monitor to run the steps again.
+4. During each hold, count the marker's turns over the 10 s and read the meter. Write both in the table below.
+5. Stall, at the 1.0 step only: hold the wheel still for **at most 2 s** and read the meter. Longer heats the motor.
+6. Send any character in the monitor to run the direction check and the steps again.
 
 | Duty | Expected turns in 10 s | Turns | Current (A) |
 |---|---|---|---|

@@ -49,14 +49,17 @@ test("a held shop's links, citations and in-text links are gone from the loaded 
 	assert.equal(cat.hardware[0].notes, "also at Ooznest.")
 })
 
-test("the held shops: the 6 Dec sweep's 16 that forbid, Bulk-Man 3D, and the 5 whose terms aren't read; the released ones are usable", () => {
-	assert.equal(Object.keys(TERMS_FORBID_SHOPS).length, 17)
-	for (const u of ["https://thepihut.com/x", "https://www.digikey.co.uk/x", "https://digikey.at/x", "https://www.e3d-online.com/x", "https://www.prusa3d.com/x", "https://www.matterhackers.com/x", "https://www.sainsmart.com/x", "https://franksfasteners.co.uk/x", "https://www.mcmaster.com/x", "https://www.mwcomponents.com/x", "https://www.artekit.eu/x", "https://www.elecrow.com/m2-screw-8mm.html", "https://www.rapidonline.com/x", "https://www.dfrobot.com/x", "https://jlcpcb.com/partdetail/C1", "https://jlcsearch.tscircuit.com/api/search", "https://ooznest.co.uk/x", "https://bulkman3d.com/x"])
+test("the held shops: the 6 Dec sweep's 16 that forbid, Bulk-Man 3D, Avnet and Samtec, the 7 helper reads that forbid (lead-6, 7 Dec), six makers' documentation hosts (AOS, ROHM, Raspberry Pi, ST, Diodes, Samsung SEM; 8 Dec), Kramp (lead-6, 8 Dec), and the 11 whose terms aren't read; the released ones are usable", () => {
+	assert.equal(Object.keys(TERMS_FORBID_SHOPS).length, 33)
+	assert.equal(termsForbid("https://www.kramp.com/shop-ie/en/p/x"), FORBID_WHY)
+	// lead-3's reads, 8 Dec 2026: silent, released (exp-tech.de sells to businesses only; noted, not used for prices).
+	for (const u of ["https://opencircuit.shop/product/x", "https://exp-tech.de/en/products/x"]) assert.equal(termsForbid(u), null, u)
+	for (const u of ["https://thepihut.com/x", "https://www.digikey.co.uk/x", "https://digikey.at/x", "https://www.e3d-online.com/x", "https://www.prusa3d.com/x", "https://www.matterhackers.com/x", "https://www.sainsmart.com/x", "https://franksfasteners.co.uk/x", "https://www.mcmaster.com/x", "https://www.mwcomponents.com/x", "https://www.artekit.eu/x", "https://www.elecrow.com/m2-screw-8mm.html", "https://www.rapidonline.com/x", "https://www.dfrobot.com/x", "https://jlcpcb.com/partdetail/C1", "https://jlcsearch.tscircuit.com/api/search", "https://ooznest.co.uk/x", "https://bulkman3d.com/x", "https://www.avnet.com/americas/product/samtec/esq-120-14-g-d/evolve-4342327/", "https://www.samtec.com/products/esq", "https://suddendocs.samtec.com/catalog_english/esq_th.pdf", "https://3dprintingcanada.com/x", "https://aifitlab.com/x", "https://www.mantech.co.za/x", "https://manuals.plus/x", "https://www.maritex.eu/x", "https://minebeamitsumi.com/x", "https://www.semitec-global.com/x", "https://www.aosmd.com/pdfs/datasheet/AO4468.pdf", "https://fscdn.rohm.com/x.pdf"])
 		assert.equal(termsForbid(u), FORBID_WHY, u)
-	assert.deepEqual(Object.keys(TERMS_UNREAD_SHOPS).sort(), ["boltdepot.com", "botland.store", "ifuturetech.org", "mouser.*", "openbuildspartstore.com"])
-	for (const u of ["https://www.mouser.com/x", "https://www.mouser.de/x", "https://eu.mouser.com/x", "https://botland.store/x", "https://www.ifuturetech.org/x"]) assert.equal(termsForbid(u), UNREAD_WHY, u)
+	assert.deepEqual(Object.keys(TERMS_UNREAD_SHOPS).sort(), ["boltdepot.com", "botland.store", "core-electronics.com.au", "farnell.com", "ifuturetech.org", "iso.org", "mouser.*", "openbuildspartstore.com", "robotshop.com", "tme.com"])
+	for (const u of ["https://www.mouser.com/x", "https://www.mouser.de/x", "https://eu.mouser.com/x", "https://botland.store/x", "https://www.ifuturetech.org/x", "https://uk.farnell.com/x", "https://www.tme.com/x", "https://cdn.robotshop.com/x"]) assert.equal(termsForbid(u), UNREAD_WHY, u)
 	// Read as silent (lead-6, 7 Dec 2026): allowed, gently.
-	for (const u of ["https://www.pololu.com/x", "https://www.gobilda.com/x", "https://www.servocity.com/x", "https://www.reichelt.com/x", "https://kamami.pl/x", "https://catalog.khkgears.us/x", "https://www.smbbearings.com/x", "https://www.lcsc.com/x", "https://www.adafruit.com/x", "https://tscircuit.com/x", "https://notdigikey.com/x"])
+	for (const u of ["https://www.pololu.com/x", "https://www.gobilda.com/x", "https://www.servocity.com/x", "https://www.reichelt.com/x", "https://kamami.pl/x", "https://catalog.khkgears.us/x", "https://www.smbbearings.com/x", "https://www.lcsc.com/x", "https://www.adafruit.com/x", "https://tscircuit.com/x", "https://notdigikey.com/x", "https://www.feetechrc.com/x", "https://www.bondtech.se/x", "https://www.meanwell.com/x"])
 		assert.equal(termsForbid(u), null, u)
 	// An unread shop's only link: the part is unpriced with that reason.
 	dropForbiddenLinks({ hardware: [{ mpn: "test-only cable", buy: [{ supplier: "Mouser", url: "https://www.mouser.com/ProductDetail/x" }] }] })
@@ -72,7 +75,7 @@ test("jlcsearch is never asked: a board part's live price and stock come from it
 		asked.push(String(url))
 		return new Response(page, { status: 200 })
 	}) as unknown as typeof fetch
-	const live = await lookupLcsc("C25744", { fetch: spy })
+	const live = await lookupLcsc("C25744", { gentle: false, fetch: spy })
 	assert.deepEqual(asked, ["https://www.lcsc.com/product-detail/C25744.html"])
 	assert.equal(live.stock, 12345)
 	assert.deepEqual(live.listing, { mpn: "0402WGF1002TCE", minQty: 10, multiple: 10, ladder: [{ from: 10, usd: 0.0012 }, { from: 100, usd: 0.0008 }] })

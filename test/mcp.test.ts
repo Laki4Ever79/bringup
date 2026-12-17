@@ -119,7 +119,11 @@ test("read_contract, get_report and list_events read the run files", async () =>
 		stub.release()
 		await until(async () => (await mcp.call("design_status", { runId })).json().status === "settled")
 
-		assert.deepEqual((await mcp.call("read_contract", { runId })).json(), fixtureContract())
+		// The file as written, but its cost as Studio shows it (runCost): this stub run built no board, so not counted.
+		const read = (await mcp.call("read_contract", { runId })).json()
+		const want = fixtureContract() as any
+		assert.deepEqual({ ...read, values: { ...read.values, cost: undefined } }, { ...want, values: { ...want.values, cost: undefined } })
+		if (want.values.cost) assert.equal(read.values.cost.support, "unbuilt")
 		assert.match((await mcp.call("get_report", { runId })).text, /settled at revision 4/)
 		const events = (await mcp.call("list_events", { runId, sinceSeq: 2 })).json()
 		assert.deepEqual(events.events.map((e: any) => e.seq), [3, 4])
@@ -864,4 +868,35 @@ test("a quick tool answers as before, and studio_login keeps its own waiting (no
 	} finally { await mcp.close() }
 	const src = readFileSync(new URL("../src/mcp/server.ts", import.meta.url), "utf8")
 	assert.match(src, /OWN_WAIT = new Set\(\["studio_login"\]\)/)
+})
+
+test("read_contract's cost is the run's cost as Studio shows it: a built board's fab BOM taken in, one total with the card and the guide (lead-2, 9 Dec 2026)", async () => {
+	const { priceDesign, runCost } = await import("../src/tools/cost.ts")
+	const { boardPartGroups, boardPrices } = await import("../src/tools/board-cost.ts")
+	const { PRINTER_DESIGN, PRINTER_MACHINE } = await import("../src/inference/scripts.ts")
+	const outRoot = tempDir()
+	const dir = join(outRoot, "built-run")
+	mkdirSync(join(dir, "fab"), { recursive: true })
+	writeFileSync(join(dir, "trace.jsonl"), trace.map((l) => JSON.stringify(l) + "\n").join(""))
+	const design = { revision: 4, values: { ...PRINTER_DESIGN, cnc: PRINTER_MACHINE } } as any
+	const cost = (await priceDesign(design, { live: false, now: () => new Date("2026-12-04T12:00:00Z") }))!
+	writeFileSync(join(dir, "contract.json"), JSON.stringify({ ...design, values: { ...design.values, cost } }))
+	const mcp = await connect(stubRun().launch, outRoot)
+	try {
+		// Not built: the marker says the support parts aren't counted.
+		const before = (await mcp.call("read_contract", { runId: "built-run" })).json()
+		assert.equal(before.values.cost.support, "unbuilt")
+		assert.ok(before.values.cost.unpriced.some((u: { item: string }) => u.item === "board support parts"))
+		// Built: its fab BOM's support part is in, the same cost runCost gives the card and the guide.
+		const own = boardPartGroups(design)
+		const extra = Object.keys(boardPrices().parts).find((k) => !own.some((p) => p.lcsc === k))!
+		writeFileSync(join(dir, "fab", "bom.csv"), `Comment,Designator,Footprint,LCSC\n${own.map((p) => `${p.mpn},"${p.refs.join(",")}",x,${p.lcsc}`).join("\n")}\n100nF,"C90,C91",0402,${extra}\n`)
+		const after = (await mcp.call("read_contract", { runId: "built-run" })).json()
+		assert.equal(after.values.cost.support, "priced")
+		assert.equal(after.values.cost.totalUsd, runCost(dir)!.totalUsd)
+		assert.ok(after.values.cost.totalUsd > cost.totalUsd!)
+		assert.equal(JSON.parse(readFileSync(join(dir, "contract.json"), "utf8")).values.cost.support, "pending", "the file on disk is unchanged")
+	} finally {
+		await mcp.close()
+	}
 })

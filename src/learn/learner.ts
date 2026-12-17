@@ -1,4 +1,5 @@
 import { closeSync, mkdirSync, openSync, rmSync, statSync } from "node:fs"
+import { footprintHeldWhy } from "./footprint.ts"
 import { join } from "node:path"
 import { Budget, BudgetExhausted } from "./budget.ts"
 import { learnedDir, learnedFileName, readLearned, writeLearned } from "./catalog.ts"
@@ -198,7 +199,9 @@ async function tryCandidate({ mpn, datasheetUrl }: Candidate, need: PartNeed, ki
 			verdict = judge(facts, kind)
 		}
 	}
-	if (!verdict.ok) return end({ ok: false, reason: `missing critical: ${verdict.missingCritical.join(", ")}` })
+	// A footprint missing because its source (EasyEDA) is held says so (the user's 7 Dec 2026 decision).
+	const fpHeld = verdict.ok || !verdict.missingCritical.includes("footprint") ? null : footprintHeldWhy(listings.find((l) => l.distributor === "lcsc")?.sku)
+	if (!verdict.ok) return end({ ok: false, reason: `missing critical: ${verdict.missingCritical.join(", ")}${fpHeld ? ` (footprint: ${fpHeld})` : ""}` })
 	const unfit = fitsBoardSupply(facts)
 	if (unfit) return end({ ok: false, reason: unfit })
 

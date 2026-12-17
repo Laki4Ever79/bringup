@@ -1,16 +1,23 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import { mkdtempSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { criticalFields, fieldsToRead, GENERIC_CRITICAL, loadKinds } from "../src/learn/kinds.ts"
 
 const ROOT = resolve(import.meta.dirname, "..")
 const kinds = loadKinds(ROOT)
-const roles = [...new Set((JSON.parse(readFileSync(join(ROOT, "catalog/parts.json"), "utf8")) as { role: string }[]).map((p) => p.role))]
 
-test("every kind file loads: the two new kinds and one per catalog role", () => {
-	for (const k of ["amplifier", "speaker-driver", ...roles]) assert.ok(kinds.has(k), `no kind file for ${k}`)
+// Catalog roles are what a part does on a board ("heater-hotend", "fan-switch"), not what it is; the learner learns
+// kinds (src/system/architect.ts learnableKinds: kinds with a file and no catalog role). So the check is that every kind
+// a plan can ask the learner for has a file that loads, named for its kind, and that the learnable set isn't empty.
+test("every kind file loads, named for its kind, and every kind a plan can ask the learner for has one", async () => {
+	const { learnableKinds } = await import("../src/system/architect.ts")
+	for (const name of readdirSync(join(ROOT, "catalog/kinds")).filter((n) => n.endsWith(".json")))
+		assert.equal((JSON.parse(readFileSync(join(ROOT, "catalog/kinds", name), "utf8")) as { kind: string }).kind, name.replace(/\.json$/, ""), name)
+	const learnable = learnableKinds()
+	for (const k of ["amplifier", "speaker-driver", ...learnable]) assert.ok(kinds.has(k), `no kind file for ${k}`)
+	assert.ok(learnable.has("amplifier") && learnable.has("speaker-driver"), [...learnable].join(", "))
 })
 
 test("a kind can only add critical fields", () => {

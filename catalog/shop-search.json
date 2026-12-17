@@ -1,0 +1,15 @@
+{
+	"_about": "How to find a product page at a shop whose terms are cleared (src/tools/shop-terms.ts): its search, as the shop's own page declares it, so a later lookup is one search plus one product read (BRI-176), never a guessed URL. {q} is the search words. Read through gentleGet only. lead-2, 10 Dec 2026.",
+	"shops": {
+		"3djake.com": {
+			"search": "https://www.3djake.com/search?keyword={q}",
+			"from": "its home page's schema.org SearchAction (target https://www.3djake.com/search?keyword={search_term_string}), read 2026-12-10",
+			"read": "2026-12-10"
+		},
+		"reichelt.com": {
+			"search": null,
+			"from": "not learned: its robots.txt answered HTTP 503 on 2026-12-10, which counts as no automated reads; its home page was not requested",
+			"read": "2026-12-10"
+		}
+	}
+}

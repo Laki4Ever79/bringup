@@ -116,7 +116,7 @@ test("the beacon brief gets the second scripted design: a button, no sensor, no 
 	assert.match(c.get("requirements")!.summary, /beacon/i)
 })
 
-test("\"add a temperature/humidity sensor\" on the beacon: parts adds the SHT40, the architect its I2C pins and a requirement", async () => {
+test("\"add a temperature/humidity sensor\" on the beacon: parts adds the AHT20, the architect its I2C pins and a requirement", async () => {
 	const t = setup()
 	sendMessage(BEACON, t.engineer.getId())
 	await waitFor(() => CORE_FIELDS.every((f) => t.state.contract.version(f) >= 1) && (t.state.contract.get("pins") ?? []).some((p) => p.signal === "STATUS_LED"))
@@ -126,7 +126,7 @@ test("\"add a temperature/humidity sensor\" on the beacon: parts adds the SHT40,
 	const c = t.state.contract
 	await waitFor(() => (c.get("parts") ?? []).some((p) => p.ref === "U2") && (c.get("pins") ?? []).some((p) => p.signal === "I2C_SCL"))
 	await new Promise((r) => setTimeout(r, 300))
-	assert.equal(c.get("parts")!.find((p) => p.ref === "U2")!.mpn, "SHT40-AD1B-R2")
+	assert.equal(c.get("parts")!.find((p) => p.ref === "U2")!.mpn, "AHT20")
 	assert.deepEqual(c.get("pins")!.filter((p) => p.signal.startsWith("I2C")).map((p) => `${p.signal}=GPIO${p.gpio}>${p.partRef}.${p.partPin}`), ["I2C_SDA=GPIO8>U2.SDA", "I2C_SCL=GPIO9>U2.SCL"])
 	assert.ok(c.get("requirements")!.peripherals.includes("i2c-sensor"))
 	assert.ok(c.get("pins")!.some((p) => p.signal === "BUTTON") && c.get("pins")!.some((p) => p.signal === "STATUS_LED"), "the other pins stay")
@@ -150,18 +150,18 @@ test("with a team library, the scripted parts agent puts why a part is off-libra
 	assert.equal(parts.find((p) => p.mpn === "ESP32-C3-MINI-1")!.libraryReason, undefined, "a preferred part needs none")
 })
 
-// The live GitHub smoke's library (2 Dec 2026, Oposum-Studio/library-smoke): SHTC3 preferred, SHT40 banned. A scripted
-// design starts with the SHT40, the check reports the ban, and the parts agent swaps in the team's part: the pick a real
+// The live GitHub smoke's library (2 Dec 2026, Oposum-Studio/library-smoke): SHTC3 preferred, here the AHT20 banned (the smoke banned the SHT40, the scripted design's sensor
+// until 8 Dec 2026). A scripted design starts with the AHT20, the check reports the ban, and the parts agent swaps in the team's part: the pick a real
 // run makes, end to end in the mock (the catalog layer alone is tested in library-check.test.ts).
-test("with a library that bans the SHT40 and prefers the SHTC3, a scripted logger ends with the SHTC3", async () => {
+test("with a library that bans the AHT20 and prefers the SHTC3, a scripted logger ends with the SHTC3", async () => {
 	const t = setup()
-	const library = { dir: "/lib", preferred: [{ role: "sensor", mpn: "SHTC3-TR-2.5KS", lcsc: "C194656", footprint: "shtc3_dfn4ep", pins: ["VDD", "SCL", "SDA", "VSS"] }], banned: [{ mpn: "SHT40-AD1B-R2", why: "banned to see the preferred part picked" }], rules: { offLibrary: "warn" as const }, problems: [], commit: null, dirty: false }
+	const library = { dir: "/lib", preferred: [{ role: "sensor", mpn: "SHTC3-TR-2.5KS", lcsc: "C194656", footprint: "shtc3_dfn4ep", pins: ["VDD", "SCL", "SDA", "VSS"] }], banned: [{ mpn: "AHT20", why: "banned to see the preferred part picked" }], rules: { offLibrary: "warn" as const }, problems: [], commit: null, dirty: false }
 	t.state.library = { library, catalog: loadCatalog(resolve(import.meta.dirname, ".."), library) }
 	join(createConsistencyParticipant({ quietMs: 50, keepRunning: true, onSettled: () => {} }))
 	sendMessage("Battery BLE temperature logger with USB-C and a status LED.", t.engineer.getId())
 	const sensor = () => (t.state.contract.get("parts") ?? []).find((p) => p.role === "sensor")
 	await waitFor(() => sensor()?.mpn === "SHTC3-TR-2.5KS", 20_000)
 	const parts = t.state.contract.get("parts")!
-	assert.ok(!parts.some((p) => p.mpn === "SHT40-AD1B-R2"), "the banned part is gone")
-	assert.match(sensor()!.libraryReason ?? "", /bans the SHT40-AD1B-R2/)
+	assert.ok(!parts.some((p) => p.mpn === "AHT20"), "the banned part is gone")
+	assert.match(sensor()!.libraryReason ?? "", /bans the AHT20/)
 })

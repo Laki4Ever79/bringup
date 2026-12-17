@@ -2,14 +2,15 @@
 // and an npm install's `npx bringup-mcp login` (bin/bringup-mcp.js). Public, in the engine: never imports
 // src/dashboard or cloud/.
 import { SITE_STUDIO, STUDIO } from "../brand/names.js"
-import { login, logout, openInBrowser, readToken, revokeToken, STUDIO_URL, tokenPath } from "./login.ts"
+import { login, logout, noBrowser, openInBrowser, readToken, revokeToken, STUDIO_URL, tokenPath } from "./login.ts"
 import { hasDisplay, LoopbackTimeout, loopbackLogin } from "./loopback.ts"
 
 // Where a browser can open here, the loopback link (no code to type or leak, loopback.ts); a person in a terminal
 // without one types the device code on any device (login.ts). When the approve never comes back to this machine (a
 // browser that blocks a public page from reaching it, LOOPBACK_WAIT_MS), the person at this terminal gets the code.
+// No browser wanted here (BRINGUP_NO_BROWSER, BROWSER=true; login.ts noBrowser) takes the same path as no display: the code.
 export async function linkHere(url: string, say: (m: string) => void, d: { display?: () => boolean; loopback?: typeof loopbackLogin; code?: typeof login } = {}): Promise<{ account: string; login?: string }> {
-	if ((d.display ?? hasDisplay)()) {
+	if ((d.display ?? (() => hasDisplay() && !noBrowser()))()) {
 		try {
 			return await (d.loopback ?? loopbackLogin)(url, (u) => openInBrowser(u), { say })
 		} catch (e) {

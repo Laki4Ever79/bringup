@@ -27,7 +27,7 @@ fields involved. The report's **Mechanics** section prints every computed value 
 | `mech-runtime` | the pack lasts the brief's runtime at cruise |
 | `mech-voltage` | a full cell is at most 1.3× the motor's rating; the driver covers the cell's range |
 | `mech-tipping` | the centre of mass stays 10 mm inside the wheels-and-caster triangle, still and braking |
-| `mech-fit` | parts on the plate, the plate level, the sensor's view clear, within the brief's size and mass |
+| `mech-fit` | parts on the plate, the plate level, the sensor's view clear, within the brief's size and mass; a stem caster's printed riser within PLA's strength across its layers (3× margin) under the drive's push at the floor |
 | `mech-wiring` | a motor driver with its four inputs on GPIOs, the sensor's plug on an I2C bus, a battery connector |
 | `mech-hw-layer` | the firmware's hardware layer uses the contract's pins |
 | `mech-drive` | the simulated drive failed (wakes mechanics and firmware) |
@@ -41,6 +41,7 @@ estimates. Every report line that uses one says `(estimate: <name> <value>)`.
 | rollingCrr | 0.02 | small rubber wheels on hard floors: 0.01–0.03 |
 | casterMu | 0.02 | a swivel caster rolls rather than grips, so it barely brakes; the simulation slides it at this friction |
 | plaDensityGcm3 | 1.24 | solid PLA; infill makes the real plate lighter |
+| plaLayerMPa | 15 | printed PLA pulled across its layers: published tests give 10–30 MPa (about 50 along them) |
 | motorOvervoltMax | 1.3 | small brushed gearmotors take some overvoltage at a cost in life; 1.3× keeps a 3 V motor off a full 4.2 V cell |
 | boardMassGPerCm2 | 0.35 | 1.6 mm FR-4 with small parts |
 | packInternalOhm | 0.15 | small 1S LiPo cells with protection: 0.1–0.2 Ω |
@@ -67,6 +68,16 @@ about 25 ms for the reference parts. A mechanics proposal whose layout fails the
 solver for the same parts, and the tool result says so: the parts are the engineer's choice, where they go is the
 code's. Real models moved parts by hand a few millimetres at a time for 30 revisions without landing on the plate
 (real rover run 3, 15 Nov); with the solver the drive passed in the first ten revisions.
+
+Among the layouts that pass, the solver keeps the one whose tighter margin is widest: the caster's load against its
+climb limit and the tipping margin against its 10 mm floor, each as a fraction of its limit. Moving weight toward the
+axle unloads the caster but brings the centre of mass to the triangle's edge, so neither is spent for the other.
+
+A stem caster (a furniture caster with a blind hole and no plate, `socket` in the catalog) stands on a riser the
+chassis prints (`src/mechanics/riser.ts`): a round boss from the plate's underside to the caster's top and a peg the
+caster pushes onto. The plate then sits as low as the motors' printed cradles allow, not at the caster's height, and
+the riser's mass counts with the caster's. rover-1 (BRI-173, 9 Dec 2026) needs it: the user's 5 mm edge failed on
+every layout of the 71 g plate caster, and TENTE's 50 g Stylea on a 12 mm riser climbs 5.6 mm from rest.
 
 ### The built chassis against its parts
 

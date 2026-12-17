@@ -1,9 +1,9 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { runResult, silkOf, table } from "../scripts/board-pass.ts"
+import { keepOrRemove, keepsFolder, runResult, silkOf, table } from "../scripts/board-pass.ts"
 import { slow } from "./helpers.ts"
 
 // A mock run's folder as the runner leaves it: report.md's status, trace.jsonl's board builds.
@@ -92,4 +92,35 @@ test("a fixture below its minimum is built at its compact size", { skip: slow, t
 	const r = sizedFixture(cnc)
 	assert.equal(r.sizeMm, "82×67")
 	assert.equal(r.s.values.outline?.widthMm, 82)
+})
+
+// lead-2, 10 Dec 2026: the cnc's hole_clearance in a board-pass couldn't be traced, its folder gone with the case.
+test("a case's build folder is kept when its build isn't clean, and removed when it is", () => {
+	const root = mkdtempSync(join(tmpdir(), "board-pass-keep-"))
+	try {
+		const build = (name: string) => {
+			const d = join(root, name)
+			mkdirSync(d)
+			writeFileSync(join(d, "drc.json"), "{}")
+			return d
+		}
+		const result = (verdict: string, errors: number | null, unconnected: number | null) => ({ case: "cnc", verdict, seconds: 1, builds: 1, failed: 0, errors, unconnected, byType: {}, silk: 0 })
+		const bad = build("bad")
+		assert.equal(keepOrRemove(bad, result("DRC errors", 1, 0), join(root, "kept-bad")), join(root, "kept-bad"))
+		assert.ok(existsSync(join(root, "kept-bad", "drc.json")) && !existsSync(bad))
+		const thrown = build("thrown")
+		assert.equal(keepOrRemove(thrown, null, join(root, "kept-thrown")), join(root, "kept-thrown"), "a build that threw is kept too")
+		const clean = build("clean")
+		assert.equal(keepOrRemove(clean, result("ROUTED (freerouting) 4L", 0, 0), join(root, "kept-clean")), null)
+		assert.ok(!existsSync(clean) && !existsSync(join(root, "kept-clean")))
+	} finally {
+		rmSync(root, { recursive: true, force: true })
+	}
+})
+
+// lead-2, 10 Dec 2026: held by a violation with every build clean is the rover-nofr kind of regression.
+test("a case that ends unsettled is kept even when every build was clean", () => {
+	const r = { case: "rover-nofr", verdict: "UNSETTLED at contract revision 19", seconds: 1, builds: 2, failed: 0, errors: 0, unconnected: 0, byType: {}, silk: 0 }
+	assert.equal(keepsFolder(r), true)
+	assert.equal(keepsFolder({ ...r, verdict: "settled r14" }), true, "only a clean ROUTED build is removed; a mock run's folder is its out dir")
 })

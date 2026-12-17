@@ -24,7 +24,8 @@ export class TelemetryBuffer {
 export function safeUrl(url: unknown): string | null
 export function sourcingRows(item: any): {
 	sources: { supplier: string; url: string | null; stock: string; price: string; note: string | null }[]
-	alternatives: { mpn: string; lcsc: string | null; stock: string; price: string }[]
+	alternatives: { mpn: string; lcsc: string | null; stock: string; price: string; changes: string[] }[]
+	suggestion: { elsewhere: string[]; alternative: string | null; request: string | null } | null
 }
 export function readinessLine(readiness: any, ref: string): { status: string; warn: boolean } | null
 export function statusLedRef(contract: any): string | null

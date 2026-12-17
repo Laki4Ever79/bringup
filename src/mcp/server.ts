@@ -18,7 +18,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync,
 import { readFile, realpath, stat } from "node:fs/promises"
 import { basename, join, sep } from "node:path"
 import { fileURLToPath } from "node:url"
-import { aboutTime, describeDomain, DOMAINS, installDomain, type Domain } from "../setup/domains.ts"
+import { aboutTime, describeDomain, DOMAINS, installDomain, ROUTING_SIZE, type Domain } from "../setup/domains.ts"
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 import { z } from "zod"
 import { dockerUsable } from "../tools/toolchain.ts"
@@ -116,8 +116,9 @@ const HARDWARE = z.enum(["auto", "build", "stub"]).optional().describe('"build":
 const ROOT = fileURLToPath(new URL("../..", import.meta.url))
 
 // The setup domains (src/setup/domains.ts) a machine lacks, from its detected tools.
-function domainsLacking(env: { tsci: string | null; python: string | null; pio: string | null }): Domain[] {
-	return [...(!env.tsci ? ["board" as const] : []), ...(!env.python ? ["case" as const] : []), ...(!env.pio ? ["firmware" as const] : [])]
+// routing: Freerouting and KiCad 10 for its steps (BRI-33); an env that doesn't say (older callers, tests) asks nothing.
+function domainsLacking(env: { tsci: string | null; python: string | null; pio: string | null; freerouting?: boolean }): Domain[] {
+	return [...(!env.tsci ? ["board" as const] : []), ...(env.freerouting === false ? ["routing" as const] : []), ...(!env.python ? ["case" as const] : []), ...(!env.pio ? ["firmware" as const] : [])]
 }
 
 // A real-model run spends money or a subscription's quota, so it needs an explicit yes and a provider; the default is
@@ -303,7 +304,7 @@ ${STUDIO}: your user can watch each design happen, look inside it in 3D and edit
 
 // A missing-tools note is never a dead end: the agent asks its user whether to download them (how big, how long), and on
 // a yes installs them and carries on with the design.
-const sizeOf = (d: Domain) => `${DOMAINS[d].sizeMb >= 1000 ? `~${(DOMAINS[d].sizeMb / 1000).toFixed(1)} GB` : DOMAINS[d].sizeMb >= 800 ? "~1 GB" : `~${DOMAINS[d].sizeMb} MB`}, ${aboutTime(DOMAINS[d].seconds)}`
+const sizeOf = (d: Domain) => d === "routing" ? `${ROUTING_SIZE}, ${aboutTime(DOMAINS[d].seconds)}` : `${DOMAINS[d].sizeMb >= 1000 ? `~${(DOMAINS[d].sizeMb / 1000).toFixed(1)} GB` : DOMAINS[d].sizeMb >= 800 ? "~1 GB" : `~${DOMAINS[d].sizeMb} MB`}, ${aboutTime(DOMAINS[d].seconds)}`
 export const askToInstall = (...ds: Domain[]): string => `ask your user whether to download the ${ds.join(" and ")} tools now (${ds.map((d) => `${d}: ${sizeOf(d)}`).join("; ")}, once); on a yes run \`npx -y bringup-mcp setup ${ds.join(" ")}\` (or start_design again with installTools: true) and continue with the design`
 
 // studio_login's device code, shown to the person by the client itself (MCP elicitation), never in a tool result the
@@ -546,7 +547,7 @@ export function createBringupMcpServer(deps: BringupMcpDeps): McpServer {
 
 	server.registerTool(
 		"read_contract",
-		{ description: "The run's current design contract (contract.json): outline, connectors, rails, parts, pins, with versions.", inputSchema: { runId: z.string(), board: BOARD } },
+		{ description: "The run's current design contract (contract.json): outline, connectors, rails, parts, pins, with versions. Its cost is the run's cost as Studio shows it: with the built board's support parts from its fab BOM, or an unpriced entry saying they aren't counted.", inputSchema: { runId: z.string(), board: BOARD } },
 		async ({ runId, board }) => {
 			const r = await runDir(runId)
 			if ("error" in r) return fail(r.error)
@@ -557,7 +558,15 @@ export function createBringupMcpServer(deps: BringupMcpDeps): McpServer {
 			// The parts' reasons without brief quotes (a design made before the agents stopped quoting); the file stays.
 			let parsed: unknown
 			try { parsed = JSON.parse(text) } catch { return ok(text) }
-			return ok(JSON.stringify(briefQuotesOut(parsed), null, 2))
+			const shown = briefQuotesOut(parsed) as { values?: Record<string, unknown> }
+			// The cost as Studio's parts card and build guide show it (cost.ts runCost: the board's fab BOM taken in), so an
+			// agent over MCP gets the same total (lead-2, 9 Dec 2026). Loaded here only: the server starts without it.
+			if (shown?.values?.cost) {
+				const { runCost } = await import("../tools/cost.ts")
+				const cost = runCost(b.dir, parsed as Parameters<typeof runCost>[1])
+				if (cost) shown.values = { ...shown.values, cost }
+			}
+			return ok(JSON.stringify(shown, null, 2))
 		},
 	)
 

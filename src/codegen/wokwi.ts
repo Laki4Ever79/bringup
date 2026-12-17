@@ -29,7 +29,9 @@ export function sensorReading(driver: "SHT40" | "SHTC3", tempC: number, rh: numb
 export function wokwiProject(s: ContractSnapshot, firmwareDir: string): { toml: string; diagram: string; chip: string | null } {
 	const sensor = (s.values.parts ?? []).find((p) => p.role === "sensor")
 	const driver = sensor ? sensorDriver(sensor.mpn) : null
-	const chip = driver ? driver.toLowerCase() : null
+	// A custom chip exists for the SHT40 and SHTC3 only (templates/wokwi/chips); an AHT20 design simulates with no sensor
+	// on the bus (the firmware reports a failed read), and its driver is checked by the host tests instead.
+	const chip = driver && driver !== "AHT20" ? driver.toLowerCase() : null
 	const pin = (signal: string) => (s.values.pins ?? []).find((p) => p.signal === signal)?.gpio
 	const toml = [
 		"[wokwi]",

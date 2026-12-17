@@ -5,10 +5,10 @@
 // production test or recovery needs, before the bring-up pads; dropped when there is no room, never a reason to grow.
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { bringupPads, circuitFromContract, debugPinout, debugPort, placeParts, recoveryPads, boardParts, TC2030 } from "../src/codegen/circuit.ts"
+import { bringupPads, circuitFromContract, debugPinout, debugPort, layoutBoard, placeParts, recoveryPads, boardParts, TC2030 } from "../src/codegen/circuit.ts"
 import { addedForYou } from "../src/contract/added.ts"
 import { benchManifest } from "../src/contract/manifest.ts"
-import { connectorsAt, minimumBoard } from "../src/contract/space.ts"
+import { connectorsAt, minimumBoard, unplacedParts } from "../src/contract/space.ts"
 import { LOGGER_DESIGN, STM32_LOGGER_DESIGN } from "../src/inference/scripts.ts"
 import { fixtureContract } from "./fixture.ts"
 
@@ -125,6 +125,18 @@ test("the debug footprint's unplated holes clear a dual-row IC's pads and courty
 	const { readFileSync } = await import("node:fs")
 	const { dualRowExtent } = await import("../src/codegen/circuit.ts")
 	const s = JSON.parse(readFileSync(new URL("./fixtures/cc-rover-60x21-rev17.json", import.meta.url), "utf8"))
+	// The footprint no longer goes in the module antenna's keep-out band (BRI-173, 8 Dec 2026). Where the rest leaves it no
+	// other room it is reserved like a part, never dropped quietly: the space check names it unplaced and the size search
+	// finds a board with room (60×21 with the AHT20's parts, 8 Dec 2026). 4 mm longer it sits beside U5, as this test needs.
+	const band = layoutBoard(s).antennaZone
+	const here = debugPort(s).placed
+	if (here) assert.ok(!band || Math.abs(here.x - band.x) >= band.w / 2 || Math.abs(here.y - band.y) >= band.h / 2, "clear of the antenna band")
+	else {
+		assert.ok(unplacedParts(s).includes("JD1"), "the space check names the debug footprint")
+		const min = minimumBoard(s)!
+		assert.ok(debugPort({ ...s, values: { ...s.values, outline: { ...s.values.outline, widthMm: min.widthMm, heightMm: min.heightMm } } }).placed, JSON.stringify(min))
+	}
+	s.values.outline.widthMm += 4
 	const d = debugPort(s).placed!
 	const u5 = placeParts(s).find((b) => b.ref === "U5")!
 	const [w, h] = dualRowExtent("tssop16_w6.4mm_p0.65mm_thermalpad2.31mmx2.46mm")!

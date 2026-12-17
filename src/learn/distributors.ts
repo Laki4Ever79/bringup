@@ -1,3 +1,7 @@
+import { gentleGet } from "../tools/gentle-get.ts"
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { dirname, join } from "node:path"
+import { createHash } from "node:crypto"
 import { usageRecord, type UsageRecord } from "../inference/usage.ts"
 import { JLCSEARCH } from "../tools/parts-search.ts"
 import { termsForbid } from "../tools/shop-terms.ts"
@@ -31,8 +35,9 @@ export function lcsc(fetchImpl: typeof fetch): Distributor {
 		async lookup(mpn) {
 			// jlcsearch's terms forbid automated use (tools/shop-terms.ts, BRI-147 G3): never asked while they do.
 			if (termsForbid(JLCSEARCH)) return null
-			const res = await fetchImpl(`${JLCSEARCH}/api/search?q=${encodeURIComponent(mpn)}&limit=10`, { signal: AbortSignal.timeout(TIMEOUT_MS) })
-			if (!res.ok) return null
+			const got = await gentleGet(`${JLCSEARCH}/api/search?q=${encodeURIComponent(mpn)}&limit=10`, { fetch: fetchImpl, timeoutMs: TIMEOUT_MS, accept: "application/json" })
+			if ("refused" in got || !got.res.ok) return null
+			const res = got.res
 			const body = (await res.json()) as { components?: { lcsc: number; mfr?: string; package?: string; description?: string; stock?: number | null; price?: number | null }[] }
 			const hit = body.components?.find((c) => c.mfr && sameMpn(c.mfr, mpn))
 			if (!hit) return null
@@ -79,7 +84,9 @@ export function digikey(env: Record<string, string | undefined>, fetchImpl: type
 				signal: AbortSignal.timeout(TIMEOUT_MS),
 				headers: { authorization: `Bearer ${await auth()}`, "X-DIGIKEY-Client-Id": id },
 			})
-			if (!res.ok) return null
+			// Not found is null; any other failure is no answer, never "not listed" (lead-6, F1).
+			if (res.status === 404) return null
+			if (!res.ok) throw new Error(`digikey: HTTP ${res.status}`)
 			const p = ((await res.json()) as { Product?: { ManufacturerProductNumber?: string; Manufacturer?: { Name?: string }; QuantityAvailable?: number; UnitPrice?: number; DatasheetUrl?: string; PhotoUrl?: string; ProductUrl?: string } }).Product
 			if (!p?.ManufacturerProductNumber || !sameMpn(p.ManufacturerProductNumber, mpn)) return null
 			return {
@@ -111,9 +118,13 @@ export function mouser(env: Record<string, string | undefined>, fetchImpl: typeo
 				headers: { "content-type": "application/json" },
 				body: JSON.stringify({ SearchByPartRequest: { mouserPartNumber: mpn, partSearchOptions: "Exact" } }),
 			})
-			if (!res.ok) return null
+			if (!res.ok) throw new Error(`mouser: HTTP ${res.status}`)
 			type Part = { ManufacturerPartNumber?: string; Manufacturer?: string; MouserPartNumber?: string; AvailabilityInStock?: string; PriceBreaks?: { Quantity?: number; Price?: string }[]; DataSheetUrl?: string; ImagePath?: string; ProductDetailUrl?: string }
-			const parts = ((await res.json()) as { SearchResults?: { Parts?: Part[] } }).SearchResults?.Parts ?? []
+			const body = (await res.json()) as { Errors?: { Message?: string }[]; SearchResults?: { Parts?: Part[] } }
+			// Mouser answers a refused key or a spent quota with 200 and an Errors list.
+			// The shop's own error text is never carried (lead-6): it only decides "no answer".
+			if (body.Errors?.length) throw new Error("mouser: error answer")
+			const parts = body.SearchResults?.Parts ?? []
 			const p = parts.find((x) => x.ManufacturerPartNumber && sameMpn(x.ManufacturerPartNumber, mpn))
 			if (!p) return null
 			const price = Number((p.PriceBreaks?.[0]?.Price ?? "").replace(/[^0-9.,]/g, "").replace(",", "."))
@@ -130,6 +141,109 @@ export function mouser(env: Record<string, string | undefined>, fetchImpl: typeo
 				photoUrl: p.ImagePath || undefined,
 				productUrl: p.ProductDetailUrl || undefined,
 			}
+		},
+	}
+}
+
+// Nexar (Octopart's supply API), with the user's own key: NEXAR_CLIENT_ID and NEXAR_CLIENT_SECRET (an app at
+// portal.nexar.com with the Supply scope). Its terms (nexar.com/api/legal): §1.4 link each part to its Octopart page;
+// §1.2(vi) keep nothing longer than 24 hours; §1.6 no historical trends. So: the Octopart link is the listing's link,
+// and one answer per part is cached on this machine (~/.bringup/cache/nexar.json, only the user can read it) for less
+// than a day, which also spares the user's monthly part quota. Not yet exercised against the live API (needs a key).
+export const NEXAR_CACHE_MS = 23 * 3600 * 1000
+// Removing the key erases what was kept under it (§9.2).
+export const wipeNexarCache = (cacheDir: string) => rmSync(join(cacheDir, "nexar.json"), { force: true })
+const NEXAR_QUERY = `query ($q: String!) { supSearchMpn(q: $q, limit: 3) { results { part { mpn manufacturer { name } octopartUrl
+  sellers(authorizedOnly: true) { company { name } offers { inventoryLevel prices { quantity price currency } } } } } } }`
+type NexarPart = { mpn?: string; manufacturer?: { name?: string }; octopartUrl?: string; sellers?: { company?: { name?: string }; offers?: { inventoryLevel?: number; prices?: { quantity?: number; price?: number; currency?: string }[] }[] }[] }
+type Entries = Record<string, { at: number; listing: Listing | null }>
+// The cache belongs to one Nexar app (its client id, hashed): another key's licence doesn't cover it (lead-6).
+type Cached = { client: string; parts: Entries }
+
+export function nexar(env: Record<string, string | undefined>, fetchImpl: typeof fetch, o: { cacheDir?: string; now?: () => number } = {}): (Distributor & { readAt(mpn: string): number | null }) | null {
+	const id = env.NEXAR_CLIENT_ID?.trim()
+	const secret = env.NEXAR_CLIENT_SECRET?.trim()
+	if (!id || !secret) return null
+	const now = o.now ?? Date.now
+	const file = o.cacheDir ? join(o.cacheDir, "nexar.json") : null
+	const client = createHash("sha256").update(id).digest("hex").slice(0, 16)
+	const fresh = (e: Entries): Entries => Object.fromEntries(Object.entries(e).filter(([, v]) => now() - v.at < NEXAR_CACHE_MS))
+	const save = (e: Entries) => {
+		if (!file) return
+		mkdirSync(dirname(file), { recursive: true, mode: 0o700 })
+		writeFileSync(file, JSON.stringify({ client, parts: fresh(e) } satisfies Cached), { mode: 0o600 })
+		chmodSync(file, 0o600)
+	}
+	// Expiry is physical (§1.2(vi), lead-6 F2): whatever load drops is rewritten off the disk at once, and every start
+	// (hub, `shops price`) loads once. A cache this tool isn't running to prune can't be helped by its code.
+	const load = (): Entries => {
+		if (!file || !existsSync(file)) return {}
+		let c: Partial<Cached> = {}
+		try { c = JSON.parse(readFileSync(file, "utf8")) as Cached } catch { /* unreadable: replaced below */ }
+		const all = c.client === client && c.parts && typeof c.parts === "object" ? c.parts : {}
+		const kept = fresh(all)
+		if (c.client !== client || Object.keys(kept).length !== Object.keys(all).length) save(kept)
+		return kept
+	}
+	load()
+	let token: { value: string; until: number } | null = null
+	const auth = async () => {
+		if (token && token.until > Date.now()) return token.value
+		const res = await fetchImpl("https://identity.nexar.com/connect/token", {
+			method: "POST",
+			signal: AbortSignal.timeout(TIMEOUT_MS),
+			headers: { "content-type": "application/x-www-form-urlencoded" },
+			body: new URLSearchParams({ client_id: id, client_secret: secret, grant_type: "client_credentials", scope: "supply.domain" }).toString(),
+		})
+		const b = (await res.json().catch(() => ({}))) as { access_token?: string; expires_in?: number }
+		if (!res.ok || !b.access_token) throw new Error(`nexar token: HTTP ${res.status}`)
+		token = { value: b.access_token, until: Date.now() + Math.max(60, (b.expires_in ?? 3600) - 60) * 1000 }
+		return token.value
+	}
+	const key = (mpn: string) => mpn.toUpperCase()
+	return {
+		name: "nexar",
+		readAt: (mpn) => load()[key(mpn)]?.at ?? null,
+		async lookup(mpn) {
+			const cache = load()
+			const hit = cache[key(mpn)]
+			if (hit) return hit.listing
+			const res = await fetchImpl("https://api.nexar.com/graphql", {
+				method: "POST",
+				signal: AbortSignal.timeout(TIMEOUT_MS),
+				headers: { "content-type": "application/json", authorization: `Bearer ${await auth()}` },
+				body: JSON.stringify({ query: NEXAR_QUERY, variables: { q: mpn } }),
+			})
+			if (!res.ok) throw new Error(`nexar: HTTP ${res.status}`)
+			// GraphQL answers 200 with an errors list for a spent quota, a bad scope or a bad query: that is no answer, not
+			// "not listed", and nothing is cached (lead-6 F1).
+			const body = (await res.json().catch(() => ({}))) as { errors?: { message?: string }[]; data?: { supSearchMpn?: { results?: { part?: NexarPart }[] } } }
+			// The shop's own error text is never carried (lead-6): it only decides "no answer".
+			if (body.errors?.length || !body.data?.supSearchMpn) throw new Error("nexar: error answer")
+			const results = body.data.supSearchMpn.results ?? []
+			const p = results.map((r) => r.part).find((x): x is NexarPart => Boolean(x?.mpn && sameMpn(x.mpn, mpn)))
+			let listing: Listing | null = null
+			if (p) {
+				const offers = (p.sellers ?? []).flatMap((s) => s.offers ?? [])
+				// The one-off price in US dollars: the lowest quantity-1 USD break across sellers (other currencies aren't
+				// converted here). Stock: all sellers' together.
+				const ones = offers.flatMap((f) => (f.prices ?? []).filter((x) => x.quantity === 1 && x.currency === "USD" && typeof x.price === "number").map((x) => x.price!))
+				const stocks = offers.map((f) => f.inventoryLevel).filter((n): n is number => typeof n === "number" && n >= 0)
+				listing = {
+					distributor: "nexar",
+					mpn: p.mpn!,
+					manufacturer: p.manufacturer?.name,
+					stock: stocks.length ? stocks.reduce((a, b) => a + b, 0) : null,
+					priceUsd: ones.length ? Math.min(...ones) : null,
+					assemblerStocked: false,
+					// Every line showing Nexar data links to Octopart (§1.4): the part's page, else its Octopart search.
+					productUrl: p.octopartUrl?.startsWith("https://octopart.com/") ? p.octopartUrl : `https://octopart.com/search?q=${encodeURIComponent(p.mpn!)}`,
+					// No datasheet or image links: nothing of Nexar's is re-hosted or passed on.
+				}
+			}
+			cache[key(mpn)] = { at: now(), listing }
+			save(cache)
+			return listing
 		},
 	}
 }

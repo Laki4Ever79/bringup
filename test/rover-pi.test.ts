@@ -15,6 +15,7 @@ import { byMpn } from "../src/mechanics/catalog.ts"
 import { defaultCheckCatalog, mechanicsChecksWith } from "../src/mechanics/checks.ts"
 import { plateLimitForBrief } from "../src/geometry/assembly-geom.js"
 import { fixtureContract } from "./fixture.ts"
+import { connectorCurrentChecks } from "../src/contract/connector-current.ts"
 import type { ContractSnapshot } from "../src/contract/types.ts"
 
 const ROOT = resolve(import.meta.dirname, "..")
@@ -75,6 +76,12 @@ test("the scripted HAT honours the carrier brief: the module's outline and holes
 	const input = d.parts.find((p) => p.mpn === HAT_INPUT_MPN)!
 	assert.deepEqual([input.role, input.lcsc, input.nets], ["connector", "C474881", { VIN: "5V" }])
 	assert.deepEqual(d.rails, [{ name: "5V", voltageV: 5.1, regulatorMaxMa: 5000, loadMa: 5000 }])
+	// The Pi's 5 A on the header's two 5 V contacts: the Samtec socket's 5.7 A each puts it at 44 %, under the 70 % margin;
+	// the unrated ADAFRUIT-2223 it replaced could only be warned about (lead-2, 2 Dec 2026).
+	assert.match(j.reason ?? "", /5 A on 2 contacts rated 5\.7 A each .* is 44 %/)
+	assert.deepEqual(connectorCurrentChecks({ values: d } as unknown as ContractSnapshot), [])
+	const before = { ...d, parts: d.parts.map((p) => (p.ref === "J1" ? { ...p, mpn: "ADAFRUIT-2223" } : p)) }
+	assert.deepEqual(connectorCurrentChecks({ values: before } as unknown as ContractSnapshot).map((v) => [v.severity, /current rating isn.t in the catalog yet/.test(v.message)]), [["warn", true], ["warn", true]])
 	assert.ok(!d.parts.some((p) => p.role === "mcu"))
 	// Not a carrier brief: no HAT.
 	assert.equal(hatFromBrief(read("briefs/rover.md")), null)

@@ -34,6 +34,8 @@ test("capacityFromBrief reads a stated mAh figure", () => {
 
 test("estimatePower prefers the brief's capacity and the battery-side rail's average", () => {
 	const c = fixtureContract()
+	// Without a regulator, as the arithmetic below assumes: the fixture's LDO (BRI-181) taken out.
+	c.values.parts = c.values.parts!.filter((p) => p.role !== "ldo")
 	c.values.requirements!.batteryMah = 400
 	c.values.rails = [
 		{ name: "VBUS", voltageV: 5, regulatorMaxMa: 500, loadMa: 500, averageMa: 400 },
@@ -223,7 +225,7 @@ test("dutyCycleCheckLines derives battery life from the duty cycle, independent 
 		{ name: "VBAT", voltageV: 3.7, regulatorMaxMa: 500, loadMa: 40, averageMa: 0.006 },
 		{ name: "3V3", voltageV: 3.3, regulatorMaxMa: 200, loadMa: 80, averageMa: 0.028 },
 	]
-	s.values.parts = [...s.values.parts!, { ref: "U3", role: "ldo", mpn: "XC6206P332MR-G", lcsc: "C5446", footprint: "sot23", pins: ["GND", "VOUT", "VIN"] }]
+	s.values.parts = [...s.values.parts!.filter((p) => p.role !== "ldo"), { ref: "U3", role: "ldo", mpn: "XC6206P332MR-G", lcsc: "C5446", footprint: "sot23", pins: ["GND", "VOUT", "VIN"] }]
 	const text = dutyCycleCheckLines(estimatePower(s, "")).join("\n")
 	assert.match(text, /^Battery-life check \(computed in code from the duty cycle, not from the rails' stated averages\):$/m)
 	assert.match(text, /^- Each reading: 100 ms awake at up to 80 mA \(the busiest battery-fed rail's peak\) = 8 mC$/m)
@@ -244,6 +246,8 @@ test("dutyCycleCheckLines derives battery life from the duty cycle, independent 
 // Real run 20: VBAT and VCC_3V3 both stated 0.0307 mA, i.e. VBAT's figure was the 3V3 loads again. Counted once.
 test("a battery rail stating the same average as the rail behind its LDO is counted once, and the budget says so", () => {
 	const c = fixtureContract()
+	// The arithmetic without a regulator's quiescent draw: the fixture's LDO (BRI-181) taken out.
+	c.values.parts = c.values.parts!.filter((p) => p.role !== "ldo")
 	c.values.rails = [
 		{ name: "VBAT", voltageV: 3.7, regulatorMaxMa: 500, loadMa: 300, averageMa: 0.0307 },
 		{ name: "VCC_3V3", voltageV: 3.3, regulatorMaxMa: 500, loadMa: 250, averageMa: 0.0307 },
@@ -265,7 +269,7 @@ test("dutyCycleCheckLines charges the reading at the CPU current and the adverti
 	const s = fixtureContract()
 	s.values.requirements = { summary: "beacon", peripherals: [], batteryLifeDays: 90, batteryMah: 500, dutyCycle: { activeMs: 80, periodS: 60, sleepUa: 5 } }
 	s.values.rails = [{ name: "3V3", voltageV: 3.3, regulatorMaxMa: 200, loadMa: 200, averageMa: 0.12 }]
-	s.values.parts = [...s.values.parts!, { ref: "U3", role: "ldo", mpn: "XC6206P332MR-G", lcsc: "C5446", footprint: "sot23", pins: ["GND", "VOUT", "VIN"] }]
+	s.values.parts = [...s.values.parts!.filter((p) => p.role !== "ldo"), { ref: "U3", role: "ldo", mpn: "XC6206P332MR-G", lcsc: "C5446", footprint: "sot23", pins: ["GND", "VOUT", "VIN"] }]
 	const text = dutyCycleCheckLines(estimatePower(s, ""), s).join("\n")
 	assert.match(text, /^Battery-life check \(computed in code from the duty cycle and U1 ESP32-C3-MINI-1's datasheet currents, not from the rails' stated averages\):$/m)
 	assert.match(text, /^- Reading: 30 ms at 28 mA \(CPU running, datasheet\) = 0\.84 mC$/m)
@@ -285,7 +289,7 @@ test("the duty-cycle check says how many full-length connections a day the batte
 	const s = fixtureContract()
 	s.values.requirements = { summary: "beacon", peripherals: [], batteryLifeDays: 90, batteryMah: 500, dutyCycle: { activeMs: 80, periodS: 60, sleepUa: 5 } }
 	s.values.rails = [{ name: "3V3", voltageV: 3.3, regulatorMaxMa: 200, loadMa: 200, averageMa: 0.12 }]
-	s.values.parts = [...s.values.parts!, { ref: "U3", role: "ldo", mpn: "XC6206P332MR-G", lcsc: "C5446", footprint: "sot23", pins: ["GND", "VOUT", "VIN"] }]
+	s.values.parts = [...s.values.parts!.filter((p) => p.role !== "ldo"), { ref: "U3", role: "ldo", mpn: "XC6206P332MR-G", lcsc: "C5446", footprint: "sot23", pins: ["GND", "VOUT", "VIN"] }]
 	const text = dutyCycleCheckLines(estimatePower(s, ""), s).join("\n")
 	// allowed 500 / (90 × 24) = 0.231 mA; spare 0.109 mA after the counted connection → 9400 mC a day / 2580 mC = 3 more
 	assert.match(text, /^- Connections: a phone that connects keeps it awake up to 30 s at about 86 mA \(2580 mC each\)\. The 90-day target allows 0\.231 mA on average; 0\.109 mA above this average, which pays for 3 more full-length connections a day beyond the 1 counted \(the brief does not say how often a phone connects\)\.$/m)

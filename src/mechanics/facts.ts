@@ -14,7 +14,7 @@ export function mechanicsFactLines(s: ContractSnapshot): string[] {
 	const lines = ["", "## Mechanics (catalog/mechanics.json, every number from a datasheet; computed values below)"]
 	lines.push("- Motors:", ...m.motors.map((x) => `  - ${x.mpn}: ${x.ratedV} V, ${x.noLoadRpm} rpm, stall ${x.stallTorqueNm} N·m / ${x.stallA} A, no-load ${x.noLoadA} A, ${x.bodyMm.join(" × ")} mm, ${x.massG} g`))
 	lines.push("- Wheels:", ...m.wheels.map((x) => `  - ${x.mpn}: ø${x.diameterMm} × ${x.widthMm} mm, ${x.shaftMm} mm shaft, ${x.massG} g`))
-	lines.push("- Casters:", ...m.casters.map((x) => `  - ${x.mpn}: ø${x.wheelMm} mm wheel, ${x.heightMm} mm high, ${x.massG} g`))
+	lines.push("- Casters:", ...m.casters.map((x) => `  - ${x.mpn}: ø${x.wheelMm} mm wheel, ${x.heightMm} mm high, ${x.massG} g${x.socket ? `, a stem caster (ø${x.socket.boreMm} mm blind hole): the chassis prints a riser to the plate, so the plate sits where the motors allow` : ""}`))
 	lines.push("- Packs:", ...m.batteries.map((x) => `  - ${x.mpn}: ${x.cells} cell ${x.nominalV} V (${x.cutoffV}–${x.fullV} V), ${x.mAh} mAh, ${x.maxContA} A continuous, ${x.peakA} A peak, ${x.sizeMm.join(" × ")} mm, ${x.massG} g`))
 	lines.push("- Distance sensors:", ...(m.sensors ?? []).map((x) => `  - ${x.mpn}: ${x.chip}, ${x.rangeMm} mm range, ${x.updateMs} ms per reading, ${x.sizeMm.join(" × ")} mm, ${x.massG} g, ${x.connector}`))
 	if (v.mechanics) {

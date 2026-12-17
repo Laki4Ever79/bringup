@@ -1,7 +1,7 @@
 {
 	"name": "bringup-mcp",
 	"mcpName": "io.github.Laki4Ever79/bringup",
-	"version": "0.4.3",
+	"version": "0.4.4",
 	"description": "Oposum: concurrent agents design a whole device or robot (board, printed parts, firmware, ROS) against one checked contract. MCP server: describe a device, change one thing, read the checks. Link it to Oposum Studio to view designs in 3D and edit them.",
 	"license": "Apache-2.0",
 	"type": "module",
@@ -51,12 +51,13 @@
 	"scripts": {
 		"start": "tsx src/main.ts",
 		"typecheck": "tsc --noEmit",
-		"test": "MOZAIK_CREDENTIALS_FILE=/dev/null MOZAIK_API_KEY= tsx --test test/*.test.ts",
+		"test": "XDG_CACHE_HOME=$(mktemp -d) MOZAIK_CREDENTIALS_FILE=/dev/null MOZAIK_API_KEY= tsx --test test/*.test.ts",
 		"bringup": "tsx src/main.ts",
 		"tournament": "tsx src/tournament/cli.ts",
 		"setup": "tsx src/setup/cli.ts setup",
 		"doctor": "tsx src/setup/cli.ts doctor",
 		"test:affected": "tsx scripts/test-affected.ts",
+		"test:light": "tsx scripts/test-affected.ts --run --unit",
 		"test:slow": "tsx scripts/test-slow.ts",
 		"board": "MOZAIK_CREDENTIALS_FILE=/dev/null MOZAIK_API_KEY= PATH=$PWD/tools/node/node_modules/.bin:$PATH tsx scripts/board.ts",
 		"board-pass": "MOZAIK_CREDENTIALS_FILE=/dev/null MOZAIK_API_KEY= PATH=$PWD/tools/node/node_modules/.bin:$PATH tsx scripts/board-pass.ts",

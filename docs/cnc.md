@@ -59,8 +59,8 @@ Each failure on the way, with its general fix.
   estimates. Gap 9 (checks, src/cnc/checks.ts): parts in the catalog, each screw's length for its travel, driver
   current against the motor and the TMC2209's 1.4 A continuous, one full step against the repeatability, the torque
   at the rapid speed (pull-out curve) against the axis's load through the screw, the brick's watts. The load model's
-  constants are estimates, named in the code (wood's cutting force 50 N/mm², screw efficiency 0.3, moving masses,
-  500 mm/s², ×2 margin). Still open in gap 5/6: the TMC2209 and the spindle's MOSFET as board parts.
+  constants are estimates, named in the code (screw efficiency 0.3, moving masses,
+  500 mm/s², ×2 margin); the cut's force is cited per material in src/cnc/cut-force.ts (7 Dec, BRI-162: wood from Goli et al. 2018, else the spindle's power bound; it replaced an uncited 50 N/mm²). Still open in gap 5/6: the TMC2209 and the spindle's MOSFET as board parts.
 - 26 Nov, mock run 1 (`briefs/cnc.md --mock`, 126 s): UNSETTLED at revision 8, 2 violations, 0 failed builds.
   `cnc-fit` stayed open: the mechanics agent only woke for `mech-*` violations, so neither the CNC's `cnc-*` nor the
   arm's `arm-*` ever reached it (a general bug: on adopt a real arm run's violations never woke it either). Fix, made

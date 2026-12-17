@@ -30,9 +30,9 @@ test("a compute module (bought board) is cited when every value has a source, or
 	assert.deepEqual(computeProblems(none as never), ["rpi-5: a compute module has no compute block"])
 })
 
-test("the scripted rover uses the motor stage, the power, the distance sensor and the SHT40 modules", () => {
+test("the scripted rover uses the motor stage, the power, the distance sensor and the AHT20 modules", () => {
 	const used = modulesUsed(loadModules(ROOT), ROVER_BOARD).map((m) => m.id).sort()
-	assert.deepEqual(used, ["climate-sht40", "distance-vl53l0x", "motor-stage-drv8833", "power-1s-tp4054"])
+	assert.deepEqual(used, ["climate-aht20", "distance-vl53l0x", "motor-stage-drv8833", "power-1s-tp4054"])
 })
 
 test("a run's artifacts become evidence: built, tested (drivers), simulated; a failed drive is a fail for each module", () => {

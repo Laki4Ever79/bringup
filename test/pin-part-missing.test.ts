@@ -9,7 +9,7 @@ import { buildBoard, WAITING_ON_CONTRACT } from "../src/tools/board.ts"
 import { TOOL_MISSING } from "../src/agents/roles.ts"
 import { LOGGER_DESIGN } from "../src/inference/scripts.ts"
 import { fixtureContract } from "./fixture.ts"
-import { tempDir } from "./helpers.ts"
+import { markingTsci, tempDir } from "./helpers.ts"
 
 const withPinToMissingPart = () => {
 	const s = fixtureContract()
@@ -29,10 +29,10 @@ test("a pin on a part that isn't in the parts list is a violation for the parts 
 })
 
 test("the board build stops at once with the reason, and that failure wakes no owner", async () => {
-	const env = { root: "/nonexistent", tsci: "/nonexistent/tsci", kicad: null } as never
-	const t0 = Date.now()
+	const tsci = markingTsci()
+	const env = { root: "/nonexistent", tsci: tsci.bin, kicad: null } as never
 	await assert.rejects(buildBoard(env, tempDir(), withPinToMissingPart(), 1), (e: Error) => WAITING_ON_CONTRACT.test(e.message) && /U5/.test(e.message))
-	assert.ok(Date.now() - t0 < 2000, "it ran tscircuit")
+	assert.equal(tsci.ran(), false, "it ran tscircuit")
 	assert.doesNotMatch("tscircuit build failed (exit 1)", WAITING_ON_CONTRACT)
 	assert.ok(TOOL_MISSING instanceof RegExp)
 })

@@ -21,14 +21,17 @@ test("the deadline: at the cap with nothing building; after the build when one i
 		await runDeadline(cap, grace, inFlight, (k) => (told = k), 5)
 		return { ms: Date.now() - t0, told }
 	}
+	// The upper bounds are a plain sleep of the same length at the same moment plus room, not fixed milliseconds: timers
+	// run late on a busy machine, the deadline's and the sleep's alike (lead-2, 9 Dec 2026).
+	const slept = async (ms: number) => { const t = Date.now(); await new Promise((r) => setTimeout(r, ms)); return Date.now() - t }
 	const idle = await at(30, 1000, () => [])
-	assert.ok(idle.ms < 200 && idle.told === null)
+	assert.ok(idle.ms < (await slept(30)) + 170 && idle.told === null, `${idle.ms} ms: the cap, not the grace`)
 	// The board finishes 100 ms after the cap: the deadline waits for it, and says so once.
 	const t0 = Date.now()
 	const done = await at(30, 1000, () => (Date.now() - t0 < 130 ? ["board"] : []))
-	assert.ok(done.ms >= 125 && done.ms < 400, String(done.ms))
+	assert.ok(done.ms >= 125 && done.ms < (await slept(130)) + 270, String(done.ms))
 	assert.deepEqual(done.told, ["board"])
 	// A build that never ends: stopped at cap + grace.
 	const stuck = await at(30, 100, () => ["board"])
-	assert.ok(stuck.ms >= 125 && stuck.ms < 400, String(stuck.ms))
+	assert.ok(stuck.ms >= 125 && stuck.ms < (await slept(130)) + 270, String(stuck.ms))
 })

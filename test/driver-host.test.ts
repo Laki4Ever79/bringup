@@ -29,9 +29,14 @@ const logger = (mpn: string): ContractSnapshot => ({
 })
 
 test("a robot's firmware is tested for its motor driver, its distance sensor and its payload sensor", () => {
-	assert.deepEqual(driverSet(rover()), ["drv8833", "vl53l0x", "sht40"])
+	assert.deepEqual(driverSet(rover()), ["drv8833", "vl53l0x", "aht20"])
 	assert.deepEqual(driverSet(logger("SHTC3")), ["shtc3"])
 	assert.deepEqual(driverSet(logger("SHT40-AD1B")), ["sht40"])
+	assert.deepEqual(driverSet(logger("AHT20")), ["aht20"])
+	// The rover's payload is tested whichever sensor it carries (only the SHT40's was, before 8 Dec 2026).
+	const ahtRover = rover()
+	ahtRover.values.parts = ahtRover.values.parts!.map((p) => (p.role === "sensor" ? { ...p, mpn: "AHT20", lcsc: "C2757850", footprint: "aht20_dfn6", pins: ["NC_1", "VDD", "SCL", "SDA", "GND", "NC_6"] } : p))
+	assert.ok(driverSet(ahtRover).includes("aht20"), driverSet(ahtRover).join(", "))
 })
 
 test("the rover's drivers pass on the host with the rover's own header", async () => {
@@ -40,7 +45,7 @@ test("the rover's drivers pass on the host with the rover's own header", async (
 	const r = await runDriverTests(dir, rover())
 	assert.equal(r.ok, true, r.log)
 	assert.equal(r.failed.length, 0)
-	for (const name of ["drv8833 forward", "drv8833 reverse", "drv8833 coast", "vl53l0x out of range", "sht40 crc"]) assert.ok(r.passed.some((p) => p.startsWith(name)), `${name} ran: ${r.passed.join(", ")}`)
+	for (const name of ["drv8833 forward", "drv8833 reverse", "drv8833 coast", "vl53l0x out of range", "aht20 crc"]) assert.ok(r.passed.some((p) => p.startsWith(name)), `${name} ran: ${r.passed.join(", ")}`)
 })
 
 test("the logger's SHTC3 driver passes on the host", async () => {
@@ -49,6 +54,14 @@ test("the logger's SHTC3 driver passes on the host", async () => {
 	const r = await runDriverTests(dir, logger("SHTC3"))
 	assert.equal(r.ok, true, r.log)
 	assert.ok(r.passed.some((p) => p.startsWith("shtc3 wakes")), r.passed.join(", "))
+})
+
+test("the logger's AHT20 driver passes on the host", async () => {
+	const dir = tempDir()
+	await prepareFirmware(ROOT, dir, logger("AHT20"))
+	const r = await runDriverTests(dir, logger("AHT20"))
+	assert.equal(r.ok, true, r.log)
+	assert.equal(r.passed.filter((p) => p.startsWith("aht20")).length, 6, r.passed.join(", "))
 })
 
 // The tests are only worth having if a broken driver fails them.
@@ -64,7 +77,7 @@ const broken = async (s: ContractSnapshot, file: string, from: string | RegExp, 
 }
 
 test("a driver that ignores the CRC fails", async () => {
-	const r = await broken(rover(), "sensirion.h", /if \(crc8\(buf, 2\) != buf\[2\] \|\| crc8\(buf \+ 3, 2\) != buf\[5\]\) return false;/, "")
+	const r = await broken(logger("SHT40-AD1B"), "sensirion.h", /if \(crc8\(buf, 2\) != buf\[2\] \|\| crc8\(buf \+ 3, 2\) != buf\[5\]\) return false;/, "")
 	assert.equal(r.ok, false)
 	assert.ok(r.failed.some((f) => f.name.startsWith("sht40 crc")), JSON.stringify(r.failed))
 })
@@ -75,8 +88,14 @@ test("a motor driver that drives the wrong input for forward fails", async () =>
 	assert.ok(r.failed.some((f) => f.name.startsWith("drv8833 forward")), JSON.stringify(r.failed))
 })
 
+test("an AHT20 read that doesn't wait out the 80 ms measurement fails", async () => {
+	const r = await broken(logger("AHT20"), "aht20.h", "static const uint32_t AHT20_MEASURE_MS = 80;", "static const uint32_t AHT20_MEASURE_MS = 8;")
+	assert.equal(r.ok, false)
+	assert.ok(r.failed.some((f) => f.name.startsWith("aht20 waits")), r.log)
+})
+
 test("an SHT40 read that doesn't wait out the measurement fails", async () => {
-	const r = await broken(rover(), "sensirion.h", "delay(SHT4X_MEASURE_MS)", "delay(1)")
+	const r = await broken(logger("SHT40-AD1B"), "sensirion.h", "delay(SHT4X_MEASURE_MS)", "delay(1)")
 	assert.equal(r.ok, false)
 	assert.ok(r.failed.some((f) => f.name.startsWith("sht40 waits")), JSON.stringify(r.failed))
 })

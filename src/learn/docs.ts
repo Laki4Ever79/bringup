@@ -1,8 +1,10 @@
 import { execFile } from "node:child_process"
-import { termsForbid } from "../tools/shop-terms.ts"
+import { fetchRefused, termsCleared } from "../tools/shop-terms.ts"
+import { pace, robotsFor, robotsVerdict, USER_AGENT } from "../tools/robots.ts"
+import { gatedFetch } from "../tools/gated-fetch.ts"
 import { createHash } from "node:crypto"
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs"
-import { join } from "node:path"
+import { dirname, join } from "node:path"
 import { promisify } from "node:util"
 import type { Word } from "./locate.ts"
 import type { LearnedDoc, SourceRef } from "./types.ts"
@@ -27,7 +29,32 @@ const unescape = (s: string) => s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").re
 const MAX_BYTES = 30 * 1024 * 1024
 const TIMEOUT_MS = 30_000
 
-export function createDocStore(root: string, fetchImpl: typeof fetch = fetch): DocStore {
+// The read queue (lead-2, 8 Dec 2026): every maker host the store reads before anyone has read its terms, so "read all"
+// stays true as new makers appear. One entry per host: when it was first read, and the datasheet that was.
+export const RESERVED_HOST = /(^|\.)(invalid|test|example|localhost)$/i
+export const PLAN_UNREAD_FILE = "unread-makers.json"
+export const UNREAD_HOSTS_FILE = ".cache/learn/unread-hosts.json"
+export type UnreadHost = { firstAt: string; url: string }
+export const readUnread = (file: string): Record<string, UnreadHost> => {
+	try {
+		return JSON.parse(readFileSync(file, "utf8"))
+	} catch {
+		return {}
+	}
+}
+export const unreadHosts = (root: string): Record<string, UnreadHost> => readUnread(join(root, UNREAD_HOSTS_FILE))
+// Adds a host to a queue file once (its first read kept). Local only: on a customer's machine it is their data, never sent.
+export function recordUnread(file: string, host: string, url: string): void {
+	const queue = readUnread(file)
+	if (host in queue) return
+	queue[host] = { firstAt: new Date().toISOString(), url }
+	mkdirSync(dirname(file), { recursive: true })
+	writeFileSync(file, JSON.stringify(queue, null, "\t") + "\n")
+}
+
+// gentle: robots.txt obeyed and reads paced per host (tools/robots.ts); on by default on the real network, off only for an
+// injected fetch (a test or the mock run), and always on for a host whose terms nobody has read.
+export function createDocStore(root: string, fetchImpl: typeof fetch = fetch, opts: { gentle?: boolean; sleep?: (ms: number) => Promise<void>; clock?: () => number; onUnread?: (host: string, url: string) => void } = {}): DocStore {
 	const dir = join(root, ".cache/learn")
 	const indexFile = join(dir, "urls.json")
 	const readIndex = (): Record<string, LearnedDoc> => {
@@ -36,6 +63,12 @@ export function createDocStore(root: string, fetchImpl: typeof fetch = fetch): D
 		} catch {
 			return {}
 		}
+	}
+	const writeIndex = (index: Record<string, LearnedDoc>) => {
+		mkdirSync(dir, { recursive: true })
+		const tmp = `${indexFile}.${process.pid}.tmp`
+		writeFileSync(tmp, JSON.stringify(index, null, "\t"))
+		renameSync(tmp, indexFile)
 	}
 	const path = (doc: LearnedDoc) => join(dir, `${doc.sha256}.pdf`)
 	const sizes = new Map<string, { w: number; h: number }[]>()
@@ -52,14 +85,42 @@ export function createDocStore(root: string, fetchImpl: typeof fetch = fetch): D
 	return {
 		path,
 		async fetch(url, kind) {
+			// A site whose terms forbid automated use (or aren't read yet), or allow only a link, is never fetched
+			// (tools/shop-terms.ts fetchRefused, BRI-147 G3; lead-6, 8 Dec 2026). The gate runs before the store: a copy
+			// fetched before its host was held is not used either, and its entry leaves the index (lead-6's R1).
+			const held = fetchRefused(url)
+			if (held) {
+				const index = readIndex()
+				if (url in index) {
+					delete index[url]
+					writeIndex(index)
+				}
+				return { error: `${url}: not fetched: ${held}` }
+			}
 			const cached = readIndex()[url]
 			if (cached && existsSync(path(cached))) return { ...cached, kind }
-			// A site whose terms forbid automated use (or aren't read yet) is never fetched (tools/shop-terms.ts, BRI-147 G3).
-			const held = termsForbid(url)
-			if (held) return { error: `${url}: not fetched: ${held}` }
+			// A maker host nobody has read the terms of is read the gentle way only, and joins the read queue (lead-2, 8 Dec
+			// 2026, on the user's "Allow, then read all"); one read per datasheet is the store's own cache.
+			// A reserved name (.invalid, .test, .example, localhost: RFC 6761) never resolves: a mock's, read without the robots
+			// read, the pacing or the queue (lead-2, 8 Dec 2026: mocks don't get slower).
+			const reserved = RESERVED_HOST.test(new URL(url).hostname)
+			const unread = !reserved && !termsCleared(url)
+			if (!reserved && (unread || (opts.gentle ?? fetchImpl === fetch))) {
+				const v = robotsVerdict(await robotsFor(url, fetchImpl, Date.now(), TIMEOUT_MS), url)
+				if (!v.allowed) return { error: `${url}: not fetched: ${v.why}` }
+				await pace(url, fetchImpl, v.delayMs, opts.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms))), opts.clock ?? Date.now)
+			}
+			if (unread) {
+				const host = new URL(url).hostname.replace(/^www\./, "")
+				recordUnread(join(root, UNREAD_HOSTS_FILE), host, url)
+				opts.onUnread?.(host, url)
+			}
 			let bytes: Buffer
 			try {
-				const res = await fetchImpl(url, { signal: AbortSignal.timeout(TIMEOUT_MS), redirect: "follow" })
+				// Redirects followed by hand, each hop through the same gate (tools/gated-fetch.ts, lead-6's R2), as our own bot.
+				const g = await gatedFetch(fetchImpl, url, { headers: { "User-Agent": USER_AGENT }, signal: AbortSignal.timeout(TIMEOUT_MS) })
+				if ("refused" in g) return { error: `${url}: not fetched: redirected to ${g.url}: ${g.refused}` }
+				const res = g.res
 				if (!res.ok) return { error: `${url}: HTTP ${res.status}` }
 				const declared = Number(res.headers.get("content-length") ?? 0)
 				if (declared > MAX_BYTES) return { error: `${url}: larger than ${MAX_BYTES / 1024 / 1024} MB` }
@@ -84,9 +145,7 @@ export function createDocStore(root: string, fetchImpl: typeof fetch = fetch): D
 			const doc: LearnedDoc = { id: sha256.slice(0, 12), url, sha256, pages, fetchedAt: new Date().toISOString(), kind }
 			const index = readIndex()
 			index[url] = doc
-			const tmp = `${indexFile}.${process.pid}.tmp`
-			writeFileSync(tmp, JSON.stringify(index, null, "\t"))
-			renameSync(tmp, indexFile)
+			writeIndex(index)
 			return doc
 		},
 		async renderPage(doc, page, dpi = 110) {

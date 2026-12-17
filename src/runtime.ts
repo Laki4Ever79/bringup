@@ -78,6 +78,19 @@ export class BringupState extends RuntimeState {
 	// Pause, stop and redo, of the run or of one agent (runner/steer.ts).
 	readonly steer = new Steering()
 
+	// The built board's fab/bom.csv when it is this revision's board: built from the contract's current inputs, and its
+	// latest build didn't fail. A failed build keeps the last good board but records the new inputs (builders.ts), so the
+	// cost was checked against a BOM from before U6 was added (rover mock without Freerouting, 8 Dec 2026).
+	currentFabBom(): string | undefined {
+		const fabDir = this.artifacts.board?.fabDir
+		const inputs = this.artifactInputs.board
+		const derived = this.artifactDerived.board
+		if (!fabDir || !inputs || this.artifactFailures.board !== undefined) return undefined
+		if (!Object.entries(inputs).every(([field, version]) => this.contract.version(field as FieldName) === version)) return undefined
+		if (derived && derived.now() !== derived.built) return undefined
+		return `${fabDir}/bom.csv`
+	}
+
 	constructor(
 		readonly outDir: string,
 		readonly approvalTimeoutMs: number = APPROVAL_TIMEOUT_MS,

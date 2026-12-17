@@ -1,8 +1,166 @@
 {
 	"note": "LCSC's own listing for the board parts the recorded rover, Eurobot robot, arm, printer, mill and bare logger use, read from each part's LCSC product page (https://www.lcsc.com/product-detail/<lcsc>.html, one read per part, robots.txt obeyed; LCSC's terms say nothing against it: lead-6's 6 Dec sweep): the least LCSC sells (minQty, its minBuyNumber), the step it sells in (multiple, its split), and the US dollar price ladder (each step from that count up, before tax and shipping). Replaces the JLCPCB part-page listing, which JLCPCB's terms forbid using (the user's BRI-147 G3 decision, 7 Dec 2026). Parts not listed here are unpriced until read. Entries are re-read only when a part is added or a price is disputed, never on a schedule (lead-6's G3 audit: LCSC's terms are silent, not permissive). stockAtRead: LCSC's stock on that day, said on the line.",
 	"checkedAt": "2026-12-07",
+	"vat": "ex",
 	"source": "https://www.lcsc.com/product-detail/<lcsc>.html",
 	"parts": {
+		"C1525": {
+			"mpn": "CL05B104KO5NNNC",
+			"minQty": 100,
+			"multiple": 100,
+			"ladder": [
+				{
+					"from": 100,
+					"usd": 0.0021
+				},
+				{
+					"from": 1000,
+					"usd": 0.0016
+				},
+				{
+					"from": 3000,
+					"usd": 0.0014
+				},
+				{
+					"from": 10000,
+					"usd": 0.0012
+				},
+				{
+					"from": 50000,
+					"usd": 0.0011
+				}
+			],
+			"stockAtRead": 10138600,
+			"checked": "2026-12-08"
+		},
+		"C1532": {
+			"mpn": "0402B223K500NT",
+			"minQty": 100,
+			"multiple": 100,
+			"ladder": [
+				{
+					"from": 100,
+					"usd": 0.0029
+				},
+				{
+					"from": 1000,
+					"usd": 0.0022
+				},
+				{
+					"from": 3000,
+					"usd": 0.0019
+				},
+				{
+					"from": 10000,
+					"usd": 0.0018
+				},
+				{
+					"from": 50000,
+					"usd": 0.0016
+				}
+			],
+			"stockAtRead": 140700,
+			"checked": "2026-12-10"
+		},
+		"C1588": {
+			"mpn": "CL10B102KB8NNNC",
+			"minQty": 50,
+			"multiple": 50,
+			"ladder": [
+				{
+					"from": 50,
+					"usd": 0.0054
+				},
+				{
+					"from": 500,
+					"usd": 0.0041
+				},
+				{
+					"from": 1500,
+					"usd": 0.0034
+				},
+				{
+					"from": 4000,
+					"usd": 0.003
+				},
+				{
+					"from": 24000,
+					"usd": 0.0028
+				},
+				{
+					"from": 48000,
+					"usd": 0.0027
+				}
+			],
+			"stockAtRead": 1357300,
+			"checked": "2026-12-10"
+		},
+		"C1622": {
+			"mpn": "CL10B473KB8NNNC",
+			"minQty": 100,
+			"multiple": 100,
+			"ladder": [
+				{
+					"from": 100,
+					"usd": 0.0055
+				},
+				{
+					"from": 1000,
+					"usd": 0.0041
+				},
+				{
+					"from": 4000,
+					"usd": 0.0035
+				},
+				{
+					"from": 8000,
+					"usd": 0.003
+				},
+				{
+					"from": 48000,
+					"usd": 0.0028
+				},
+				{
+					"from": 100000,
+					"usd": 0.0027
+				}
+			],
+			"stockAtRead": 821100,
+			"checked": "2026-12-10"
+		},
+		"C2104": {
+			"mpn": "BZT52C15",
+			"minQty": 50,
+			"multiple": 50,
+			"ladder": [
+				{
+					"from": 50,
+					"usd": 0.0202
+				},
+				{
+					"from": 500,
+					"usd": 0.0161
+				},
+				{
+					"from": 3000,
+					"usd": 0.0135
+				},
+				{
+					"from": 6000,
+					"usd": 0.0122
+				},
+				{
+					"from": 24000,
+					"usd": 0.011
+				},
+				{
+					"from": 51000,
+					"usd": 0.0103
+				}
+			],
+			"stockAtRead": 105950,
+			"checked": "2026-12-10"
+		},
 		"C2286": {
 			"mpn": "KT-0603R",
 			"minQty": 100,
@@ -34,6 +192,39 @@
 				}
 			],
 			"stockAtRead": 7653300
+		},
+		"C4410": {
+			"mpn": "1206W4F1001T5E",
+			"minQty": 100,
+			"multiple": 100,
+			"ladder": [
+				{
+					"from": 100,
+					"usd": 0.0048
+				},
+				{
+					"from": 1000,
+					"usd": 0.0037
+				},
+				{
+					"from": 5000,
+					"usd": 0.0032
+				},
+				{
+					"from": 10000,
+					"usd": 0.0029
+				},
+				{
+					"from": 50000,
+					"usd": 0.0027
+				},
+				{
+					"from": 100000,
+					"usd": 0.0026
+				}
+			],
+			"stockAtRead": 691900,
+			"checked": "2026-12-10"
 		},
 		"C7484": {
 			"mpn": "SN74AHCT1G125DBVR",
@@ -127,6 +318,101 @@
 			],
 			"stockAtRead": 12243200
 		},
+		"C12530": {
+			"mpn": "CL05A225MQ5NSNC",
+			"minQty": 100,
+			"multiple": 100,
+			"ladder": [
+				{
+					"from": 100,
+					"usd": 0.005
+				},
+				{
+					"from": 1000,
+					"usd": 0.0037
+				},
+				{
+					"from": 3000,
+					"usd": 0.0031
+				},
+				{
+					"from": 10000,
+					"usd": 0.0027
+				},
+				{
+					"from": 50000,
+					"usd": 0.0026
+				},
+				{
+					"from": 100000,
+					"usd": 0.0024
+				}
+			],
+			"stockAtRead": 1670500,
+			"checked": "2026-12-08"
+		},
+		"C13585": {
+			"mpn": "CL31A106KBHNNNE",
+			"minQty": 10,
+			"multiple": 10,
+			"ladder": [
+				{
+					"from": 10,
+					"usd": 0.0735
+				},
+				{
+					"from": 100,
+					"usd": 0.0588
+				},
+				{
+					"from": 300,
+					"usd": 0.0512
+				},
+				{
+					"from": 2000,
+					"usd": 0.045
+				},
+				{
+					"from": 4000,
+					"usd": 0.0428
+				},
+				{
+					"from": 10000,
+					"usd": 0.0413
+				}
+			],
+			"stockAtRead": 92630,
+			"checked": "2026-12-10"
+		},
+		"C15195": {
+			"mpn": "CL05B103KB5NNNC",
+			"minQty": 100,
+			"multiple": 100,
+			"ladder": [
+				{
+					"from": 100,
+					"usd": 0.0039
+				},
+				{
+					"from": 1000,
+					"usd": 0.0031
+				},
+				{
+					"from": 3000,
+					"usd": 0.0027
+				},
+				{
+					"from": 10000,
+					"usd": 0.0024
+				},
+				{
+					"from": 50000,
+					"usd": 0.0023
+				}
+			],
+			"stockAtRead": 658900,
+			"checked": "2026-12-08"
+		},
 		"C16072": {
 			"mpn": "AO4407A",
 			"minQty": 5,
@@ -158,6 +444,72 @@
 				}
 			],
 			"stockAtRead": 16960
+		},
+		"C17891": {
+			"mpn": "1206W4F1201T5E",
+			"minQty": 100,
+			"multiple": 100,
+			"ladder": [
+				{
+					"from": 100,
+					"usd": 0.005
+				},
+				{
+					"from": 1000,
+					"usd": 0.004
+				},
+				{
+					"from": 5000,
+					"usd": 0.0033
+				},
+				{
+					"from": 10000,
+					"usd": 0.003
+				},
+				{
+					"from": 50000,
+					"usd": 0.0027
+				},
+				{
+					"from": 100000,
+					"usd": 0.0026
+				}
+			],
+			"stockAtRead": 61600,
+			"checked": "2026-12-10"
+		},
+		"C19666": {
+			"mpn": "CL10A475KO8NNNC",
+			"minQty": 10,
+			"multiple": 10,
+			"ladder": [
+				{
+					"from": 10,
+					"usd": 0.0139
+				},
+				{
+					"from": 100,
+					"usd": 0.0105
+				},
+				{
+					"from": 300,
+					"usd": 0.0089
+				},
+				{
+					"from": 1000,
+					"usd": 0.0078
+				},
+				{
+					"from": 4000,
+					"usd": 0.0073
+				},
+				{
+					"from": 8000,
+					"usd": 0.007
+				}
+			],
+			"stockAtRead": 127320,
+			"checked": "2026-12-10"
 		},
 		"C19702": {
 			"mpn": "CL10A106KP8NNNC",
@@ -223,6 +575,97 @@
 			],
 			"stockAtRead": 426405
 		},
+		"C22452": {
+			"mpn": "SS54",
+			"minQty": 10,
+			"multiple": 10,
+			"ladder": [
+				{
+					"from": 10,
+					"usd": 0.044
+				},
+				{
+					"from": 100,
+					"usd": 0.0357
+				},
+				{
+					"from": 300,
+					"usd": 0.0314
+				},
+				{
+					"from": 1000,
+					"usd": 0.0279
+				},
+				{
+					"from": 5000,
+					"usd": 0.0236
+				},
+				{
+					"from": 10000,
+					"usd": 0.0228
+				}
+			],
+			"stockAtRead": 836080,
+			"checked": "2026-12-10"
+		},
+		"C23733": {
+			"mpn": "CL05A475MP5NRNC",
+			"minQty": 50,
+			"multiple": 50,
+			"ladder": [
+				{
+					"from": 50,
+					"usd": 0.0064
+				},
+				{
+					"from": 500,
+					"usd": 0.005
+				},
+				{
+					"from": 1500,
+					"usd": 0.0043
+				},
+				{
+					"from": 10000,
+					"usd": 0.0038
+				},
+				{
+					"from": 20000,
+					"usd": 0.0037
+				},
+				{
+					"from": 50000,
+					"usd": 0.0035
+				}
+			],
+			"stockAtRead": 1038850,
+			"checked": "2026-12-10"
+		},
+		"C25079": {
+			"mpn": "0402WGF1200TCE",
+			"minQty": 100,
+			"multiple": 100,
+			"ladder": [
+				{
+					"from": 100,
+					"usd": 0.0012
+				},
+				{
+					"from": 1000,
+					"usd": 0.0009
+				},
+				{
+					"from": 3000,
+					"usd": 0.0007
+				},
+				{
+					"from": 50000,
+					"usd": 0.0006
+				}
+			],
+			"stockAtRead": 2256700,
+			"checked": "2026-12-10"
+		},
 		"C25741": {
 			"mpn": "0402WGF1003TCE",
 			"minQty": 100,
@@ -270,6 +713,143 @@
 				}
 			],
 			"stockAtRead": 3312900
+		},
+		"C25752": {
+			"mpn": "0402WGF1202TCE",
+			"minQty": 100,
+			"multiple": 100,
+			"ladder": [
+				{
+					"from": 100,
+					"usd": 0.0011
+				},
+				{
+					"from": 1000,
+					"usd": 0.0008
+				},
+				{
+					"from": 3000,
+					"usd": 0.0007
+				},
+				{
+					"from": 10000,
+					"usd": 0.0006
+				},
+				{
+					"from": 50000,
+					"usd": 0.0005
+				}
+			],
+			"stockAtRead": 130200,
+			"checked": "2026-12-10"
+		},
+		"C25756": {
+			"mpn": "0402WGF1502TCE",
+			"minQty": 100,
+			"multiple": 100,
+			"ladder": [
+				{
+					"from": 100,
+					"usd": 0.0011
+				},
+				{
+					"from": 1000,
+					"usd": 0.0009
+				},
+				{
+					"from": 3000,
+					"usd": 0.0007
+				},
+				{
+					"from": 50000,
+					"usd": 0.0006
+				}
+			],
+			"stockAtRead": 719600,
+			"checked": "2026-12-10"
+		},
+		"C25792": {
+			"mpn": "0402WGF4702TCE",
+			"minQty": 100,
+			"multiple": 100,
+			"ladder": [
+				{
+					"from": 100,
+					"usd": 0.0017
+				},
+				{
+					"from": 1000,
+					"usd": 0.0013
+				},
+				{
+					"from": 3000,
+					"usd": 0.0011
+				},
+				{
+					"from": 10000,
+					"usd": 0.0009
+				},
+				{
+					"from": 50000,
+					"usd": 0.0008
+				}
+			],
+			"stockAtRead": 2403000,
+			"checked": "2026-12-10"
+		},
+		"C25794": {
+			"mpn": "0402WGF5102TCE",
+			"minQty": 100,
+			"multiple": 100,
+			"ladder": [
+				{
+					"from": 100,
+					"usd": 0.0011
+				},
+				{
+					"from": 1000,
+					"usd": 0.0009
+				},
+				{
+					"from": 3000,
+					"usd": 0.0007
+				},
+				{
+					"from": 50000,
+					"usd": 0.0006
+				}
+			],
+			"stockAtRead": 683500,
+			"checked": "2026-12-10"
+		},
+		"C25879": {
+			"mpn": "0402WGF2201TCE",
+			"minQty": 100,
+			"multiple": 100,
+			"ladder": [
+				{
+					"from": 100,
+					"usd": 0.0011
+				},
+				{
+					"from": 1000,
+					"usd": 0.0008
+				},
+				{
+					"from": 3000,
+					"usd": 0.0007
+				},
+				{
+					"from": 10000,
+					"usd": 0.0006
+				},
+				{
+					"from": 50000,
+					"usd": 0.0005
+				}
+			],
+			"stockAtRead": 1436200,
+			"checked": "2026-12-10"
 		},
 		"C25900": {
 			"mpn": "0402WGF4701TCE",
@@ -383,6 +963,39 @@
 			],
 			"stockAtRead": 770900
 		},
+		"C37936": {
+			"mpn": "1206W4F150LT5E",
+			"minQty": 50,
+			"multiple": 50,
+			"ladder": [
+				{
+					"from": 50,
+					"usd": 0.0065
+				},
+				{
+					"from": 500,
+					"usd": 0.0052
+				},
+				{
+					"from": 1500,
+					"usd": 0.0045
+				},
+				{
+					"from": 5000,
+					"usd": 0.004
+				},
+				{
+					"from": 25000,
+					"usd": 0.0036
+				},
+				{
+					"from": 50000,
+					"usd": 0.0034
+				}
+			],
+			"stockAtRead": 80150,
+			"checked": "2026-12-10"
+		},
 		"C44479": {
 			"mpn": "0451010.MRL",
 			"minQty": 5,
@@ -390,30 +1003,64 @@
 			"ladder": [
 				{
 					"from": 5,
-					"usd": 0.2384
+					"usd": 0.2249
 				},
 				{
 					"from": 50,
-					"usd": 0.1858
+					"usd": 0.1741
 				},
 				{
 					"from": 150,
-					"usd": 0.16
+					"usd": 0.1493
 				},
 				{
 					"from": 1000,
-					"usd": 0.1308
+					"usd": 0.1212
 				},
 				{
 					"from": 2000,
-					"usd": 0.1245
+					"usd": 0.1151
 				},
 				{
 					"from": 5000,
-					"usd": 0.1207
+					"usd": 0.1114
 				}
 			],
-			"stockAtRead": 37790
+			"stockAtRead": 36865,
+			"checked": "2026-12-10"
+		},
+		"C45783": {
+			"mpn": "CL21A226MAQNNNE",
+			"minQty": 20,
+			"multiple": 20,
+			"ladder": [
+				{
+					"from": 20,
+					"usd": 0.0728
+				},
+				{
+					"from": 200,
+					"usd": 0.0584
+				},
+				{
+					"from": 600,
+					"usd": 0.051
+				},
+				{
+					"from": 2000,
+					"usd": 0.0449
+				},
+				{
+					"from": 10000,
+					"usd": 0.0428
+				},
+				{
+					"from": 20000,
+					"usd": 0.0413
+				}
+			],
+			"stockAtRead": 701720,
+			"checked": "2026-12-10"
 		},
 		"C50506": {
 			"mpn": "DRV8833PWPR",
@@ -446,6 +1093,38 @@
 				}
 			],
 			"stockAtRead": 34619
+		},
+		"C51118": {
+			"mpn": "AP2112K-3.3TRG1",
+			"minQty": 5,
+			"multiple": 5,
+			"ladder": [
+				{
+					"from": 5,
+					"usd": 0.1685
+				},
+				{
+					"from": 50,
+					"usd": 0.1301
+				},
+				{
+					"from": 150,
+					"usd": 0.1114
+				},
+				{
+					"from": 500,
+					"usd": 0.0947
+				},
+				{
+					"from": 3000,
+					"usd": 0.0853
+				},
+				{
+					"from": 6000,
+					"usd": 0.0825
+				}
+			],
+			"stockAtRead": 21245
 		},
 		"C52923": {
 			"mpn": "CL05A105KA5NQNC",
@@ -543,6 +1222,39 @@
 			],
 			"stockAtRead": 25210
 		},
+		"C81598": {
+			"mpn": "1N4148W",
+			"minQty": 50,
+			"multiple": 50,
+			"ladder": [
+				{
+					"from": 50,
+					"usd": 0.0124
+				},
+				{
+					"from": 500,
+					"usd": 0.0098
+				},
+				{
+					"from": 3000,
+					"usd": 0.0075
+				},
+				{
+					"from": 6000,
+					"usd": 0.0066
+				},
+				{
+					"from": 24000,
+					"usd": 0.0063
+				},
+				{
+					"from": 51000,
+					"usd": 0.006
+				}
+			],
+			"stockAtRead": 1981150,
+			"checked": "2026-12-10"
+		},
 		"C87410": {
 			"mpn": "AO4468",
 			"minQty": 5,
@@ -630,6 +1342,39 @@
 				}
 			],
 			"stockAtRead": 3505
+		},
+		"C128462": {
+			"mpn": "EEEFK1V101P",
+			"minQty": 1,
+			"multiple": 1,
+			"ladder": [
+				{
+					"from": 1,
+					"usd": 0.5376
+				},
+				{
+					"from": 10,
+					"usd": 0.4549
+				},
+				{
+					"from": 30,
+					"usd": 0.4185
+				},
+				{
+					"from": 100,
+					"usd": 0.3738
+				},
+				{
+					"from": 500,
+					"usd": 0.3242
+				},
+				{
+					"from": 1000,
+					"usd": 0.311
+				}
+			],
+			"stockAtRead": 5695,
+			"checked": "2026-12-10"
 		},
 		"C131337": {
 			"mpn": "B2B-PH-K-S(LF)(SN)",
@@ -927,6 +1672,138 @@
 			],
 			"stockAtRead": 127660
 		},
+		"C178979": {
+			"mpn": "045102.5MRL",
+			"minQty": 5,
+			"multiple": 5,
+			"ladder": [
+				{
+					"from": 5,
+					"usd": 0.2607
+				},
+				{
+					"from": 50,
+					"usd": 0.2051
+				},
+				{
+					"from": 150,
+					"usd": 0.1813
+				},
+				{
+					"from": 1000,
+					"usd": 0.1515
+				},
+				{
+					"from": 2000,
+					"usd": 0.1383
+				},
+				{
+					"from": 5000,
+					"usd": 0.1303
+				}
+			],
+			"stockAtRead": 5080,
+			"checked": "2026-12-10"
+		},
+		"C183084": {
+			"mpn": "LMR16010PDDAR",
+			"minQty": 1,
+			"multiple": 1,
+			"ladder": [
+				{
+					"from": 1,
+					"usd": 0.8193
+				},
+				{
+					"from": 10,
+					"usd": 0.6706
+				},
+				{
+					"from": 30,
+					"usd": 0.5947
+				},
+				{
+					"from": 100,
+					"usd": 0.5203
+				},
+				{
+					"from": 500,
+					"usd": 0.4328
+				},
+				{
+					"from": 1000,
+					"usd": 0.4113
+				}
+			],
+			"stockAtRead": 7252,
+			"checked": "2026-12-10"
+		},
+		"C187556": {
+			"mpn": "0451.800MRL",
+			"minQty": 5,
+			"multiple": 5,
+			"ladder": [
+				{
+					"from": 5,
+					"usd": 0.389
+				},
+				{
+					"from": 50,
+					"usd": 0.3088
+				},
+				{
+					"from": 150,
+					"usd": 0.2744
+				},
+				{
+					"from": 1000,
+					"usd": 0.2316
+				},
+				{
+					"from": 2000,
+					"usd": 0.2125
+				},
+				{
+					"from": 5000,
+					"usd": 0.201
+				}
+			],
+			"stockAtRead": 980,
+			"checked": "2026-12-10"
+		},
+		"C207028": {
+			"mpn": "0997020.WXN",
+			"minQty": 1,
+			"multiple": 1,
+			"ladder": [
+				{
+					"from": 1,
+					"usd": 0.6261
+				},
+				{
+					"from": 10,
+					"usd": 0.5118
+				},
+				{
+					"from": 30,
+					"usd": 0.4538
+				},
+				{
+					"from": 100,
+					"usd": 0.3975
+				},
+				{
+					"from": 500,
+					"usd": 0.3644
+				},
+				{
+					"from": 1000,
+					"usd": 0.3462
+				}
+			],
+			"stockAtRead": 2954,
+			"checked": "2026-12-10"
+		},
 		"C207642": {
 			"mpn": "SY8368AQQC",
 			"minQty": 1,
@@ -959,6 +1836,38 @@
 			],
 			"stockAtRead": 10665
 		},
+		"C318884": {
+			"mpn": "TS-1187A-B-A-B",
+			"minQty": 20,
+			"multiple": 20,
+			"ladder": [
+				{
+					"from": 20,
+					"usd": 0.0198
+				},
+				{
+					"from": 200,
+					"usd": 0.0151
+				},
+				{
+					"from": 600,
+					"usd": 0.013
+				},
+				{
+					"from": 4000,
+					"usd": 0.0112
+				},
+				{
+					"from": 8000,
+					"usd": 0.0106
+				},
+				{
+					"from": 20000,
+					"usd": 0.0102
+				}
+			],
+			"stockAtRead": 186460
+		},
 		"C347462": {
 			"mpn": "AO4409",
 			"minQty": 5,
@@ -990,6 +1899,39 @@
 				}
 			],
 			"stockAtRead": 10130
+		},
+		"C364296": {
+			"mpn": "SMBJ20A",
+			"minQty": 10,
+			"multiple": 10,
+			"ladder": [
+				{
+					"from": 10,
+					"usd": 0.0572
+				},
+				{
+					"from": 100,
+					"usd": 0.0473
+				},
+				{
+					"from": 300,
+					"usd": 0.0423
+				},
+				{
+					"from": 3000,
+					"usd": 0.0315
+				},
+				{
+					"from": 6000,
+					"usd": 0.0285
+				},
+				{
+					"from": 9000,
+					"usd": 0.027
+				}
+			],
+			"stockAtRead": 152100,
+			"checked": "2026-12-10"
 		},
 		"C378939": {
 			"mpn": "B2B-XH-A-BK(LF)(SN)",
@@ -1055,6 +1997,39 @@
 			],
 			"stockAtRead": 21
 		},
+		"C466594": {
+			"mpn": "VMS-R010-1.0-U",
+			"minQty": 1,
+			"multiple": 1,
+			"ladder": [
+				{
+					"from": 1,
+					"usd": 0.705
+				},
+				{
+					"from": 10,
+					"usd": 0.5844
+				},
+				{
+					"from": 30,
+					"usd": 0.5234
+				},
+				{
+					"from": 100,
+					"usd": 0.4639
+				},
+				{
+					"from": 500,
+					"usd": 0.3682
+				},
+				{
+					"from": 1000,
+					"usd": 0.35
+				}
+			],
+			"stockAtRead": 4726,
+			"checked": "2026-12-10"
+		},
 		"C475082": {
 			"mpn": "KF128R-5.08-2P",
 			"minQty": 5,
@@ -1086,6 +2061,38 @@
 				}
 			],
 			"stockAtRead": 600
+		},
+		"C475104": {
+			"mpn": "KF7620-7.62-2P",
+			"minQty": 5,
+			"multiple": 5,
+			"ladder": [
+				{
+					"from": 5,
+					"usd": 0.2942
+				},
+				{
+					"from": 50,
+					"usd": 0.2303
+				},
+				{
+					"from": 150,
+					"usd": 0.203
+				},
+				{
+					"from": 500,
+					"usd": 0.1688
+				},
+				{
+					"from": 2500,
+					"usd": 0.1536
+				},
+				{
+					"from": 5000,
+					"usd": 0.1445
+				}
+			],
+			"stockAtRead": 12825
 		},
 		"C492401": {
 			"mpn": "PZ254V-11-02P",
@@ -1407,6 +2414,39 @@
 			],
 			"stockAtRead": 2124
 		},
+		"C2757850": {
+			"mpn": "AHT20",
+			"minQty": 1,
+			"multiple": 1,
+			"ladder": [
+				{
+					"from": 1,
+					"usd": 0.7975
+				},
+				{
+					"from": 10,
+					"usd": 0.68
+				},
+				{
+					"from": 30,
+					"usd": 0.5956
+				},
+				{
+					"from": 100,
+					"usd": 0.5262
+				},
+				{
+					"from": 500,
+					"usd": 0.4467
+				},
+				{
+					"from": 1000,
+					"usd": 0.4335
+				}
+			],
+			"stockAtRead": 29497,
+			"checked": "2026-12-08"
+		},
 		"C2838502": {
 			"mpn": "ESP32-C3-MINI-1-N4",
 			"minQty": 1,
@@ -1414,30 +2454,64 @@
 			"ladder": [
 				{
 					"from": 1,
-					"usd": 3.1634
+					"usd": 3.1567
 				},
 				{
 					"from": 10,
-					"usd": 2.7941
+					"usd": 2.7881
 				},
 				{
 					"from": 30,
-					"usd": 2.6053
+					"usd": 2.5997
 				},
 				{
 					"from": 100,
-					"usd": 2.2343
+					"usd": 2.2295
 				},
 				{
 					"from": 650,
-					"usd": 2.1432
+					"usd": 2.1386
 				},
 				{
 					"from": 1300,
-					"usd": 2.1034
+					"usd": 2.099
 				}
 			],
-			"stockAtRead": 0
+			"stockAtRead": 5171,
+			"checked": "2026-12-08"
+		},
+		"C2847486": {
+			"mpn": "MDA7030-150M",
+			"minQty": 1,
+			"multiple": 1,
+			"ladder": [
+				{
+					"from": 1,
+					"usd": 0.6839
+				},
+				{
+					"from": 10,
+					"usd": 0.5567
+				},
+				{
+					"from": 30,
+					"usd": 0.4923
+				},
+				{
+					"from": 100,
+					"usd": 0.4295
+				},
+				{
+					"from": 500,
+					"usd": 0.3899
+				},
+				{
+					"from": 1000,
+					"usd": 0.3717
+				}
+			],
+			"stockAtRead": 1235,
+			"checked": "2026-12-10"
 		},
 		"C2913206": {
 			"mpn": "ESP32-S3-MINI-1-N8",
@@ -1470,6 +2544,64 @@
 				}
 			],
 			"stockAtRead": 9334
+		},
+		"C4154973": {
+			"mpn": "SS56(SMB)",
+			"minQty": 10,
+			"multiple": 10,
+			"ladder": [
+				{
+					"from": 10,
+					"usd": 0.0565
+				},
+				{
+					"from": 100,
+					"usd": 0.047
+				},
+				{
+					"from": 300,
+					"usd": 0.0422
+				},
+				{
+					"from": 3000,
+					"usd": 0.0296
+				},
+				{
+					"from": 6000,
+					"usd": 0.0268
+				},
+				{
+					"from": 9000,
+					"usd": 0.0254
+				}
+			],
+			"stockAtRead": 6370,
+			"checked": "2026-12-10"
+		},
+		"C5249699": {
+			"mpn": "3568",
+			"minQty": 1,
+			"multiple": 1,
+			"ladder": [
+				{
+					"from": 1,
+					"usd": 0.9953
+				},
+				{
+					"from": 10,
+					"usd": 0.9771
+				},
+				{
+					"from": 30,
+					"usd": 0.9655
+				},
+				{
+					"from": 100,
+					"usd": 0.9539
+				}
+			],
+			"stockAtRead": 0,
+			"checked": "2026-12-10"
 		},
 		"C19829663": {
 			"mpn": "SN74LVC1G32DBVR",

@@ -4,6 +4,7 @@ import assert from "node:assert/strict"
 import { readFileSync, readdirSync } from "node:fs"
 import { join } from "node:path"
 import { LIBRARY_LICENCES, firmwareNotice, iniLibraries, stackOfArch, withGplHeader } from "../src/tools/fw-licence.ts"
+import { PRODUCT } from "../src/brand/names.js"
 
 const REPO = join(import.meta.dirname, "..")
 
@@ -68,4 +69,11 @@ test("no committed footprint geometry comes from EasyEDA/JLCPCB: each is drawn f
 		assert.match(JSON.parse(t)._about, /datasheet|data sheet|drawing|specification/i, `catalog/footprints/${f} cites its source`)
 	}
 	assert.doesNotMatch(readFileSync(join(REPO, "src/codegen/circuit.ts"), "utf8"), /EasyEDA footprint|JLCPCB's own footprint/)
+})
+
+// The NOTICE named the old product (rover-1 kit walk, 8 Dec 2026); the Apache-2.0 sentence stays as it is (lead-2).
+test("the firmware NOTICE names the product from src/brand/names.js", () => {
+	const n = firmwareNotice(stackOfArch("esp32"))
+	assert.match(n, new RegExp(`Built by ${PRODUCT} for this design\\. ${PRODUCT}'s own files here \\(the generated sources and settings\\) are Apache-2\\.0;`))
+	assert.doesNotMatch(n, /Bringup/)
 })

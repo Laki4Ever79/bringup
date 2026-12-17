@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process"
+import { casterRiser, type CasterRiser } from "../mechanics/riser.ts"
 import { explainToolError } from "./explain.ts"
 import { countsPerRev, quadratureWired } from "../mechanics/firmware.ts"
 import { ESTOP_HEAD_CLEARANCE_MM, ESTOP_PANEL_MM, estopPart } from "../mechanics/safety.ts"
@@ -50,7 +51,8 @@ export interface ChassisSpec {
 	// rear: a skid-steer rover's rear-axle motor (drive.kind "skid4").
 	motors: { side: "left" | "right"; rear?: true; xMm: number; yMm: number; bodyMm: [number, number, number]; axleDropMm: number; mount: MotorMount }[]
 	// null on a skid-steer rover: four driven wheels, no caster.
-	caster: { xMm: number; holesMm: [number, number][]; holeDiaMm: number; wheelMm: number; heightMm: number } | null
+	// riser: a stem caster's printed boss and peg under the plate (mechanics/riser.ts); a plate caster has its holes.
+	caster: { xMm: number; holesMm: [number, number][]; holeDiaMm: number; wheelMm: number; heightMm: number; riser?: CasterRiser } | null
 	battery: { xMm: number; yMm: number; sizeMm: [number, number, number] }
 	// holes: the board's own mounting holes on the plate (its mountingHoles, or a bought module's record holes, turned by
 	// rotDeg); a standoff under each. standoffs false: a HAT on another board's spacers, with none of its own on the plate.
@@ -234,7 +236,7 @@ export function chassisSpec(s: ContractSnapshot, others: { name: string; outline
 			const base = { side: m.what.startsWith("motor:left") ? ("left" as const) : ("right" as const), ...(m.what.endsWith(":rear") ? { rear: true as const } : {}), xMm: m.xMm, yMm: m.yMm, bodyMm: motor.bodyMm, axleDropMm: mech.chassis.clearanceMm - wheel.diameterMm / 2 }
 			return { ...base, mount: motorMount(base, motor.mpn, cat.mech.motorMounts ?? [], STANDOFF.pilotMm) }
 		}),
-		caster: caster && !skid ? { xMm: mech.drive.axleXMm - mech.drive.wheelbaseMm, holesMm: caster.holesMm, holeDiaMm: CASTER_HOLE_MM, wheelMm: caster.wheelMm, heightMm: caster.heightMm } : null,
+		caster: caster && !skid ? ((riser) => ({ xMm: mech.drive.axleXMm - mech.drive.wheelbaseMm, holesMm: caster.holesMm, holeDiaMm: CASTER_HOLE_MM, wheelMm: caster.wheelMm, heightMm: caster.heightMm, ...(riser ? { riser } : {}) }))(casterRiser(caster, mech.chassis.clearanceMm)) : null,
 		battery: { xMm: mech.battery.at.xMm, yMm: mech.battery.at.yMm, sizeMm: pack.sizeMm },
 		boards: placed.map((b) => {
 			const o = known.find((k) => k.name === b.name)!.outline
@@ -256,7 +258,7 @@ export function chassisSpec(s: ContractSnapshot, others: { name: string; outline
 		printBedMm: [est("printBedMm"), est("printBedMm"), est("printBedMm")],
 		bodyParts: ms.filter((m) => !m.what.startsWith("wheel:") && m.what !== "caster").map((m) => ({ what: m.what, atMm: [m.xMm, m.yMm, m.zMm] as [number, number, number], sizeMm: [...m.sizeMm] as [number, number, number], massG: m.massG })),
 		wheelMassG: wheel.massG,
-		casterMassG: caster && !skid ? caster.massG : 0,
+		casterMassG: caster && !skid ? caster.massG + (casterRiser(caster, mech.chassis.clearanceMm)?.massG ?? 0) : 0,
 		drive: { kind: mech.drive.kind, trackMm: mech.drive.trackMm, axleXMm: mech.drive.axleXMm, wheelbaseMm: mech.drive.wheelbaseMm, wheelDiameterMm: wheel.diameterMm, wheelWidthMm: wheel.widthMm, ...(mech.drive.maxAccelMps2 ? { maxAccelMps2: mech.drive.maxAccelMps2 } : {}) },
 		motor: { ratedV: motor.ratedV, noLoadRpm: motor.noLoadRpm, stallTorqueNm: motor.stallTorqueNm, stallA: motor.stallA, noLoadA: motor.noLoadA, ...(motor.encoder ? { encoderCountsPerRev: countsPerRev(motor, quadratureWired(s.values.pins))! } : {}) },
 		pack: { nominalV: pack.nominalV, fullV: pack.fullV, cutoffV: pack.cutoffV, mAh: pack.mAh, internalOhm: pack.internalOhm ?? null },

@@ -355,11 +355,18 @@ export function safeUrl(url) {
 const stockText = (n) => (typeof n !== "number" ? "not checked" : n === 0 ? "out of stock" : `${n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : n} in stock`)
 const priceText = (p) => (typeof p !== "number" ? "not checked" : `$${p.toFixed(p < 0.1 ? 3 : 2)}`)
 
-// The part's sourcing popover rows: live numbers where known, "not checked" where not, never an invented one.
+// A switch's "no A, B, C, … pins" from a bom.json written before the list was capped (src/tools/sourcing.ts pinList).
+const capPins = (change) => String(change).replace(/^no (.+?) pins: /, (all, list) => { const ps = list.split(", "); return ps.length > 6 ? `no ${ps.slice(0, 6).join(", ")} and ${ps.length - 6} more pins: ` : all })
+
+// The part's sourcing popover rows: live numbers where known, "not checked" where not, never an invented one. A search
+// link whose note already says "not checked" leaves its two columns empty rather than say it twice more.
 export function sourcingRows(item) {
 	return {
-		sources: (item.sources ?? []).map((s) => ({ supplier: s.supplier, url: safeUrl(s.url), stock: stockText(s.stock), price: priceText(s.priceUsd), note: s.note ?? null })),
-		alternatives: (item.alternatives ?? []).map((a) => ({ mpn: a.mpn, lcsc: a.lcsc ?? null, stock: stockText(a.stock), price: priceText(a.priceUsd), changes: Array.isArray(a.changes) ? a.changes : [] })),
+		sources: (item.sources ?? []).map((s) => {
+			const quiet = typeof s.stock !== "number" && typeof s.priceUsd !== "number" && /not checked/.test(s.note ?? "")
+			return { supplier: s.supplier, url: safeUrl(s.url), stock: quiet ? "" : stockText(s.stock), price: quiet ? "" : priceText(s.priceUsd), note: s.note ?? null }
+		}),
+		alternatives: (item.alternatives ?? []).map((a) => ({ mpn: a.mpn, lcsc: a.lcsc ?? null, stock: stockText(a.stock), price: priceText(a.priceUsd), changes: Array.isArray(a.changes) ? a.changes.map(capPins) : [] })),
 		// Out of stock: buy elsewhere first; the drop-in and its change request are the second choice, sent only by a person.
 		suggestion: item.suggestion ? { elsewhere: (item.suggestion.elsewhere ?? []).map((s) => s.supplier), alternative: item.suggestion.alternative?.mpn ?? null, request: item.suggestion.request ?? null } : null,
 	}

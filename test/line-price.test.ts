@@ -6,6 +6,9 @@ import assert from "node:assert/strict"
 import { offerUnitPrice, readOffer, type Offer } from "../src/tools/offers.ts"
 import { linePrice, USD_PER, type BuyLink, type RobotPartLine } from "../src/tools/robot-parts.ts"
 import type { Bounds } from "../src/tools/price-bounds.ts"
+import { existsSync, readFileSync } from "node:fs"
+import { join } from "node:path"
+import { noRecorded, RECORDED_OUT } from "./recorded.ts"
 
 const ld = (o: unknown) => `<script type="application/ld+json">${JSON.stringify({ "@type": "Product", offers: o })}</script>`
 // Ooznest's M5 drop-in nut page as it publishes it (4 Dec 2026): eight quantity breaks, lowPrice the 500+ one.
@@ -78,7 +81,7 @@ test("a unit price outside its item's catalog range is left out of the total, wi
 	const bounds: Bounds = { catalogSha: "x", spread: 4, items: { rail: { min: 8, max: 150, per: "piece", from: 2 }, extrusion: { min: 2, max: 45, per: "metre", from: 1 } } }
 	const rail = linePrice(line("rail", 3), { supplier: "S", url: "u", listed: { price: 361.5, currency: "GBP", checked: "2026-12-04" } }, null, bounds)
 	assert.equal(rail.lineUsd, null)
-	assert.match(rail.problem!, /^\$469\.30 a piece is outside \$8–\$150 for a rail \(the catalog's 2 listings × 4\)/)
+	assert.match(rail.problem!, /^price held: \$469\.30 a piece is outside \$8–\$150 for a rail \(the catalog's 2 listings × 4\), likely a misread: check the page; left out of the total$/)
 	// Per metre: 0.65 GBP for a 400 mm piece read per piece is $2.06 a metre, inside; the same per 0.1 m is $8.26 a metre.
 	const ok = linePrice(line("extrusion", 1, { cutMm: 400 }), { supplier: "S", url: "u", per: { lengthMm: 100 }, listed: { price: 0.65, currency: "GBP", checked: "d" } }, null, bounds)
 	assert.equal(ok.lineUsd, Math.round(0.65 * 4 * USD_PER.GBP * 100) / 100)
@@ -110,4 +113,83 @@ test("a page that sells several variants: our variant's price from its table, ne
 	const none = linePrice(line("extrusion", 3, { cutMm: 450 }), { ...rdLink, variant: undefined, listed: undefined }, o, NO_BOUNDS)
 	assert.equal(none.lineUsd, null)
 	assert.match(none.problem ?? "", /2 variants at different prices and the catalog names none/)
+})
+
+// lead-2, 9 Dec 2026: an M2.5 screw at $2.38 each passed silently (the rover's fasteners had no range, and the screw
+// range is the kind's widest spread). A fastener over SPREAD × its kind's typical piece price is flagged on the line and
+// in the total's summary, and kept in the total (parts are chosen by fit; the price is a notice).
+test("a fastener dear for its kind is flagged on the line and in the summary, and stays in the total", async () => {
+	const { costLineText, costText } = await import("../src/timeline/cost-words.js")
+	const bounds: Bounds = { catalogSha: "x", spread: 4, items: { "sensor screw": { min: 0.01, max: 5.71, per: "piece", from: 9, typical: 0.1356 } } }
+	const dear = linePrice(line("sensor screw", 4), { supplier: "S", url: "u", packQty: 1, listed: { price: 2.38, currency: "USD", checked: "2026-12-09" } }, null, bounds)
+	assert.equal(dear.lineUsd, 9.52, "kept in the total")
+	assert.match(dear.outlier!, /^an outlier for its kind: \$2\.38 a piece, against a typical \$0\.14 for a screw in the catalog; a local hardware shop sells these for cents$/)
+	// lead-2, 10 Dec 2026: the typical is the kind's, named with its article: never "for a idler axle".
+	const axleBounds: Bounds = { ...bounds, items: { "idler axle": bounds.items["sensor screw"] } }
+	const axle = linePrice(line("idler axle", 2), { supplier: "S", url: "u", packQty: 1, listed: { price: 0.68, currency: "USD", checked: "2026-12-10" } }, null, axleBounds)
+	assert.match(axle.outlier!, /against a typical \$0\.14 for a screw in the catalog/)
+	const held = linePrice(line("idler axle", 2), { supplier: "S", url: "u", packQty: 1, listed: { price: 9, currency: "USD", checked: "2026-12-10" } }, null, axleBounds)
+	assert.match(held.problem ?? "", /outside \$0\.01–\$5\.71 for an idler axle \(66× its kind's typical/)
+	const cheap = linePrice(line("sensor screw", 4), { supplier: "S", url: "u", packQty: 25, listed: { price: 2.06, currency: "USD", checked: "2026-12-09" } }, null, bounds)
+	assert.equal(cheap.outlier, undefined, "a pack of 25 at $2.06 is $0.08 a piece: not an outlier")
+	const l = { item: "sensor screw", mpn: "M2.5x8", qty: 4, lineUsd: dear.lineUsd, vat: "ex", source: "listed", estimatedRate: false, supplier: "S", status: "not checked", outlier: dear.outlier } as never
+	assert.match(costLineText(l), /\$9\.52 \(before VAT\/sales tax, listed; an outlier for its kind: \$2\.38 a piece/)
+	const summary = costText({ totalUsd: 9.52, verified: 0, listed: 1, estimated: 0, live: false, lines: [l], unpriced: [] } as never)
+	assert.match(summary, /1 price an outlier for its kind, in the total: sensor screw \$9\.52 \(a local hardware shop sells these for cents\)/)
+})
+
+// lead-6's audit of 97805819 (S1): a listing the catalog marks as an outlier never shapes its kind's range, and its
+// caution is said on the line.
+test("a listing marked as an outlier never widens its kind's range; its caution is said on the line", async () => {
+	const { computeBounds } = await import("../src/tools/price-bounds.ts")
+	const cat = (outlier?: string) => JSON.stringify({ hardware: [
+		{ mpn: "a", kind: "screw", buy: [{ supplier: "S", url: "https://example.org/a", packQty: 20, listed: { price: 0.8, currency: "USD", checked: "d" } }] },
+		{ mpn: "b", kind: "screw", buy: [{ supplier: "S", url: "https://example.org/b", packQty: 1, listed: { price: 2.38, currency: "USD", checked: "d", ...(outlier ? { outlier } : {}) } }] },
+	] })
+	// Unmarked, it is 60x its kind's median and set aside anyway (no single listing moves its range).
+	assert.deepEqual([computeBounds(cat()).items["sensor screw"].max, computeBounds(cat()).items["sensor screw"].setAside], [0.16, 1])
+	const marked = computeBounds(cat("check the pack count")).items["sensor screw"]
+	assert.deepEqual([marked.max, marked.from, marked.typical], [0.16, 1, 0.04])
+	const p = linePrice(line("sensor screw", 4), { supplier: "S", url: "u", packQty: 1, listed: { price: 0.1, currency: "USD", checked: "d", outlier: "check the pack count" } }, null, NO_BOUNDS)
+	assert.equal(p.outlier, "check the pack count")
+})
+
+// lead-2, 9 Dec 2026: no single listing moves its kind's range; marking is the second line of defence, not the only one.
+test("adding one 50x listing to a kind leaves its range and typical price unchanged; it is set aside", async () => {
+	const { computeBounds } = await import("../src/tools/price-bounds.ts")
+	const screw = (mpn: string, price: number) => ({ mpn, kind: "screw", buy: [{ supplier: "S", url: `https://example.org/${mpn}`, packQty: 1, listed: { price, currency: "USD", checked: "d" } }] })
+	const base = [screw("a", 0.1), screw("b", 0.12), screw("c", 0.15)]
+	const before = computeBounds(JSON.stringify({ hardware: base })).items["sensor screw"]
+	const after = computeBounds(JSON.stringify({ hardware: [...base, screw("d", 5)] })).items["sensor screw"]
+	assert.deepEqual([after.min, after.max, after.typical, after.from], [before.min, before.max, before.typical, before.from])
+	assert.equal(after.setAside, 1)
+	// A line at $5 is judged against the rest: above their $0.60 top, it is left out of the total as a likely misread.
+	assert.equal(before.max, 0.6)
+})
+
+// lead-2, 9 Dec 2026: a line held as a likely misread never vanishes: on the recorded rover with its sensor screw's
+// listing at $7.40 a piece (over the screws' top), the line is unpriced with its reason, the cost's unpriced list holds it
+// with that reason, and the total counts and names it, as it does partGaps' entries.
+test("a held price stays in view: unpriced on its line with 'price held … likely a misread', counted and named beside the total", { skip: !existsSync(join(RECORDED_OUT, "rover-fresh", "contract.json")) ? noRecorded("rover-fresh") : false }, async () => {
+	const { priceDesign } = await import("../src/tools/cost.ts")
+	const { loadMechCatalog } = await import("../src/mechanics/catalog.ts")
+	const { loadBounds } = await import("../src/tools/price-bounds.ts")
+	const { costText, costLineText } = await import("../src/timeline/cost-words.js")
+	const run = join(RECORDED_OUT, "rover-fresh")
+	const s = JSON.parse(readFileSync(join(run, "contract.json"), "utf8"))
+	const cat = loadMechCatalog(process.cwd())
+	const entry = cat.hardware!.find((h) => h.mpn === "M2.5x8 pan head machine screw (ISO 7045)")!
+	const oc = (entry.buy as BuyLink[]).find((b) => b.supplier === "Opencircuit")!
+	oc.listed = { ...oc.listed!, price: 7.4, currency: "USD", outlier: undefined }
+	const fab = join(run, "fab", "bom.csv")
+	const c = (await priceDesign(s, { live: false, cat, ...(existsSync(fab) ? { fabBom: fab } : {}) }))!
+	const b = loadBounds()!.items["sensor screw"]
+	const why = new RegExp(`^price held: \\$7\\.40 a piece is outside \\$${b.min}–\\$${b.max} for a sensor screw \\(55× its kind's typical \\$0\\.14\\), likely a misread: check the page; left out of the total$`)
+	const l = c.lines.find((x) => x.item === "sensor screw")!
+	assert.equal(l.lineUsd, null)
+	assert.match(costLineText(l), /^sensor screw ×4: unpriced, price held: \$7\.40 a piece/)
+	assert.match(c.unpriced.find((u) => u.item === "sensor screw")!.why, why)
+	const text = costText(c)
+	assert.match(text, new RegExp(`plus ${c.unpriced.length} unpriced: [^;]*sensor screw`))
+	assert.doesNotMatch(text, /outlier for its kind, in the total: sensor screw/, "held, not counted as an outlier in the total")
 })

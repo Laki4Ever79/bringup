@@ -12,6 +12,7 @@
 #include "drivers/drv8833.h"
 #include "drivers/vl53l0x.h"
 #include "drivers/sensirion.h"
+#include "drivers/aht20.h"
 
 static VL53L0X tof;
 static bool tofOk = false;
@@ -156,11 +157,13 @@ int hw_distance_mm(void) {
 	return tofDistanceMm(mm, tof.timeoutOccurred(), ROVER_RANGE_MM);
 }
 
-// The payload: the contract's temperature/humidity sensor, SHT40 or SHTC3, with the product firmware's drivers
-// (include/drivers/sensirion.h: CRC-checked, humidity cropped to 0..100). hw_pins.h defines which; none reads nothing.
+// The payload: the contract's temperature/humidity sensor, SHT40, SHTC3 or AHT20, with the product firmware's drivers
+// (include/drivers/sensirion.h and aht20.h: CRC-checked). hw_pins.h defines which; none reads nothing.
 bool hw_payload(float *temp_c, float *rh) {
 #if defined(SENSOR_SHTC3)
 	return shtc3Read(temp_c, rh);
+#elif defined(SENSOR_AHT20)
+	return aht20Read(temp_c, rh);
 #elif defined(SENSOR_SHT40)
 	return sht4xRead(temp_c, rh);
 #else

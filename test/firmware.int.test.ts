@@ -6,6 +6,7 @@ import { homedir, tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { checkConsistency } from "../src/contract/consistency.ts"
 import { buildFirmware } from "../src/tools/firmware.ts"
+import { priceDesign } from "../src/tools/cost.ts"
 import { fixtureContract } from "./fixture.ts"
 import { MIC_PART, MIC_PINS, WAKE_WORD_MODEL } from "../src/inference/scripts.ts"
 import { pathHash, sensorPath } from "../src/contract/sensor-path.ts"
@@ -81,6 +82,8 @@ test("an SHTC3 in the parts compiles the SHTC3 driver, and the firmware reports 
 	try {
 		const c = fixtureContract()
 		c.values.parts = c.values.parts!.map((p) => (p.role === "sensor" ? { ...p, mpn: "SHTC3-TR-2.5KS", lcsc: "C194656", pins: ["VDD", "SCL", "SDA", "VSS"] } : p))
+		// The parts changed: priced again, as the contract tools do (cost-stale otherwise, BRI-141).
+		c.values.cost = (await priceDesign(c, { live: false }))!
 		const firmware = await buildFirmware(pio!, root, dir, c, 9)
 		assert.equal(firmware.ok, true, firmware.log)
 		assert.equal(firmware.sensor, "SHTC3")
@@ -134,11 +137,14 @@ test("a design with no sensor compiles the no-sensor product path: no reading, n
 	try {
 		const c = fixtureContract()
 		c.values.parts = c.values.parts!.filter((p) => p.role !== "sensor")
-		c.values.parts.push({ ref: "SW1", role: "button", mpn: "TS-1187A-B-A-B", lcsc: "C318884", footprint: "ts1187a", pins: ["A", "B"] })
+		// An edge button is the side-pressed TS-1086S-B3, as the beacon's is: a top-pressed switch behind a side wall's
+		// opening can't be pressed (button-actuation, 1d06a859).
+		c.values.parts.push({ ref: "SW1", role: "button", mpn: "TS-1086S-B3", lcsc: "C498300", footprint: "ts1086s", pins: ["A", "B"] })
 		c.values.pins = [{ signal: "STATUS_LED", gpio: 10, partRef: "D1", partPin: "A" }, { signal: "BUTTON", gpio: 3, partRef: "SW1", partPin: "A" }]
 		// The button reachable through the case, like the beacon's (button-unreachable otherwise).
 		c.values.connectors = [...(c.values.connectors ?? []), { ref: "SW1", kind: "button", edge: "top", offsetMm: 25, widthMm: 4, heightMm: 3 }]
 		c.values.requirements = { ...c.values.requirements!, dutyCycle: { activeMs: 330, periodS: 60, sleepUa: 10 } }
+		c.values.cost = (await priceDesign(c, { live: false }))!
 		const firmware = await buildFirmware(pio!, root, dir, c, 4)
 		assert.equal(firmware.ok, true, firmware.log)
 		assert.equal(firmware.sensor, null)

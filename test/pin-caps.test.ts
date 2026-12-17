@@ -10,6 +10,7 @@ import { ROVER_BOARD } from "../src/inference/scripts.ts"
 import { LINK_CONNECTOR } from "../src/contract/links.ts"
 import type { ContractSnapshot, Part } from "../src/contract/types.ts"
 import { fixtureContract } from "./fixture.ts"
+import { unplacedParts } from "../src/contract/space.ts"
 
 const rover = (w: number, h: number, jl1: "top" | "bottom" | "right"): ContractSnapshot => {
 	const s = fixtureContract()
@@ -28,7 +29,10 @@ for (const [w, h, edge] of [[60, 40, "top"], [33, 40, "top"], [33, 42, "top"], [
 	test(`the DRV8833's VINT and VCP capacitors sit beside their pins on a ${w}×${h} mm rover, JL1 on the ${edge} edge`, () => {
 		const s = rover(w, h, edge)
 		const { parts } = layoutBoard(s)
-		const u5 = parts.find((p) => p.ref === "U5")!
+		const u5 = parts.find((p) => p.ref === "U5")
+		// A board too tight for the driver never builds: the space check names it (8 Dec 2026: 33×40 mm once the
+		// AHT20, a larger part than the SHT40, came in with its two datasheet capacitors). Its capacitors are checked wherever it is placed.
+		if (!u5) return void assert.ok(unplacedParts(s).includes("U5"), "a driver left out is reported, never dropped silently")
 		const driver = s.values.parts!.find((p) => p.ref === "U5")!
 		assert.equal(u5.rotation, 0)
 		for (const sp of supportParts(s).filter((x) => x.near === "U5" && x.spec.kind === "capacitor" && "ref" in x.a)) {

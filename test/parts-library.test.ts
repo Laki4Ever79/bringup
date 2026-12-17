@@ -11,6 +11,7 @@ import { readLearned, toCatalogPart } from "../src/learn/catalog.js"
 import { loadCatalog } from "../src/tools/parts-search.js"
 import { bannedMatch, discoverLibrary, findLibrary, libraryLine, readLibrary } from "../src/parts-library/library.js"
 import { checkBan, checkPart, parseJsonl, parseRules } from "../src/parts-library/format.js"
+import { growth, LINEAR } from "./growth.ts"
 
 const made: string[] = []
 const tmp = () => {
@@ -109,15 +110,14 @@ describe("readLibrary", () => {
 		assert.equal(lib.preferred.length, 5000)
 		assert.ok(lib.problems.length >= 1)
 	})
-	it("a 2 MB file of junk lines gives at most 51 problems, fast", () => {
+	it("a 2 MB file of junk lines gives at most 51 problems, in linear time", () => {
 		const d = tmp()
 		writeFileSync(join(d, "banned.jsonl"), "x\n".repeat(1024 * 1024))
-		const t = performance.now()
 		const lib = readLibrary(d)
-		const ms = performance.now() - t
-		console.log(`junk file timing: ${ms.toFixed(1)} ms, ${lib.problems.length} problems`)
 		assert.ok(lib.problems.length <= 51)
-		assert.ok(ms < 200, `${ms} ms`)
+		// Fast, on any machine: 2 MB costs about twice 1 MB (a growth, not a millisecond bound; test/growth.ts).
+		const g = growth((n) => { const dn = tmp(); writeFileSync(join(dn, "banned.jsonl"), "x\n".repeat(n)); return () => readLibrary(dn) }, 512 * 1024)
+		assert.ok(g.ratio < LINEAR, `1 MB ${g.ms.toFixed(1)} ms, 2 MB ${g.ms2.toFixed(1)} ms: ${g.ratio.toFixed(1)}x`)
 	})
 	it("bad rules.json is a problem and defaults stay", () => {
 		const d = tmp()
@@ -135,14 +135,10 @@ describe("bannedMatch", () => {
 		assert.equal(bannedMatch({ mpn: "ABC", why: "" }, "abc"), true)
 		assert.equal(bannedMatch({ pattern: "A.C", why: "" }, "ABC"), false)
 	})
-	it("a 10 KB * pattern against a 1 KB MPN takes under 10 ms", () => {
-		const ban = { pattern: "*a".repeat(5000), why: "" }
+	it("a 10 KB * pattern against a 1 KB MPN costs in proportion to the pattern, not its * count squared", () => {
 		const mpn = "b".repeat(1024)
-		const t = performance.now()
-		bannedMatch(ban, mpn)
-		const ms = performance.now() - t
-		console.log(`glob timing: ${ms.toFixed(3)} ms`)
-		assert.ok(ms < 10, `${ms} ms`)
+		const g = growth((n) => { const ban = { pattern: "*a".repeat(n), why: "" }; return () => bannedMatch(ban, mpn) }, 5000, 9)
+		assert.ok(g.ratio < LINEAR, `10 KB ${g.ms.toFixed(2)} ms, 20 KB ${g.ms2.toFixed(2)} ms: ${g.ratio.toFixed(1)}x`)
 	})
 })
 

@@ -73,7 +73,8 @@ The link budget (`src/contract/links.ts`) counts free peripherals and GPIOs from
 
 `src/mcu/select.ts` `rankMcus` puts every profile through the same tests (does the solver fit the design's needs, does
 it have the radio, can Oposum build its board) and one score from the same figures for each (sleep current on a
-battery, price at 100, stock, a simulator); every term is listed with its number. The parts agent calls it as
+battery, price at 100, a simulator); every term is listed with its number. Low stock is a notice on the line, never
+a score term (one read of stock must not flip a design's chip). The parts agent calls it as
 `compare_mcus`; no prompt names a default chip. Weights are in `WEIGHTS`, documented there.
 
 ## Board

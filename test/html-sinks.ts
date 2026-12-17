@@ -196,6 +196,41 @@ export class FileInfo {
 		}
 		return -1
 	}
+	// The span [from, to) where `name`, used at `at`, lives: the innermost enclosing { } block that declares it (const,
+	// let or var at the block's own level, destructured too, or a parameter of the function the block is the body of).
+	// Undeclared: the whole file. A shadowing declaration in a nested block stays in the span, so it errs to flagging.
+	scopeOf(at: number, name: string): [number, number] {
+		const js = this.js
+		const id = name.replace(/\$/g, "\\$")
+		const word = new RegExp(String.raw`(^|[^\w$])${id}($|[^\w$])`)
+		for (let k = at - 1; k >= 0; k--) {
+			k = this.skipBack(k)
+			if (js[k] !== "{" || !this.code[k] || this.depth[k] >= this.depth[at]) continue
+			const close = this.matchParen(k)
+			if (close < at) continue
+			const own = this.depth[k] + 1
+			for (const m of js.slice(k + 1, close).matchAll(/(^|[^\w$.])(?:const|let|var)\s*([{[]?)/g)) {
+				const d = k + 1 + m.index! + m[1].length
+				if (!this.code[d] || this.depth[d] !== own) continue
+				const after = d + m[0].length - m[1].length
+				const names = m[2] ? this.mask(after - 1, this.matchParen(after - 1) + 1) : this.mask(after, this.exprEnd(after, ";"))
+				if (m[2] ? word.test(names) : splitTop(names, /^,/).some((decl) => new RegExp(String.raw`^\s*${id}\s*(=|$)`).test(decl))) return [k, close + 1]
+			}
+			// The block is a function body: its parameters, in (…) => {, function f(…) {, or a single x => {.
+			const head = js.slice(Math.max(0, k - 300), k)
+			const arrow1 = new RegExp(String.raw`(^|[^\w$])${id}\s*=>\s*$`).test(head)
+			const pm = /\)\s*(=>)?\s*$/.exec(head)
+			if (arrow1) return [k, close + 1]
+			if (pm) {
+				const shut = k - head.length + pm.index
+				let open = -1
+				for (let j = shut - 1, d = 0; j >= 0; j--) { j = this.skipBack(j); if (js[j] === ")") d++; else if (js[j] === "(") { if (d === 0) { open = j; break } d-- } }
+				const isFn = open >= 0 && (pm[1] || /(^|[^\w$.])function\b[\s\w$*]*$|(^|[^\w$.])(?!if$|for$|while$|switch$|catch$)[\w$]+\s*$/.test(js.slice(Math.max(0, open - 60), open)))
+				if (isFn && splitTop(this.mask(open + 1, shut), /^,/).some((p) => new RegExp(String.raw`^\s*(\.\.\.)?${id}\s*(=|$)`).test(p) || (/^[{[]/.test(p.trim()) && word.test(p)))) return [k, close + 1]
+			}
+		}
+		return [0, js.length]
+	}
 	// The masked text of [a, b): html`…` as H, other templates as T, strings as S, comments and regexes dropped.
 	mask(a: number, b: number): string {
 		let out = ""
@@ -586,7 +621,7 @@ function findIn(project: Project, fi: FileInfo, allowed: Allowed): Finding[] {
 		const masked = fi.mask(from, from + rhs.length)
 		if (splitTop(masked, /^\+(?!\+)/).length > 1 && !allowed(masked)) add(from, end, "a sink given a + concatenation: build it with html``")
 		const name = /^\s*([\w$]+)\s*$/.exec(rhs)?.[1]
-		if (name && !allowed(name)) for (const t of assignedTo(js, all, name)) if (!isTagged(js, t) && t.exprs.length) add(t.start, Math.min(t.end, t.start + 80), `a sink is given ${name}, a plain template with values: use html\`\``)
+		if (name && !allowed(name)) for (const t of assignedTo(js, all, name, fi.scopeOf(m.index!, name))) if (!isTagged(js, t) && t.exprs.length) add(t.start, Math.min(t.end, t.start + 80), `a sink is given ${name}, a plain template with values: use html\`\``)
 	}
 	return found.sort((a, b) => a.start - b.start)
 }
@@ -637,10 +672,12 @@ const topLevelColon = (e: string): number => {
 }
 
 // The templates on the right of `name = …` / `const name = …` (to the end of that statement): what the name holds.
-function assignedTo(js: string, all: Template[], name: string): Template[] {
+// The templates assigned to `name` within [from, to): the scope that declares it (FileInfo.scopeOf).
+function assignedTo(js: string, all: Template[], name: string, [lo, hi]: [number, number] = [0, js.length]): Template[] {
 	const out: Template[] = []
 	const re = new RegExp(String.raw`(?:^|[^\w$.])${name.replace(/\$/g, "\\$")}\s*\+?=(?![=>])`, "g")
 	for (let m; (m = re.exec(js)); ) {
+		if (m.index < lo || m.index >= hi) continue
 		const from = m.index + m[0].length
 		const end = statementEnd(js, all, from)
 		out.push(...all.filter((t) => t.start >= from && t.start < end && !all.some((u) => u.start >= from && u.start < t.start && t.end <= u.end)))

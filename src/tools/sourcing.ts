@@ -39,6 +39,9 @@ export interface SwapSide {
 
 const i2cAddress = (notes = "") => /I2C address (0x[0-9a-f]+)/i.exec(notes)?.[1] ?? null
 
+// A list of pin names a reader can take in: the first six, then how many more (a 48-pin chip's whole list said nothing).
+export const pinList = (pins: string[]): string => (pins.length > 6 ? `${pins.slice(0, 6).join(", ")} and ${pins.length - 6} more` : pins.join(", "))
+
 // What switching from one catalog part to another changes in the rest of the design, in plain words: the board (land
 // pattern, pins), the firmware (driver, I2C address) and the power budget (quiescent or sleep current). Facts from the
 // catalog only; an unknown is said to be unknown.
@@ -49,7 +52,7 @@ export function swapEffects(from: SwapSide, to: SwapSide, driverOf: (mpn: string
 	const missing = from.pins.filter((p) => !to.pins.includes(p))
 	if (same) out.push("same pinout")
 	else if (missing.length === 0) out.push("same pin names in another order: the board wires them by name")
-	else out.push(`no ${missing.join(", ")} pin${missing.length > 1 ? "s" : ""}: pins assigned to ${missing.length > 1 ? "them" : "it"} must move`)
+	else out.push(`no ${pinList(missing)} pin${missing.length > 1 ? "s" : ""}: pins assigned to ${missing.length > 1 ? "them" : "it"} must move`)
 	const [d1, d2] = [driverOf(from.mpn), driverOf(to.mpn)]
 	if (from.role === "sensor" || d1 || d2) {
 		if (d1 !== d2) out.push(d2 ? `firmware driver ${d1 ?? "none"} → ${d2}: pins.h selects it and the firmware rebuilds` : `no firmware driver for ${to.mpn}: the firmware can't read it yet`)

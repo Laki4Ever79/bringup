@@ -11,7 +11,8 @@ import { fakeLcsc } from "./lcsc-fake.ts"
 // Each part's LCSC page (jlcsearch is held, BRI-147 G3).
 const fakeFetch = (prices: Record<string, number>): typeof fetch => fakeLcsc(Object.fromEntries(Object.entries(prices).map(([c, price]) => [c, { stock: 100, price }])))
 
-const PRICES = { C2838502: 3, C2909890: 1.75, C2286: 0.01 }
+// The fixture's parts, its regulator (C841192, BRI-181) included.
+const PRICES = { C2838502: 3, C2909890: 1.75, C2286: 0.01, C841192: 0.12 }
 
 function fakeRun(opts: { settled?: boolean; violations?: number; widthMm?: number; trace?: object[]; run?: object | null } = {}): string {
 	const dir = tempDir()
@@ -35,7 +36,7 @@ function fakeRun(opts: { settled?: boolean; violations?: number; widthMm?: numbe
 }
 
 test("scoreRun reads outcome, size and coordination from a run directory", async () => {
-	const row = await scoreRun(fakeRun(), { fetch: fakeFetch(PRICES) })
+	const row = await scoreRun(fakeRun(), { fetch: fakeFetch(PRICES), gentle: false })
 	assert.equal(row.variant, "narrow")
 	assert.equal(row.settled, true)
 	assert.equal(row.violations, 0)
@@ -47,23 +48,23 @@ test("scoreRun reads outcome, size and coordination from a run directory", async
 })
 
 test("BOM cost sums live unit prices and counts parts it could not price", async () => {
-	const row = await scoreRun(fakeRun(), { fetch: fakeFetch(PRICES) })
-	assert.equal(row.bomCostUsd, 4.76)
+	const row = await scoreRun(fakeRun(), { fetch: fakeFetch(PRICES), gentle: false })
+	assert.equal(row.bomCostUsd, 4.88)
 	assert.equal(row.unpricedParts, 0)
-	const partial = await scoreRun(fakeRun(), { fetch: fakeFetch({ C2838502: 3 }) })
+	const partial = await scoreRun(fakeRun(), { fetch: fakeFetch({ C2838502: 3 }), gentle: false })
 	assert.equal(partial.bomCostUsd, 3)
-	assert.equal(partial.unpricedParts, 2)
+	assert.equal(partial.unpricedParts, 3)
 })
 
 test("BOM cost is null when offline", async () => {
 	const offline = (async () => { throw new TypeError("fetch failed") }) as typeof fetch
-	const row = await scoreRun(fakeRun(), { fetch: offline })
+	const row = await scoreRun(fakeRun(), { fetch: offline, gentle: false })
 	assert.equal(row.bomCostUsd, null)
-	assert.equal(row.unpricedParts, 3)
+	assert.equal(row.unpricedParts, 4)
 })
 
 test("without run.json, wall time is the trace's span", async () => {
-	const row = await scoreRun(fakeRun({ run: null }), { fetch: fakeFetch(PRICES) })
+	const row = await scoreRun(fakeRun({ run: null }), { fetch: fakeFetch(PRICES), gentle: false })
 	assert.equal(row.wallSeconds, 20)
 	assert.equal(row.exitCode, null)
 })
@@ -71,7 +72,7 @@ test("without run.json, wall time is the trace's span", async () => {
 test("a run that crashed before writing anything scores as unsettled", async () => {
 	const dir = tempDir()
 	mkdirSync(dir, { recursive: true })
-	const row = await scoreRun(dir, { fetch: fakeFetch(PRICES) })
+	const row = await scoreRun(dir, { fetch: fakeFetch(PRICES), gentle: false })
 	assert.equal(row.settled, false)
 	assert.equal(row.violations, null)
 	assert.equal(row.boardAreaMm2, null)

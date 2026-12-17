@@ -3,7 +3,7 @@ import { evidenceDir, LEVELS, moduleStatus } from "./modules/library.ts"
 import { cliPaidGate } from "./system/plan-gate.ts"
 import { createInterface } from "node:readline/promises"
 import "./env/load-env.ts"
-import { loadSpec, specErrors } from "./system/spec.ts"
+import { loadSpec, missingPaths, specErrors } from "./system/spec.ts"
 import { discoverLibrary } from "./parts-library/library.ts"
 import { runSystem } from "./system/run.ts"
 import { addedForYou } from "./contract/added.ts"
@@ -352,7 +352,7 @@ export async function main(argv: string[], deps: { detect?: (root: string) => Pr
 			return 1
 		}
 		const spec = loadSpec(path)
-		const errors = specErrors(spec)
+		const errors = [...missingPaths(spec), ...specErrors(spec)]
 		// A board from an existing run: its contract through the contract's full shape check before anything reads it (S38).
 		for (const b of spec.boards)
 			if (b.run && existsSync(join(b.run, "contract.json")))

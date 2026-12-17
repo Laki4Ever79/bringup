@@ -4,9 +4,11 @@
 // steps in a safe order. Plain JSON in an open schema ("bringup-bench/1"): any tool may read it, ours included
 // (the hw_agent board manifest has the same parts). bringup.md is the same, for a person.
 import { PRODUCT } from "../brand/names.js"
+import { readFileSync } from "node:fs"
 import { resolve } from "node:path"
-import { bringupPads, debugPort, netName, recoveryPads, TC2030, testPoints, type TestPoint } from "../codegen/circuit.ts"
+import { bringupPads, debugPort, netName, padNumberOf, recoveryPads, TC2030, testPoints, type TestPoint } from "../codegen/circuit.ts"
 import { mcuProfileOf } from "../mcu/profile.ts"
+import { envFor } from "../mcu/firmware.ts"
 import { loadCatalog } from "../tools/parts-search.ts"
 import type { ContractSnapshot } from "./types.ts"
 
@@ -46,6 +48,8 @@ export interface BenchManifest {
 const RAIL_TOL = 0.03
 const catalog = loadCatalog(resolve(import.meta.dirname, "../.."))
 const hex = (a: number) => `0x${a.toString(16).padStart(2, "0")}`
+// The bought modules a board cables to (catalog/mechanics.json sensors): a breakout's own I2C address.
+const MECH_SENSORS = (JSON.parse(readFileSync(resolve(import.meta.dirname, "../../catalog/mechanics.json"), "utf8")) as { sensors?: { mpn: string; chip?: string; i2cAddress?: number }[] }).sensors ?? []
 
 export function benchPads(s: ContractSnapshot): BenchPad[] {
 	const tag = (kind: BenchPad["kind"]) => (p: TestPoint): BenchPad => ({ ref: p.ref, net: p.net, kind, side: "bottom", xMm: p.xMm, yMm: p.yMm })
@@ -53,20 +57,21 @@ export function benchPads(s: ContractSnapshot): BenchPad[] {
 }
 
 // board: the built board, when there is one: a debug footprint it was built without (debugPortDropped) isn't listed.
-export function benchManifest(s: ContractSnapshot, board?: { debugPortDropped?: string } | null): BenchManifest | null {
+// firmwareEnvs: the build environments of the design's own firmware (its platformio.ini), when it has been written.
+export function benchManifest(s: ContractSnapshot, board?: { debugPortDropped?: string } | null, firmwareEnvs: string[] = [], firmwareDir = "firmware"): BenchManifest | null {
 	const { outline, parts = [], pins = [], rails = [], requirements } = s.values
 	if (!outline) return null
 	const prof = mcuProfileOf(parts)
 	const mcu = parts.find((p) => p.role === "mcu")
 	const pads = benchPads(s)
 	const padOn = (...nets: string[]) => pads.find((p) => nets.includes(p.net))?.ref ?? null
-	const env = prof?.firmware.env ?? prof?.id
+	const env = prof ? envFor(prof) : null
 	const usbConsole = prof?.programming.method === "usb-serial-jtag" || prof?.programming.method === "uf2"
 	const target: BenchManifest["target"] = {
 		mcu: mcu?.mpn ?? "unknown",
 		family: prof?.family ?? null,
 		programming: prof?.programming.method ?? null,
-		flash: `pio run -d firmware${env ? ` -e ${env}` : ""} -t upload`,
+		flash: `pio run -d ${firmwareDir}${env ? ` -e ${env}` : ""} -t upload`,
 		console: usbConsole ? "USB serial (CDC) on the board's USB-C" : prof?.console ? `${prof.console.instance} on ${prof.console.tx} (TX), ${prof.console.rx} (RX)` : "none known",
 		boot: prof?.boot.pin && prof.boot.level ? { pin: prof.boot.pin, level: prof.boot.level } : null,
 	}
@@ -86,6 +91,9 @@ export function benchManifest(s: ContractSnapshot, board?: { debugPortDropped?: 
 	})
 	const gnd = padOn("GND")
 	const battery = parts.some((p) => p.role === "battery")
+	// With the battery unplugged its rail isn't driven (or only by a charger with no cell, which reads nothing useful): it
+	// is checked in the battery steps, not with the USB rails (rover-1 walk, 8 Dec 2026: "VBAT 3.59–3.81 V" on USB alone).
+	const batteryRail = (name: string) => battery && /^V?BAT/i.test(name)
 	const steps: BenchStep[] = [
 		{ id: "look", what: "look the board over: every part placed, the right way round (pin 1, the LEDs, the USB-C shell soldered)", pass: "nothing missing, bridged or tombstoned" },
 		...railRows.map((r) => ({ id: `short-${r.name}`, what: `unpowered: resistance from ${r.name} to GND`, pass: "more than 100 Ω (a short reads near 0)", pad: r.pad ?? undefined })),
@@ -94,8 +102,17 @@ export function benchManifest(s: ContractSnapshot, board?: { debugPortDropped?: 
 	if (steps[1]) steps[1] = { ...steps[1], id: "short" }
 	else steps.push({ id: "short", what: "unpowered: resistance from the supply to GND", pass: "more than 100 Ω" })
 	steps.push({ id: "power", what: `power from USB through a current-limited supply or a USB meter${battery ? ", battery unplugged" : ""}`, pass: `under ${Math.max(50, Math.round(railRows.reduce((a, r) => a + r.maxMa, 0) / 4))} mA before any firmware runs; nothing warm` })
-	for (const r of railRows) steps.push({ id: `rail-${r.name}`, what: `${r.name} rail${gnd ? ` (ground on ${gnd})` : ""}`, pass: `${(r.expectV - r.tolV).toFixed(2)}–${(r.expectV + r.tolV).toFixed(2)} V`, pad: r.pad ?? undefined })
-	steps.push({ id: "flash", what: `flash the product firmware: ${target.flash}`, pass: `the upload verifies${target.boot ? `; if the chip doesn't answer, hold ${target.boot.pin} ${target.boot.level} at reset${padOn(target.boot.pin, "BOOT") ? "" : pads.some((p) => p.kind === "recovery") ? " (short the recovery pads)" : ""}` : ""}` })
+	for (const r of railRows.filter((x) => !batteryRail(x.name))) steps.push({ id: `rail-${r.name}`, what: `${r.name} rail${gnd ? ` (ground on ${gnd})` : ""}`, pass: `${(r.expectV - r.tolV).toFixed(2)}–${(r.expectV + r.tolV).toFixed(2)} V`, pad: r.pad ?? undefined })
+	// Where the boot strap can be reached: a pad on its own net, or on the signal its GPIO carries (the rover's GPIO9 is
+	// I2C_SCL, on TP5: rover-1 walk, 8 Dec 2026), else the recovery pads.
+	const bootGpio = Number(/(\d+)$/.exec(target.boot?.pin ?? "")?.[1])
+	const bootSignal = signals.find((x) => x.gpio === bootGpio && Number.isInteger(bootGpio))
+	const bootPad = padOn(target.boot?.pin ?? "", "BOOT") ?? (bootSignal?.pad ? `${bootSignal.pad}, ${bootSignal.net}` : null)
+	// A strap shared with the I2C bus: a target cut off mid-read can hold SDA low until it sees 9 clocks, which no reset
+	// clears; only taking all power away does (cad, 8 Dec 2026).
+	const busStrap = /I2C/i.test(bootSignal?.net ?? "") && i2c.length ? `; if download boot still won't start, unplug USB${battery ? " and the battery" : ""}, then try again` : ""
+	const bootWhere = (bootPad ? ` (on ${bootPad})` : pads.some((p) => p.kind === "recovery") ? " (short the recovery pads)" : "") + busStrap
+	steps.push({ id: "flash", what: `flash the product firmware: ${target.flash}`, pass: `the upload verifies${target.boot ? `; if the chip doesn't answer, hold ${target.boot.pin} ${target.boot.level} at reset${bootWhere}` : ""}` })
 	const dp = board?.debugPortDropped ? null : debugPort(s).placed
 	const debug: BenchManifest["debug"] = dp && {
 		footprint: TC2030.footprint,
@@ -106,11 +123,44 @@ export function benchManifest(s: ContractSnapshot, board?: { debugPortDropped?: 
 		rotation: dp.rotation,
 		pins: dp.pads.map((p) => ({ pin: p.pin, name: p.name, net: p.end && "net" in p.end ? p.end.net : null, pad: p.end && "pin" in p.end ? `${p.end.ref}.${p.end.pin}` : null })),
 	}
-	if (debug) steps.push({ id: "debug-cable", what: `optional: a ${TC2030.footprint} cable on JD1 (underside${debug.standard === "tc2030-swd" ? ", SWD: any CMSIS-DAP or ST-LINK probe" : ", UART download: 3V3, TXD0, EN, RXD0, GND, BOOT; esptool resets and enters the downloader on its own"})`, pass: debug.standard === "tc2030-swd" ? "the probe reads the chip's ID" : "esptool reads the chip's MAC" })
+	// esptool enters the downloader on its own only when the cable's BOOT pin reaches the chip's boot strap.
+	const bootWired = Boolean(debug?.pins.find((p) => p.name === "BOOT" && (p.net || p.pad)))
+	const uart = `, UART download: 3V3, TXD0, EN, RXD0, GND, BOOT; ${bootWired ? "esptool resets and enters the downloader on its own" : `BOOT isn't wired on this board, so esptool can reset the chip but not pick the downloader: hold ${target.boot ? `${target.boot.pin} ${target.boot.level}` : "the boot pin"} at reset`}`
+	if (debug) steps.push({ id: "debug-cable", what: `optional: a ${TC2030.footprint} cable on JD1 (underside${debug.standard === "tc2030-swd" ? ", SWD: any CMSIS-DAP or ST-LINK probe" : uart})`, pass: debug.standard === "tc2030-swd" ? "the probe reads the chip's ID" : "esptool reads the chip's MAC" })
 	steps.push({ id: "console", what: `open the console: ${target.console}`, pass: "the firmware prints its start-up lines" })
-	if (i2c.length) steps.push({ id: "i2c-scan", what: "scan the I2C bus", pass: `answers at ${i2c.map((d) => `${d.address} (${d.ref} ${d.mpn})`).join(", ")} and nowhere else` })
+	// A bought breakout cabled to a board connector (mechanics.sensor) answers on the same bus once plugged in: scanned
+	// bare first, then with it (rover-1 walk: the VL53L0X on JT1 had no step and the scan said "nowhere else").
+	const cabled = s.values.mechanics?.sensor
+	const module = cabled && MECH_SENSORS.find((m) => m.mpn === cabled.module)
+	const moduleAt = module?.i2cAddress === undefined ? null : hex(module.i2cAddress)
+	if (i2c.length) steps.push({ id: "i2c-scan", what: `scan the I2C bus${cabled ? `, nothing plugged into ${cabled.connector}` : ""}`, pass: `answers at ${i2c.map((d) => `${d.address} (${d.ref} ${d.mpn})`).join(", ")} and nowhere else` })
+	if (cabled && moduleAt) steps.push({ id: "i2c-module", what: `power off, plug the ${cabled.module} into ${cabled.connector}, power on and scan again`, pass: `${moduleAt} (${module!.chip ?? cabled.module}) answers too; nothing else changes` })
 	for (const sg of signals.filter((x) => x.role === "led")) steps.push({ id: `led-${sg.net}`, what: `${sg.net} lights ${sg.part.split(".")[0]}`, pass: "it blinks as the firmware says", pad: sg.pad ?? undefined })
-	if (battery) steps.push({ id: "battery", what: "plug the battery in, USB still in", pass: "the charge light comes on; VBAT rises toward 4.2 V", pad: padOn("VBAT") ?? undefined })
+	if (battery) {
+		// Before the pack goes in: its plug against the board's, with a meter (packs with the same plug disagree on which
+		// side is +; rover-1 walk, 8 Dec 2026). The catalog's own polarity note when it has one (the XT60's).
+		const plug = parts.find((p) => p.role === "battery")!
+		const entry = catalog.find((c) => c.mpn.toUpperCase() === plug.mpn.toUpperCase()) as { unverified?: Record<string, string> } | undefined
+		// The pads from the design's own part, by codegen's rule (circuit.ts padNumberOf), never fixed text: an XT60's VBAT
+		// is its pad 2, a JST PH's its pad 1. No number when the rule doesn't give one.
+		const vbatPin = padNumberOf(plug, "VBAT"), gndPin = padNumberOf(plug, "GND")
+		const note = entry?.unverified?.polarity ? `; ${plug.ref} ${plug.mpn}'s polarity is ${entry.unverified.polarity}` : ""
+		steps.push({
+			id: "battery-polarity",
+			what: `battery still unplugged: put a meter on the battery's own plug, red probe on the contact that meets ${plug.ref}${vbatPin ? ` pin ${vbatPin}` : "'s +"} (VBAT), black on the one that meets ${gndPin ? `pin ${gndPin}` : "its −"} (GND); hold the plug beside ${plug.ref} the way it goes in to see which contact meets which pin${note}`,
+			pass: "a positive reading, the pack's voltage; a negative one means this pack is wired the other way round: don't plug it in",
+		})
+		const charger = parts.some((p) => p.role === "charger")
+		steps.push({ id: "battery", what: `plug the battery in${charger ? ", USB still in" : ""}`, pass: charger ? "the charge light comes on; VBAT rises toward 4.2 V" : "VBAT reads the pack's voltage, as on its plug", pad: padOn("VBAT") ?? undefined })
+	}
+	// The motors, from the firmware's own bench build when it has one (templates/fw-rover bench_motor, docs/bench-motor.md):
+	// a board with a motor driver otherwise reached a first drive with no step that turns a wheel (rover-1 walk).
+	const driver = parts.find((p) => p.role === "motor-driver")
+	if (driver && firmwareEnvs.includes("bench_motor")) steps.push({
+		id: "motor",
+		what: `wheels off the table${battery ? ", battery in" : ""}: flash the motor bench test, pio run -d ${firmwareDir} -e bench_motor -t upload, and open the console; it first runs each motor forward, then back (D lines), then steps ${driver.ref}'s first motor through duty 0.2 to 1.0`,
+		pass: "on each D line the named wheel turns, and on fwd each wheel turns the way that drives the robot forward (if one turns backwards, swap its motor leads); then that wheel turns faster at each step and the console prints a B line per step, then B end; flash the product firmware again after",
+	})
 	return {
 		schema: "bringup-bench/1",
 		board: { summary: requirements?.summary ?? "", revision: s.revision, widthMm: outline.widthMm, heightMm: outline.heightMm },

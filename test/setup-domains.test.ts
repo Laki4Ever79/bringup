@@ -3,10 +3,13 @@ import { test } from "node:test"
 import assert from "node:assert/strict"
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
-import { DOMAINS, describeDomain, installDomain, installedDomains, setupCli, setupListing } from "../src/setup/domains.ts"
+import { DOMAINS, describeDomain, diskBytes, installDomain, installedDomains, packBytes, removePack, setupCli, setupListing } from "../src/setup/domains.ts"
 import { bringupHome, toolAt } from "../src/tools/env.ts"
 import { missingBuilders } from "../src/tools/stubs.ts"
 import { tempDir } from "./helpers.ts"
+
+// No designs on the machine (the listing reads them from the runs folder otherwise: design-needs.ts).
+const NONE = { designs: 0, needs: {} }
 
 test("each domain says what it downloads, how big and how long, before anything is installed", () => {
 	assert.match(describeDomain("board"), /^board: about 923 MB and 35 s, once, for tscircuit and bun, pinned .*; gives a routed board, its fab files and pictures of it$/)
@@ -17,13 +20,16 @@ test("each domain says what it downloads, how big and how long, before anything 
 
 test("setup with no domain only lists them; an unknown domain is refused; nothing is installed", async () => {
 	const said: string[] = []
-	const err = console.error
+	const err = console.error, out = process.env.BRINGUP_OUT
 	console.error = (m: string) => said.push(m)
+	process.env.BRINGUP_OUT = tempDir()
 	try {
 		assert.equal(await setupCli([]), 0)
 		assert.equal(await setupCli(["cad"]), 2)
 	} finally {
 		console.error = err
+		if (out === undefined) delete process.env.BRINGUP_OUT
+		else process.env.BRINGUP_OUT = out
 	}
 	assert.match(said.join("\n"), /Install:  npx bringup-mcp setup /)
 	assert.match(said.join("\n"), /unknown domain: cad/)
@@ -31,16 +37,18 @@ test("setup with no domain only lists them; an unknown domain is refused; nothin
 
 test("the listing says per domain whether it's installed here, then the command for exactly what's missing", () => {
 	const home = tempDir()
-	const empty = setupListing(home)
+	const empty = setupListing(home, NONE)
 	assert.match(empty, /^  board +not installed +~923 MB, ~35 s +a routed board/m)
-	assert.match(empty, /Install:  npx bringup-mcp setup board case firmware/)
-	assert.match(empty, /"all" installs every domain/)
+	assert.match(empty, /Install:  npx bringup-mcp setup board routing case firmware /)
+	// routing's size depends on the machine's own KiCad 10 (BRI-33).
+	assert.match(empty, /^  routing +not installed +~125 MB-2\.7 GB/m)
+	assert.match(empty, /"all" installs every domain above/)
 	// The board's tools in place: it says installed, and the command names only the others.
 	mkdirSync(join(home, "tools", "node", "node_modules", ".bin"), { recursive: true })
 	writeFileSync(join(home, "tools", "node", "node_modules", ".bin", process.platform === "win32" ? "tsci.cmd" : "tsci"), "")
-	const some = setupListing(home)
+	const some = setupListing(home, NONE)
 	assert.match(some, /^  board +installed /m)
-	assert.match(some, /Install:  npx bringup-mcp setup case firmware/)
+	assert.match(some, /Install:  npx bringup-mcp setup routing case firmware /)
 })
 
 test("board: the pinned lockfile goes into the tools home and npm ci installs it there; a second run is a no-op", async () => {
@@ -148,16 +156,16 @@ test("the sim domain counts as installed with MuJoCo in the venv and QEMU in too
 	mkdirSync(join(home, ".venv", "lib", "site-packages", "mujoco"), { recursive: true })
 	mkdirSync(join(home, ".venv", "lib", "site-packages", "build123d"), { recursive: true })
 	assert.deepEqual(installedDomains(home), ["case", "sim"])
-	assert.match(setupListing(home), /sim\s+installed/)
+	assert.match(setupListing(home, NONE), /sim\s+installed/)
 	assert.match(DOMAINS.sim.gives, /MuJoCo/)
 })
 
 // The CNC packs (src/setup/domains.ts grblhal, fluidnc): listed apart, never in "all", firmware first, pinned by commit.
 test("the CNC packs: listed under their own heading with their sizes, and not in \"all\"", async () => {
 	const { GENERAL_DOMAINS, CNC_DOMAINS } = await import("../src/setup/domains.ts")
-	assert.deepEqual(GENERAL_DOMAINS, ["board", "case", "firmware", "sim"])
+	assert.deepEqual(GENERAL_DOMAINS, ["board", "routing", "case", "firmware", "sim"])
 	assert.deepEqual(CNC_DOMAINS, ["grblhal", "fluidnc", "marlin"])
-	const listing = setupListing(tempDir())
+	const listing = setupListing(tempDir(), NONE)
 	assert.match(listing, /For CNC machines and 3D printers only \(not in "all"/)
 	assert.match(listing, /marlin\s+not installed\s+~155 MB/)
 	assert.match(listing, /fluidnc\s+not installed\s+~2\.9 GB/)
@@ -248,4 +256,52 @@ test("marlin: a shallow clone of its 2.1.3 tag, held to the pinned commit; insta
 	assert.ok(calls.some((c) => c.includes("checkout") && c.includes("1f3bcf236341b088251353026ab3757dd101e4d4")))
 	assert.ok(installedDomains(home).includes("marlin"))
 	assert.equal((await installDomain("marlin", { home, exec, log: () => {} })).installed, false)
+})
+
+// BRI-33: a CNC pack that's here says what it takes on disk, and `setup remove` takes it off as it came: its own
+// folders only, never another pack's or the shared tools.
+test("a CNC pack's size on disk in the listing; setup remove frees exactly its folders; the general tools aren't removable", async () => {
+	const home = tempDir()
+	const put = (rel: string, bytes: number) => { mkdirSync(join(home, rel, ".."), { recursive: true }); writeFileSync(join(home, rel), Buffer.alloc(bytes)) }
+	put("tools/FluidNC/FluidNC/src/Main.cpp", 2_000_000)
+	put("tools/pio-fluidnc/platforms/espressif32/x.a", 3_000_000)
+	put("tools/Marlin/Marlin/src/MarlinCore.cpp", 999_990)
+	put("tools/Marlin/platformio.ini", 10)
+	put("tools/node/node_modules/.bin/tsci", 10)
+	put(".venv/bin/pio", 10)
+	assert.equal(packBytes("fluidnc", home), 5_000_000)
+	assert.equal(packBytes("grblhal", home), 0)
+	const listed = setupListing(home, NONE)
+	assert.match(listed, /^  fluidnc +partly there +5 MB on disk /m, "a clone without its platform.json isn't installed, but it's on disk")
+	assert.match(listed, /^  marlin +installed +1 MB on disk /m)
+	assert.match(listed, /^  grblhal +not installed +~230 MB/m)
+	assert.match(listed, /Remove: +npx bringup-mcp setup remove fluidnc marlin /)
+
+	// A half-finished install goes too.
+	put("tools/FluidNC.installing/partial", 500_000)
+	assert.deepEqual(removePack("fluidnc", home), { removed: true, bytes: 5_500_000 })
+	for (const gone of ["tools/FluidNC", "tools/pio-fluidnc", "tools/FluidNC.installing"]) assert.equal(existsSync(join(home, gone)), false, gone)
+	assert.ok(existsSync(join(home, "tools/Marlin/Marlin/src/MarlinCore.cpp")), "another pack stays")
+	assert.ok(existsSync(join(home, "tools/node/node_modules/.bin/tsci")) && existsSync(join(home, ".venv/bin/pio")), "the shared tools stay")
+	assert.deepEqual(removePack("fluidnc", home), { removed: false, bytes: 0 })
+	assert.equal(diskBytes(join(home, "nothing")), 0)
+
+	// Through the CLI: the tools home is BRINGUP_HOME.
+	const said: string[] = []
+	const err = console.error, was = process.env.BRINGUP_HOME
+	console.error = (m: string) => said.push(m)
+	process.env.BRINGUP_HOME = home
+	try {
+		assert.equal(await setupCli(["remove", "board"]), 2)
+		assert.equal(await setupCli(["remove"]), 2)
+		assert.equal(await setupCli(["remove", "marlin", "grblhal"]), 0)
+	} finally {
+		console.error = err
+		if (was === undefined) delete process.env.BRINGUP_HOME
+		else process.env.BRINGUP_HOME = was
+	}
+	assert.match(said[0], /can't remove board: setup remove takes the CNC and printer packs \(grblhal, fluidnc, marlin\)/)
+	assert.match(said.join("\n"), /marlin: removed, 1 MB freed/)
+	assert.match(said.join("\n"), /grblhal: not installed, nothing to remove/)
+	assert.equal(existsSync(join(home, "tools/Marlin")), false)
 })

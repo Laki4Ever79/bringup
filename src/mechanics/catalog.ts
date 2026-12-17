@@ -35,6 +35,9 @@ export interface CasterPart extends Sourced {
 	swivel: true
 	holesMm: [number, number][]
 	massG: number
+	// A stem caster (a furniture caster's blind hole, no plate): holesMm is empty and the chassis prints a riser with a
+	// peg of this bore (riser.ts).
+	socket?: { boreMm: number }
 }
 export interface BatteryPack extends Sourced {
 	cells: 1 | 2
@@ -115,6 +118,9 @@ export interface HardwarePart {
 	acrossFlatsMm?: number
 	selfTapping?: boolean // cuts its own thread in a printed pilot hole
 	buy?: { supplier: string; url: string; packQty?: number }[]
+	// What to buy at any shop, in our own words, and what to check on its listing: for a part whose shops we may not link
+	// or read (BRI-173, 8 Dec 2026: the rover's caster, screws and leads; AliExpress is link-only, nothing of a listing kept).
+	orderSpec?: string
 	source: Record<string, { url: string; where: string }>
 }
 
@@ -131,6 +137,9 @@ export interface MotorMountPart extends Sourced {
 	holeFromGearboxFaceMm: number
 	screws: string
 	buy?: { supplier: string; url: string; packQty?: number }[]
+	// What to buy at any shop, in our own words, and what to check on its listing: for a part whose shops we may not link
+	// or read (BRI-173, 8 Dec 2026: the rover's caster, screws and leads; AliExpress is link-only, nothing of a listing kept).
+	orderSpec?: string
 }
 
 // A bought cable: a STEMMA QT (JST SH 4-pin both ends) or a JST PH 2-pin plug with bare leads (a motor's).
@@ -139,6 +148,9 @@ export interface CablePart extends Sourced {
 	lengthMm: number
 	awg?: number
 	buy?: { supplier: string; url: string; packQty?: number }[]
+	// What to buy at any shop, in our own words, and what to check on its listing: for a part whose shops we may not link
+	// or read (BRI-173, 8 Dec 2026: the rover's caster, screws and leads; AliExpress is link-only, nothing of a listing kept).
+	orderSpec?: string
 }
 
 // A bought servo (an arm's joints): a hobby PWM servo or a serial bus servo. Torque, current and speed per supply voltage,
@@ -173,6 +185,9 @@ export interface PowerBrickPart extends Sourced {
 	// Its short-circuit output current, A, when the maker states it: what an input fuse must break (lead-6's J4).
 	shortCircuitA?: number
 	buy?: { supplier: string; url: string; packQty?: number }[]
+	// What to buy at any shop, in our own words, and what to check on its listing: for a part whose shops we may not link
+	// or read (BRI-173, 8 Dec 2026: the rover's caster, screws and leads; AliExpress is link-only, nothing of a listing kept).
+	orderSpec?: string
 }
 
 // The most a supply delivers continuously, A: its rating times the top of its datasheet overload range (hiccup only starts
@@ -202,6 +217,9 @@ export interface ServoPart extends Sourced {
 	spline: string // "25T" etc.
 	estimates?: string[]
 	buy?: { supplier: string; url: string; packQty?: number }[]
+	// What to buy at any shop, in our own words, and what to check on its listing: for a part whose shops we may not link
+	// or read (BRI-173, 8 Dec 2026: the rover's caster, screws and leads; AliExpress is link-only, nothing of a listing kept).
+	orderSpec?: string
 }
 
 // A list of {v, value} points read at v: linear between the listed voltages, the nearest end beyond them.
@@ -263,6 +281,9 @@ export interface FilamentPart extends Sourced {
 	filamentMm: number
 	gtin13?: string // the spool's EAN, a second identifier (lead-2)
 	buy?: { supplier: string; url: string; packQty?: number; listed?: { price: number; currency: string; checked: string; stock?: string; vat?: "inc" | "ex" } }[]
+	// What to buy at any shop, in our own words, and what to check on its listing: for a part whose shops we may not link
+	// or read (BRI-173, 8 Dec 2026: the rover's caster, screws and leads; AliExpress is link-only, nothing of a listing kept).
+	orderSpec?: string
 }
 
 // A machine part's kind and its numbers (each sourced, like every catalog value): what parts-list.ts filters by.

@@ -7,6 +7,7 @@ import { ESTIMATES, est, estNote } from "./estimates.ts"
 import { ARM_APPROACH_MM, armChecks, worstTorques } from "../arm/checks.ts"
 import { armReachMm } from "../arm/kinematics.ts"
 import { ARM_LOGIC_W, armPowerChecks, armRails, SUPPLY_HEADROOM } from "../contract/power-auto.ts"
+import { withSourceNote } from "../tools/cite.ts"
 
 // The report's Mechanics section (a robot only): the brief's targets against the computed values, from the same code
 // as the checks; the estimates no datasheet gives; and whether the simulated drive proved it.
@@ -32,7 +33,8 @@ export function mechanicsSection(s: ContractSnapshot, drive: DriveArtifact | und
 			...figures.map((f) => `| ${f.check} | ${f.value} | ${f.limit} | ${f.ok ? "ok" : "**FAILS**"} | ${f.note ?? ""} | ${cites(f)} |`),
 			"",
 			"Datasheet sources:",
-			...refs.map((r, i) => `${i + 1}. ${r.mpn}: ${[...r.fields].join(", ")} (${r.where}) ${r.url}`),
+			// A maker document cited by name (src/tools/cite.ts: its site's terms forbid a link) carries no URL.
+			...refs.map((r, i) => `${i + 1}. ${r.mpn}: ${[...r.fields].join(", ")} (${withSourceNote(r.where, r.url)})${r.url ? ` ${r.url}` : ""}`),
 			"",
 			`Estimates (no datasheet states these; the bench test measures the motor's): ${Object.entries(ESTIMATES).map(([k, e]) => `${k} ${e.value}`).join(", ")}.`,
 			"",

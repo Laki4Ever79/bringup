@@ -58,6 +58,7 @@ try {
 	const drc = board.drc
 	const errs = drc ? Object.entries(drc.byType).filter(([k]) => !/lib_footprint|text_height|silk/.test(k)) : []
 	console.log(`ROUTED${board.routedBy ? ` by ${board.routedBy}` : ""} in ${Math.round((Date.now() - t0) / 1000)} s after ${board.layoutsTried ?? "?"} layout(s) · DRC ${drc ? `${drc.errors} errors, ${drc.unconnected} unconnected${drc.firstError ? ` (first: ${drc.firstError})` : ""}` : "not run"} · ${routerOrder()}`)
+	for (const c of board.longCapPaths ?? []) console.log(`  decoupling copper ${c.mm!.toFixed(2)} mm, over its ${c.bound} mm: ${c.label}${c.ground ? " (GND end: a pour may join it shorter)" : ""}`)
 	if (board.layers === 4) console.log(`  4 layers (${board.layersReason?.by ?? "set"}): ${board.layersReason?.detail ?? "outline.layers"}`)
 	if (errs.length) console.log(`  DRC by type: ${errs.map(([k, n]) => `${k} ${n}`).join(", ")}`)
 	if (board.debugPortDropped) console.log(`  debug footprint left off: ${board.debugPortDropped}`)

@@ -40,8 +40,9 @@ export const DEFAULT_HISTORY_DAYS = 30
 export const DEFAULT_PERIOD_S = 300
 
 // The firmware template's driver for a temperature/humidity sensor part (templates/fw/src/main.cpp), or null.
-export function sensorDriver(mpn: string): "SHT40" | "SHTC3" | null {
+export function sensorDriver(mpn: string): "SHT40" | "SHTC3" | "AHT20" | null {
 	if (/^SHTC3/i.test(mpn)) return "SHTC3"
+	if (/^AHT20/i.test(mpn)) return "AHT20"
 	if (/^SHT4/i.test(mpn)) return "SHT40"
 	return null
 }

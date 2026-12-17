@@ -913,6 +913,44 @@ def refill(b):
         pcbnew.ZONE_FILLER(b).Fill(zones)
 
 
+# The ground pour's islands after the fill (lead-2, 9 Dec 2026): each piece of a zone's fill, on every copper layer the
+# zone covers, with the vias of its net inside it (a through-hole pad of the net counts as one) and the pads it reaches.
+# A piece with no via reaches the planes only through its pads: on a module, through the module's own ground
+# (src/tools/internal-pads.ts). "joined" is one number shared by every piece of one pour network: pieces joined through
+# a via or a through-hole pad that sits in both (a stitch via joins an F.Cu piece to the plane). Tracks and a part's
+# internal joins don't join pieces (lead-2, 10 Dec 2026: a GND end's track-only length is excused only by the pour).
+def islands(b):
+    out = []
+    holes = [x for x in b.GetTracks() if x.Type() == pcbnew.PCB_VIA_T] + [q for f in b.GetFootprints() for q in f.Pads() if q.HasHole()]
+    pads = [q for f in b.GetFootprints() for q in f.Pads()]
+    owner = {}
+    for z in b.Zones():
+        if z.GetIsRuleArea() or not z.GetNetname():
+            continue
+        net = z.GetNetname()
+        for layer in z.GetLayerSet().CuStack():
+            fill = z.GetFilledPolysList(layer)
+            for i in range(fill.OutlineCount()):
+                inside = [k for k, h in enumerate(holes) if h.GetNetname() == net and h.IsOnLayer(layer) and fill.Contains(h.GetPosition(), i)]
+                for k in inside:
+                    owner.setdefault(k, []).append(len(out))
+                reach = [f"{q.GetParentFootprint().GetReference()}.{q.GetNumber()}" for q in pads if q.GetNetname() == net and q.IsOnLayer(layer) and fill.Contains(q.GetPosition(), i)]
+                out.append({"net": net, "layer": b.GetLayerName(layer), "areaMm2": round(fill.Outline(i).Area() / 1e12, 1), "vias": len(inside), "pads": reach})
+    root = list(range(len(out)))
+
+    def find(i):
+        while root[i] != i:
+            root[i] = root[root[i]]
+            i = root[i]
+        return i
+    for ps in owner.values():
+        for p in ps[1:]:
+            root[find(p)] = find(ps[0])
+    for i, o in enumerate(out):
+        o["joined"] = find(i)
+    return out
+
+
 if __name__ == "__main__":
     if sys.argv[1] == "dsn":
         dsn(sys.argv[2], sys.argv[3], *map(float, sys.argv[4:9]))
@@ -931,6 +969,21 @@ if __name__ == "__main__":
         pads = [q for f in b.GetFootprints() for q in f.Pads() if q.GetNetname() in nets and not q.HasHole()]
         vias = [x for x in b.GetTracks() if x.Type() == pcbnew.PCB_VIA_T and x.GetNetname() in nets]
         print("plane nets", sorted(nets), "surface pads", len(pads), "stitch vias", len(vias))
+    elif sys.argv[1] == "ground":
+        # A board tscircuit routed: its ground pads stitched to the planes where a via fits (argv[6] "1", a board with
+        # an inner plane), the pours filled, and the islands reported (one JSON line, ISLANDS).
+        b = pcbnew.LoadBoard(sys.argv[2])
+        nets = plane_nets(b)
+        if sys.argv[6] == "1" and nets:
+            before = sum(1 for x in b.GetTracks() if x.Type() == pcbnew.PCB_VIA_T)
+            stitch(b, nets, float(sys.argv[4]), float(sys.argv[5]))
+            print("stitch vias", sum(1 for x in b.GetTracks() if x.Type() == pcbnew.PCB_VIA_T) - before)
+        # A board Freerouting routed (argv[6] "0") is only read: its own pass filled it, and its copper stays as it is
+        # (lead-2, 10 Dec 2026); the fill here is in memory, for the islands.
+        refill(b)
+        if sys.argv[6] == "1":
+            pcbnew.SaveBoard(sys.argv[3], b)
+        print("ISLANDS " + json.dumps(islands(b)))
     elif sys.argv[1] == "bodies":
         b = pcbnew.LoadBoard(sys.argv[2])
         with open(sys.argv[4]) as f:

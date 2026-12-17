@@ -65,6 +65,7 @@ function assertRoundTrip(s: ContractSnapshot, pcbText: string) {
 // The shape of a real mock run: LDO, USB-C on the bottom, a button on top, a status LED and 14 passives.
 function busyContract() {
 	const s = fixtureContract()
+	s.values.parts = s.values.parts!.filter((p) => p.role !== "ldo")
 	s.values.parts!.push({ ref: "U3", role: "ldo", mpn: "AP2112K-3.3TRG1", lcsc: "C51118", footprint: "sot23_5", pins: ["VIN", "GND", "EN", "NC", "VOUT"] })
 	s.values.connectors = [
 		{ ref: "J1", kind: "usb-c", edge: "bottom", offsetMm: 25, widthMm: 9, heightMm: 7 },

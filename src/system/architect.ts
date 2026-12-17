@@ -2,7 +2,7 @@ import { providerProblem } from "../inference/providers.ts"
 import { readFileSync } from "node:fs"
 import { resolve } from "node:path"
 import { callModel, NoModelKey } from "../runner/ask.ts"
-import { loadCatalog } from "../tools/parts-search.ts"
+import { loadCatalog, notOrderable } from "../tools/parts-search.ts"
 import type { UsageRecord } from "../inference/usage.ts"
 import { specErrors, type SystemSpec } from "./spec.ts"
 import { BUILT_KINDS } from "../contract/link-kinds.ts"
@@ -28,7 +28,8 @@ const read = (rel: string) => readFileSync(resolve(ROOT, rel), "utf8")
 // What a board can be made of, from the catalog itself so it never drifts from what the pipeline can build.
 export const BUILDABLE: string = (() => {
 	const byRole = new Map<string, string[]>()
-	for (const p of loadCatalog(ROOT)) byRole.set(p.role, [...(byRole.get(p.role) ?? []), p.mpn])
+	// Never a part LCSC no longer lists (notOrderable): a plan that names one can't be ordered.
+	for (const p of loadCatalog(ROOT)) if (!notOrderable(p)) byRole.set(p.role, [...(byRole.get(p.role) ?? []), p.mpn])
 	const parts = [...byRole].map(([role, mpns]) => `- ${role}: ${mpns.join(", ")}`).join("\n")
 	return `Every board is a small board on one MCU, by default an ESP32-C3 (BLE, one free UART, one I2C bus); a board's brief may name another catalog MCU (an STM32 has no radio, and its own UART and I2C counts). Boards are powered from USB-C and/or one Li-ion cell, built only from these catalog parts:\n${parts}\nBoards connect by cable links of kind "uart" (at most one per board) or "i2c" (one board is the controller, the others targets with 7-bit addresses 0x08-0x77; exactly one board fits the pull-ups). A small wheeled robot is one board or several on one printed chassis: the board that drives the motors is the main board; split off another board only for a reason you name in why (a part that must sit far away, high current or noise next to sensitive parts, a board reused on its own): differential drive with two DC gearmotors, a caster, a DRV8833 motor driver and a VL53L0X distance sensor, from catalog/mechanics.json (the mechanics checks and a simulated drive prove it). A part the catalog lacks can still be used when it is of a kind Bringup learns by itself from its datasheet (list it under "needs"; it is then not can't-build): ${[...learnableKinds()].map((k) => { const d = loadKinds(ROOT).get(k)?.description; return d ? `${k} (${d})` : k }).join("; ")}. A speaker is kind "speaker-driver", the loudspeaker itself, and always comes with an "amplifier" need that drives it. Nothing else can be built yet: no servos, cameras, screens or relays.`
 })()

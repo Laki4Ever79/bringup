@@ -1,4 +1,5 @@
-// Cheaper at JLCPCB: for each extended part on the board (a $3.07 feeder each, src/package/build.ts JLC), the catalog
+// Cheaper at JLCPCB: for each extended part on the board (a feeder fee each, src/package/jlc.ts JLC; no figure while JLCPCB is
+// held: feeUsd null), the catalog
 // parts of the same role that would load free (basic or preferred) or share a feeder already loaded (the same part used
 // elsewhere on the board). Each swap is tried on the contract and kept only when the design's checks find nothing new,
 // so an offer never trades a fee for a broken design; a refused one says why. Only drop-ins (same footprint and pins)
@@ -8,10 +9,10 @@ import { blocking, checkConsistency } from "../contract/consistency.ts"
 import { loadCatalog } from "../tools/parts-search.ts"
 
 export interface JlcClass { basic: boolean; preferred: boolean }
-export interface JlcSwap { ref: string; from: string; to: string; toLcsc: string; why: string; savesUsd: number }
+export interface JlcSwap { ref: string; from: string; to: string; toLcsc: string; why: string; savesUsd: number | null }
 export interface JlcRefused { ref: string; from: string; to: string; reason: string }
 
-export function jlcSwaps(s: ContractSnapshot, classOf: (lcsc: string) => JlcClass | null, opts: { root: string; feeUsd: number }): { swaps: JlcSwap[]; refused: JlcRefused[]; stays: { ref: string; mpn: string; reason: string }[] } {
+export function jlcSwaps(s: ContractSnapshot, classOf: (lcsc: string) => JlcClass | null, opts: { root: string; feeUsd: number | null }): { swaps: JlcSwap[]; refused: JlcRefused[]; stays: { ref: string; mpn: string; reason: string }[] } {
 	const parts = s.values.parts ?? []
 	const extended = (p: { lcsc: string | null }) => {
 		const c = p.lcsc ? classOf(p.lcsc) : null

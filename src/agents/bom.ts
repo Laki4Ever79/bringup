@@ -4,7 +4,7 @@ import { createHuman, type Human } from "@mozaik-ai/core"
 import { isEvent } from "../events.ts"
 import { state } from "../runtime.ts"
 import { when } from "../change-control.ts"
-import { loadCatalog, searchParts } from "../tools/parts-search.ts"
+import { loadCatalog, notOrderable, searchParts } from "../tools/parts-search.ts"
 import type { Library } from "../parts-library/library.ts"
 import { alternativesFor, orderReadiness, sourcesFor, stockSuggestion, swapEffects, type Alternative, type Readiness, type Source, type StockSuggestion } from "../tools/sourcing.ts"
 import { sensorDriver } from "../codegen/firmware.ts"
@@ -75,7 +75,7 @@ const BOM_FIELDS: string[] = ["parts", "mechanics", "outline", "connectors", "mo
 // live: false (mock runs) takes the parts from the catalog without asking jlcsearch.
 // library: the run's team part library. Its banned parts are never suggested as alternatives (live or not), and a
 // part's own library alternates, then the team's preferred parts, come first among them.
-export function createBomWriter(opts: { fetch?: typeof fetch; debounceMs?: number; root?: string; live?: boolean; library?: Library | null } = {}): BomWriter {
+export function createBomWriter(opts: { fetch?: typeof fetch; debounceMs?: number; root?: string; live?: boolean; library?: Library | null; gentle?: boolean } = {}): BomWriter {
 	const live = opts.live ?? true
 	const debounceMs = opts.debounceMs ?? 400
 	let timer: NodeJS.Timeout | null = null
@@ -91,7 +91,7 @@ export function createBomWriter(opts: { fetch?: typeof fetch; debounceMs?: numbe
 		const byRole = new Map<string, Awaited<ReturnType<typeof searchParts>>>()
 		const catalog = loadCatalog(opts.root ?? process.cwd(), opts.library)
 		for (const role of new Set(parts.map((p) => p.role)))
-			byRole.set(role, live ? await searchParts(role, { fetch: opts.fetch, root: opts.root, library: opts.library }) : catalog.filter((c) => c.role === role))
+			byRole.set(role, live ? await searchParts(role, { fetch: opts.fetch, root: opts.root, library: opts.library, notOrderable: "keep", gentle: opts.gentle }) : catalog.filter((c) => c.role === role))
 		// The contract's own part against a catalog part, by MPN: what a swap would change (null when either is unknown).
 		const effects = (p: (typeof parts)[number]) => (to: string) => {
 			// By MPN, case ignored, as alternativesFor and the power budget match.
@@ -102,9 +102,10 @@ export function createBomWriter(opts: { fetch?: typeof fetch; debounceMs?: numbe
 		const items: BomItem[] = parts.map((p) => {
 			const hit = p.lcsc ? byRole.get(p.role)?.find((c) => c.lcsc === p.lcsc) : undefined
 			const finding = findings.find((f) => f.partRef === p.ref)
-			const roleParts = byRole.get(p.role) ?? []
+			// The design's own part is looked up even when LCSC no longer lists it; it is never offered as an alternative.
+			const roleParts = (byRole.get(p.role) ?? []).filter((c) => !notOrderable(c))
 			const sources = sourcesFor(p, hit)
-			const alternatives = alternativesFor(p, teamFirst(p, roleParts), effects(p), roleParts.find((c) => c.mpn.toUpperCase() === p.mpn.toUpperCase())?.teamAlternates ?? [])
+			const alternatives = alternativesFor(p, teamFirst(p, byRole.get(p.role) ?? []).filter((c) => !notOrderable(c)), effects(p), (byRole.get(p.role) ?? []).find((c) => c.mpn.toUpperCase() === p.mpn.toUpperCase())?.teamAlternates ?? [])
 			const out = hit !== undefined && hit.stock !== null && (hit.inStock === false || hit.stock <= 0)
 			return {
 				ref: p.ref,

@@ -8,7 +8,7 @@ import { appendUsage, usageRecord, type UsageRecord } from "../inference/usage.t
 import { Outbox } from "../outbox.ts"
 import { Budget, BudgetedReader, BudgetExhausted, estimateUsd, learnCap } from "./budget.ts"
 import { distributorsFrom, SEARCH_FEE_USD, webFind } from "./distributors.ts"
-import { createDocStore } from "./docs.ts"
+import { createDocStore, PLAN_UNREAD_FILE, recordUnread } from "./docs.ts"
 import { findFootprint, kicadFootprintIndex } from "./footprint.ts"
 import { loadKinds } from "./kinds.ts"
 import { learnPart, type KnownPart, type LearnDeps, type LearnLog, type LearnResult } from "./learner.ts"
@@ -108,7 +108,8 @@ export function learnDepsFor(env: Record<string, string | undefined>, repoRoot: 
 		}
 	}
 	const onUsage = (r: UsageRecord) => appendUsage(planDir, r)
-	const store = createDocStore(repoRoot, fetchImpl)
+	// Makers this plan read before anyone read their terms: the plan's own list, shown on its page (lead-2, 8 Dec 2026).
+	const store = createDocStore(repoRoot, fetchImpl, { onUnread: (host, url) => recordUnread(join(planDir, PLAN_UNREAD_FILE), host, url) })
 	let kicadIndex: Promise<string[]> | null = null
 	return {
 		root: repoRoot,

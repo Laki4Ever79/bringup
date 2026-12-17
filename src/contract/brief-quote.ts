@@ -153,11 +153,11 @@ export function quotesBrief(reason: string, briefText?: string): boolean {
 export function briefQuoteChecks(c: ContractSnapshot, brief = ""): BriefQuoteViolation[] {
 	const b = brief || undefined
 	const warn = (message: string, field: FieldName): BriefQuoteViolation => ({ kind: "brief-quote", message, fields: [field], affects: [], severity: "warn" })
-	const out = (c.values.parts ?? []).filter((p) => typeof p.reason === "string" && quotesBrief(p.reason, b)).map((p) => warn(`${p.ref}'s reason quotes the brief: say what the part does instead`, "parts"))
+	const out = (c.values.parts ?? []).filter((p) => typeof p.reason === "string" && quotesBrief(p.reason, b)).map((p) => warn(`${p.ref}'s note copies the brief's words instead of saying what the part does (a wording note for the agents; the design is unchanged)`, "parts"))
 	const outline = c.values.outline?.sizeReason?.detail
-	if (typeof outline === "string" && quotesBrief(outline, b)) out.push(warn("the board's sizeReason quotes the brief: say why the size, in your own words", "outline"))
+	if (typeof outline === "string" && quotesBrief(outline, b)) out.push(warn("the board's size note copies the brief's words instead of saying why that size (a wording note for the agents; the design is unchanged)", "outline"))
 	const body = c.values.case?.sizeReason?.detail
-	if (typeof body === "string" && quotesBrief(body, b)) out.push(warn("the case's sizeReason quotes the brief: say why the size, in your own words", "case"))
+	if (typeof body === "string" && quotesBrief(body, b)) out.push(warn("the case's size note copies the brief's words instead of saying why that size (a wording note for the agents; the design is unchanged)", "case"))
 	return out
 }
 

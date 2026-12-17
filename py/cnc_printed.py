@@ -275,9 +275,11 @@ def fits_of(name, data):
 
 # What each part's check takes as given about the build: said in its fit entry, and in the build guide.
 ASSUMES = {
-    "motor-mount": ["the motor's body sits behind the face plate, on the side away from the foot: over the foot it would rest on the foot's M5 heads"],
+    "motor-mount": ["the motor's body sits behind the face plate, on the side away from the foot: over the foot it would rest on the foot's M5 heads",
+                    "the face plate stands just in front of the rail, the foot under it past the rail's edge by the plate's thickness; the rest of the foot rests on the rail (BRI-170)"],
     "z-top-support": ["the 608 rests on the pocket's shoulder (a 16 mm hole under it)"],
-    "spindle-clamp": ["the clamp sits flush with the spindle body's front end (the tool's end): its cut check takes the tool 30 mm beyond it"],
+    "spindle-clamp": ["the clamp sits flush with the spindle body's front end (the tool's end): its cut check takes the tool 30 mm beyond it",
+                      "the clamp is wider than a 20 mm rail on both sides (the bore needs it): a sideways cut prying it about the rail's edges is NOT CHECKED (BRI-170)"],
 }
 ASSUMES["xy-motor-mount"] = ASSUMES["z-motor-mount"] = ASSUMES["motor-mount"]
 
@@ -288,6 +290,77 @@ def seated(name, part):
         return []
     ring = Pos(0, 0, -0.2) * along_z(22.0 / 2, 5.0 - BEARING_608_W, 5.0) - along_z(BEARING_SHOULDER / 2 - 0.5, -10, 10)
     return [] if (part & ring).volume > OVERLAP_MM3 else ["the 608 bearing has no shoulder to rest on"]
+
+
+# The supported footprint (BRI-170): a part bolted to a rail presses its face on the rail's face, and any of that face past
+# the rail's edge is in the air. It carries nothing, and the part pivots on the rail's edge however far it reaches (a
+# 35 mm foot on a 2020 rail stiffens nothing: src/printer/printed-parts.ts' MOUNT_PIVOT_MM). The bolted face is the rail
+# face a screw's shank goes through; past each edge of it, SUPPORT_TOL of print tolerance, or what the part means to hang
+# over (OVERHANG_OK, said in its ASSUMES). A part that carries the rail (the foot) rather than hanging off it isn't checked.
+SUPPORT_TOL = 0.5
+SKIN = 0.2
+OVERHANG_OK = {
+    # The face plate stands just in front of the rail, so the motor hangs beside it: the foot runs under the plate.
+    ("motor-mount", "+Y"): lambda data: data["motor"].get("plateMm", 5.0),
+    # The bore needs the width: the clamp is wider than a 20 mm rail on both sides.
+    ("spindle-clamp", "-X"): lambda data: ((data["spindle"]["bodyDiaMm"] + BORE_CLEAR + 2 * CLAMP_WALL) - EXTRUSION) / 2,
+    ("spindle-clamp", "+X"): lambda data: ((data["spindle"]["bodyDiaMm"] + BORE_CLEAR + 2 * CLAMP_WALL) - EXTRUSION) / 2,
+}
+OVERHANG_OK[("xy-motor-mount", "+Y")] = OVERHANG_OK[("z-motor-mount", "+Y")] = OVERHANG_OK[("motor-mount", "+Y")]
+CARRIES_THE_RAIL = ("foot",)
+RAILS = ("the extrusion", "the post", "the bottom rail")
+
+
+def _lo(bb, i):
+    return (bb.min.X, bb.min.Y, bb.min.Z)[i]
+
+
+def _hi(bb, i):
+    return (bb.max.X, bb.max.Y, bb.max.Z)[i]
+
+
+def overhangs(name, part, data):
+    """[(rail label, the face, the edge as "+Y", mm past it)]: the part's bolted faces past their rail's edges."""
+    if name in CARRIES_THE_RAIL:
+        return []
+    fits = fits_of(name, data)
+    shanks = [s for label, _, s in fits if "shank" in label]
+    out = []
+    pb = part.bounding_box()
+    for label, _, rail in fits:
+        if not label.startswith(RAILS):
+            continue
+        eb = rail.bounding_box()
+        for ai, a in enumerate("XYZ"):
+            for side in (-1, 1):
+                plane = _hi(eb, ai) if side > 0 else _lo(eb, ai)
+                # A SKIN-thick slab just outside this face of the rail, as wide as the part: the part's layer on it.
+                size = [pb.size.X + 2, pb.size.Y + 2, pb.size.Z + 2]
+                size[ai] = SKIN
+                at = [pb.center().X, pb.center().Y, pb.center().Z]
+                at[ai] = plane + side * SKIN / 2
+                slab = Pos(*at) * Box(*size)
+                layer = part & slab
+                if layer.volume < 1e-3 or not any((s & slab).volume > 1e-3 for s in shanks):
+                    continue
+                lb = layer.bounding_box()
+                for bi, b in enumerate("XYZ"):
+                    if bi == ai:
+                        continue
+                    for s, v in ((-1, _lo(eb, bi) - _lo(lb, bi)), (1, _hi(lb, bi) - _hi(eb, bi))):
+                        if v > 1e-3:
+                            out.append((label, f"{'+' if side > 0 else '-'}{a}", f"{'+' if s > 0 else '-'}{b}", v))
+    return out
+
+
+def unsupported(name, part, data):
+    """The overhangs past what the part means to hang over: each a sentence."""
+    out = []
+    for label, face, edge, mm in overhangs(name, part, data):
+        ok = OVERHANG_OK.get((name, edge), lambda _: 0.0)(data) + SUPPORT_TOL
+        if mm > ok:
+            out.append(f"its face on {label} reaches {mm:.1f} mm past the rail's {edge} edge, into the air (at most {ok:.1f}): it carries nothing there, and the part pivots on that edge")
+    return out
 
 
 def fit_issues(name, part, data):
@@ -304,7 +377,7 @@ def fit_issues(name, part, data):
             v = (sa & sb).volume
             if v > OVERLAP_MM3 and not ("extrusion" in a + b and "shank" in a + b):
                 out.append(f"{a} runs into {b} ({v:.0f} mm³)")
-    return out + seated(name, part), len(fits)
+    return out + seated(name, part) + unsupported(name, part, data), len(fits)
 
 
 def size_of(part):

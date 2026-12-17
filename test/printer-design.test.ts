@@ -72,7 +72,7 @@ test("the printer's board gets the jack its brick needs from code: the Mini-Fit 
 	const p = board(PRINTER_DESIGN, PRINTER_MACHINE, PRINT_TARGETS)
 	const jack = p.parts.find(isBrickJack)!
 	assert.equal(jack.mpn, "DLL-5566-6A")
-	assert.deepEqual(jack.nets, { VIN: "VMOT", VIN_2: "VMOT", VIN_3: "VMOT", GND: "GND", GND_2: "GND", GND_3: "GND" })
+	assert.deepEqual(jack.nets, { VIN: "@VIN_RAW", VIN_2: "@VIN_RAW", VIN_3: "@VIN_RAW", GND: "GND", GND_2: "GND", GND_3: "GND" })
 	assert.equal(machineInput({ ...p.s, values: { ...p.s.values, parts: p.parts } })?.net, "VMOT")
 	assert.ok(p.parts.some((x) => x.role === "buck"), "the logic's 5 V step-down from the brick")
 	const c = board(CNC_DESIGN, CNC_MACHINE, CNC_TARGETS)

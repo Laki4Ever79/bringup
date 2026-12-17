@@ -10,6 +10,8 @@ export function fakeLcsc(table: Record<string, FakeLcscPart>, calls: string[] = 
 	return (async (input: string | URL | Request) => {
 		const url = String(input instanceof Request ? input.url : input)
 		calls.push(url)
+		// A robots file, as LCSC serves one (an HTML answer here counts as "robots unknown" and no page would be read).
+		if (/\/robots\.txt$/.test(url)) return new Response("User-agent: *\nAllow: /\n", { status: 200, headers: { "content-type": "text/plain" } })
 		const c = /\/product-detail\/(C\d+)\.html$/.exec(url)?.[1]
 		const hit = c ? table[c] : undefined
 		return new Response(hit ? lcscPage(c!, hit) : "<title>Page Not Found | LCSC</title>", { status: 200, headers: { "content-type": "text/html" } })

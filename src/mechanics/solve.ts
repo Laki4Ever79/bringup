@@ -6,12 +6,13 @@
 // The search runs the robot's own checks (checks.ts) on each candidate, so a layout the solver returns passes exactly
 // what the run will check. Wiring findings (driver, pins, connectors) are left out: they belong to the board, not the
 // chassis.
+import { plateClearanceMm } from "./riser.ts"
 import { completeForRules } from "../rules/layout.ts"
 import type { ContractSnapshot } from "../contract/types.ts"
 import { outlinesWithAssembly } from "./assembly.ts"
 import { byMpn } from "./catalog.ts"
-import { mechanicsChecksWith, type CheckCatalog, type MechViolation } from "./checks.ts"
-import { chassisSpec, packOnStandoffs, RAIL_WALL_MM, STANDOFF_OD_MM } from "../tools/chassis.ts"
+import { mechanicsChecksWith, mechanicsFiguresWith, type CheckCatalog, type MechViolation } from "./checks.ts"
+import { chassisSpec, CRADLE_WALL_MM, packOnStandoffs, RAIL_WALL_MM, STANDOFF_OD_MM } from "../tools/chassis.ts"
 import type { Mechanics } from "./types.ts"
 import { est } from "./estimates.ts"
 
@@ -64,7 +65,9 @@ export function solveChassis(c: ContractSnapshot, choice: ChassisChoice, cat: Ch
 	// The plate's underside at the caster's height: the level check wants them within a few mm, and the motors hang
 	// below it on brackets.
 	// Skid steer: both axles hang from the plate, so its underside is where the motors put it (the level check's minimum).
-	const clearanceMm = skid ? Math.ceil(wheel!.diameterMm / 2 + motor!.bodyMm[2] / 2) : caster!.heightMm
+	// A stem caster's printed riser (riser.ts) lets the plate sit as low as the motors' printed cradles allow (a cradle's
+	// wall under the body; at exactly half the body Pololu's bought bracket would take over, a part to buy).
+	const clearanceMm = skid ? Math.ceil(wheel!.diameterMm / 2 + motor!.bodyMm[2] / 2) : plateClearanceMm(caster!, wheel!.diameterMm / 2 + motor!.bodyMm[2] / 2 + CRADLE_WALL_MM)
 	const thicknessMm = 3
 	const plateTop = clearanceMm + thicknessMm
 	const sensorZ = Math.round((plateTop + Math.max(...sensor!.sizeMm) / 2 + 2) * 10) / 10
@@ -73,6 +76,18 @@ export function solveChassis(c: ContractSnapshot, choice: ChassisChoice, cat: Ch
 	const budget = opts.budget ?? 40_000
 	let tried = 0
 	let best: { mech: Mechanics; remaining: MechViolation[] } | null = null
+	// Among the layouts that pass on the first plate where any does, the one whose tighter margin is widest: the caster's
+	// load and the tipping margin pull opposite ways (weight toward the axle unloads the caster and brings the centre of
+	// mass to the triangle's edge), each taken as a fraction of its limit. Rover-1's pre-order audit, 8 Dec 2026: the
+	// first pass put 43 % of the weight on the caster against a 44 % limit; the least-loaded caster (36 %) spent the
+	// tipping margin a tall add-on needs (18.7 -> 11.9 mm against 10). Skid steer has no caster: its first pass stands.
+	let pass: { mech: Mechanics; share: number; tip: number; worst: number } | null = null
+	const balance = (mech: Mechanics) => {
+		const f = mechanicsFiguresWith({ ...c, values: { ...c.values, mechanics: mech } }, cat)
+		const climb = f.find((x) => x.check === "Caster climb"), tip = f.find((x) => x.check === "Tipping margin")
+		const worst = Math.min(climb?.margin ?? Infinity, tip?.margin ?? Infinity)
+		return { share: climb?.amount ?? 1, tip: tip?.margin ?? 0, worst }
+	}
 	const score = (v: MechViolation[]) => v.length
 	// A competition's rules (motion.rules): every candidate carries what they require (rules/layout.ts), and their
 	// findings count, so the layout returned passes them as it is.
@@ -116,8 +131,13 @@ export function solveChassis(c: ContractSnapshot, choice: ChassisChoice, cat: Ch
 					}, c.values, cat)
 					const v = check(mech)
 					if (!best || score(v) < score(best.remaining)) best = { mech, remaining: v }
-					if (v.length === 0) return finish()
+					if (v.length === 0) {
+						if (skid) return finish()
+						const b = balance(mech)
+						if (!pass || b.worst > pass.worst + 1e-9) pass = { mech, ...b }
+					}
 				}
+		if (pass) return finish()
 	}
 	return finish()
 
@@ -150,6 +170,7 @@ export function solveChassis(c: ContractSnapshot, choice: ChassisChoice, cat: Ch
 	}
 
 	function finish(): ChassisSolution {
+		if (pass) return { mechanics: pass.mech, remaining: [], tried, why: `passes every chassis check (layout ${tried} tried), the caster carrying ${Math.round(pass.share * 100)} % of the weight, its tighter margin ${Math.round(pass.worst * 100)} % of its limit` }
 		if (!best) return { mechanics: null, remaining: [], tried, why: "no layout to try" }
 		return { mechanics: best.mech, remaining: best.remaining, tried, why: best.remaining.length ? `no layout passes with these parts (best of ${tried}): ${best.remaining.map((v) => v.message).join("; ")}; try other parts (a smaller battery, a caster as tall as the wheels' axle)` : `passes every chassis check (layout ${tried} tried)` }
 	}

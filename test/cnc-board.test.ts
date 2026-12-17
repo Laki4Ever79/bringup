@@ -19,7 +19,7 @@ test("the scripted CNC's drivers: VS on the 24 V rail, one shared UART, addresse
 	const nets = generatedNets(s)
 	// After the e-stop switch (gap 7): the drivers on VMOT_SW, the brick's jack on VMOT before it.
 	assert.deepEqual(nets.get("VMOT_SW")!.filter((e) => /^U\d\.VS/.test(e)).sort(), ["U4.VS", "U4.VS2", "U5.VS", "U5.VS2", "U6.VS", "U6.VS2", "U7.VS", "U7.VS2"])
-	assert.ok(nets.get("VMOT")!.includes("J2.VIN"), "the brick's jack feeds it")
+	assert.ok(nets.get("VMOT")!.includes("F2.OUT") && nets.get("VIN_RAW")!.includes("J2.VIN") && nets.get("VIN_RAW")!.includes("F2.IN"), "the brick's jack feeds it, through the input fuse (BRI-145)")
 	// RX on the line, TX through R20's 1 kΩ (grblHAL's shared Trinamic stream is a full-duplex USART).
 	assert.deepEqual(nets.get("STEPPER_UART")!.sort(), ["R20.pin2", "U4.PDN_UART", "U5.PDN_UART", "U6.PDN_UART", "U7.PDN_UART"])
 	assert.ok(s.values.pins!.some((p) => p.signal === "STEPPER_UART_TX" && p.partRef === "R20" && p.partPin === "pin1"), "TX into R20")

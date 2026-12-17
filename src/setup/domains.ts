@@ -10,17 +10,23 @@ import { gitArgs } from "../runner/git.ts"
 import { PRODUCT } from "../brand/names.js"
 import { spawn } from "node:child_process"
 import { createHash } from "node:crypto"
-import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs"
+import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { BIN, VENV, bringupHome, fluidncPioHome } from "../tools/env.ts"
 import { QEMU_BINS } from "../tools/qemu.ts"
+import { FREEROUTING_JAR, JAVA_DOCKER_MARK, JAVA_IMAGE, JRE_DIR, jreJava } from "../tools/freerouting.ts"
+import { KICAD_IMAGE } from "../tools/env.ts"
+import { detectNativeKicad, type NativeKicad } from "../tools/kicad-native.ts"
+import { designNeeds, type DesignNeeds } from "./design-needs.ts"
+import { dockerUsable } from "../tools/toolchain.ts"
 
-export type Domain = "board" | "case" | "firmware" | "sim" | "grblhal" | "fluidnc" | "marlin"
+export type Domain = "board" | "routing" | "case" | "firmware" | "sim" | "grblhal" | "fluidnc" | "marlin"
 // The domains every kind of design can use: what "all" installs. A CNC's packs are pulled only for a CNC of that
 // firmware, or by name (the user, 27 Nov 2026: "only what they need. Like if they want to build CNCs, only they pull
 // needed deps"; FluidNC's alone is 2.9 GB).
-export const GENERAL_DOMAINS: Domain[] = ["board", "case", "firmware", "sim"]
+// routing is the board's own second half (BRI-33): Freerouting for boards tscircuit can't finish, and KiCad's fab checks.
+export const GENERAL_DOMAINS: Domain[] = ["board", "routing", "case", "firmware", "sim"]
 export const CNC_DOMAINS: Domain[] = ["grblhal", "fluidnc", "marlin"]
 export interface DomainInfo {
 	what: string
@@ -34,6 +40,12 @@ export interface DomainInfo {
 
 export const DOMAINS: Record<Domain, DomainInfo> = {
 	board: { what: "tscircuit and bun, pinned (the board's generator, autorouter and pictures)", sizeMb: 923, seconds: 35, gives: "a routed board, its fab files and pictures of it" },
+	// Freerouting's jar (64.6 MB) and Adoptium's Temurin 25 JRE (42-62 MB by OS), downloaded from their releases at install
+	// time and never bundled (Freerouting is GPLv3), plus KiCad 10 for Freerouting's DSN and SES steps and the fab checks:
+	// this machine's own KiCad 10 when kicad-cli and its pcbnew are both 10.x (kicad-native.ts), else Docker's
+	// kicad/kicad:10.0 image (2.61 GB, measured 9 Dec 2026). sizeMb is the Docker case; about 125 MB with your own KiCad.
+	// The seconds are an ESTIMATE (the image pull dominates), not measured on a clean container.
+	routing: { what: "Freerouting 2.5.0 and a Java 25 runtime (Adoptium Temurin), pinned, about 125 MB; plus KiCad 10 for its board steps and the fab checks: your own KiCad 10 if you have it, else Docker's kicad/kicad:10.0 image (2.6 GB)", sizeMb: 2740, seconds: 180, gives: "boards tscircuit's router can't finish routed by Freerouting, and KiCad's fab checks on every board", needs: "your own KiCad 10, or Docker" },
 	case: { what: "Python 3.12 and build123d 0.13, pinned (the CAD kernel for cases, chassis and printed parts), through uv", sizeMb: 945, seconds: 75, gives: "the case or chassis as STEP and STL, and the robot's assembly pictures", needs: "the system's OpenGL library (libGL.so.1): on a desktop it's there; on a minimal Linux, `sudo apt install libgl1`" },
 	// PlatformIO itself measured 122 MB with its Python, 11 s; the chip's platform and compiler it fetches on the first
 	// firmware build are not counted (about 1 GB for the ESP32 family: an ESTIMATE, not measured on the clean container).
@@ -60,7 +72,9 @@ export const DOMAINS: Record<Domain, DomainInfo> = {
 // A domain's install time for people (the MCP notes, connect, the welcome page): rounded, so the copy doesn't drift
 // with each measurement (the seconds above stay the measured data).
 export const aboutTime = (s: number): string => (s <= 45 ? "about half a minute" : s <= 90 ? "about a minute" : `about ${Math.round(s / 60)} minutes`)
-export const describeDomain = (d: Domain): string => `${d}: about ${DOMAINS[d].sizeMb >= 1000 ? `${(DOMAINS[d].sizeMb / 1000).toFixed(1)} GB` : `${DOMAINS[d].sizeMb} MB`} and ${DOMAINS[d].seconds} s, once, for ${DOMAINS[d].what}; gives ${DOMAINS[d].gives}`
+// routing's size depends on the machine: its own KiCad 10, or Docker's image.
+export const ROUTING_SIZE = "~125 MB with your own KiCad 10, else ~2.7 GB with Docker's KiCad image"
+export const describeDomain = (d: Domain): string => d === "routing" ? `routing: ${ROUTING_SIZE}, ${aboutTime(DOMAINS.routing.seconds)} (an estimate), once, for ${DOMAINS.routing.gives}` : `${d}: about ${DOMAINS[d].sizeMb >= 1000 ? `${(DOMAINS[d].sizeMb / 1000).toFixed(1)} GB` : `${DOMAINS[d].sizeMb} MB`} and ${DOMAINS[d].seconds} s, once, for ${DOMAINS[d].what}; gives ${DOMAINS[d].gives}`
 
 // uv, pinned by release and checksum: it brings its own Python, so the case and firmware domains need nothing from the
 // system but the libraries the CAD kernel loads.
@@ -85,6 +99,10 @@ export interface InstallDeps {
 	// Runs a command; resolves its exit code. Tests replace it.
 	exec?: (cmd: string, args: string[], opts?: { cwd?: string; env?: Record<string, string> }) => Promise<number>
 	fetch?: typeof fetch
+	// routing (tests replace these): the pins, this machine's KiCad and whether Docker runs.
+	routingPins?: RoutingPins
+	kicad?: () => Promise<NativeKicad>
+	dockerOk?: () => Promise<boolean>
 }
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url))
@@ -226,10 +244,106 @@ async function pinnedClone(home: string, src: { url: string; sha: string; dir: s
 	}
 }
 
+// Freerouting and its Java, pinned here by URL and sha256: the jar's as setup.ts pins it; the JREs' (Temurin 25.0.5.1+2)
+// read once from Adoptium's API on 9 Dec 2026 and cross-checked against each release asset's own .sha256.txt (all five
+// matched). Nothing is looked up at install time: a download whose sha256 isn't the one here installs nothing
+// (fetchChecked), and moving to another release is a deliberate commit of new pins.
+export interface Pinned { url: string; sha256: string; bytes: number }
+export interface RoutingPins { jar: Pinned; jre: Record<string, Pinned> }
+const TEMURIN = "https://github.com/adoptium/temurin25-binaries/releases/download/jdk-25.0.5.1%2B2"
+export const ROUTING_PINS: RoutingPins = {
+	jar: { url: "https://github.com/freerouting/freerouting/releases/download/v2.5.0/freerouting-2.5.0.jar", sha256: "f6f51bb02245e8e717f9359bd260cc9c5c0b1bc0acc8b7cb2cd5b8ffeb5de3c7", bytes: 64_599_107 },
+	jre: {
+		"x64-linux": { url: `${TEMURIN}/OpenJDK25U-jre_x64_linux_hotspot_25.0.5.1_2.tar.gz`, sha256: "2edef9e4f81ec5ee426d023336d4cfbd7b4644e99884e7a73a6a867b70b17acf", bytes: 61_751_939 },
+		"aarch64-linux": { url: `${TEMURIN}/OpenJDK25U-jre_aarch64_linux_hotspot_25.0.5.1_2.tar.gz`, sha256: "c6161dcfb365024fbfbcda265343d562d6f821c78dd8e7aeaeaf294893f6ff8b", bytes: 60_526_698 },
+		"x64-mac": { url: `${TEMURIN}/OpenJDK25U-jre_x64_mac_hotspot_25.0.5.1_2.tar.gz`, sha256: "fac7e81bba96b45cfc3381dbc8bbca6ffd129e3e30aed70493245b61dde7d639", bytes: 42_215_950 },
+		"aarch64-mac": { url: `${TEMURIN}/OpenJDK25U-jre_aarch64_mac_hotspot_25.0.5.1_2.tar.gz`, sha256: "70adbb3ce5cf924c8b60dd84272fdd5fba6d021014aa0c1f5cf66a198bd270c5", bytes: 56_303_568 },
+		"x64-windows": { url: `${TEMURIN}/OpenJDK25U-jre_x64_windows_hotspot_25.0.5.1_2.zip`, sha256: "3260a1b9899f30ac80d737daafc053042c525249f52d066101fbf81d78d73f25", bytes: 58_599_439 },
+	},
+}
+export const jreTarget = (platform: NodeJS.Platform = process.platform, arch: string = process.arch): string | null => {
+	const a = arch === "x64" ? "x64" : arch === "arm64" ? "aarch64" : null
+	const o = platform === "linux" ? "linux" : platform === "darwin" ? "mac" : platform === "win32" ? "windows" : null
+	return a && o ? `${a}-${o}` : null
+}
+const mb = (bytes: number) => `${Math.round(bytes / 1e6)} MB`
+
+// routing: KiCad first (nothing is downloaded when neither this machine's KiCad 10 nor Docker can run its steps), then
+// the jar and the JRE, each to a temporary name, checked, then moved in; the image pull last. Anything this call put
+// down is removed again when a later step fails: no half-install.
+async function installRouting(d: Required<InstallDeps>): Promise<{ installed: boolean; note: string }> {
+	const home = d.home
+	const pins = d.routingPins
+	const jar = join(home, FREEROUTING_JAR)
+	const java = join(home, jreJava())
+	const kicad = await d.kicad()
+	const docker = kicad.ok ? false : await d.dockerOk()
+	if (!kicad.ok && !docker) throw new Error(`routing needs KiCad 10 for Freerouting's board steps and the fab checks: ${kicad.why}, and Docker isn't running for its image. Install KiCad 10 (https://www.kicad.org/download/) or Docker, then run setup routing again. Nothing was installed`)
+	const target = jreTarget()
+	const jre = target ? pins.jre[target] : undefined
+	if (!jre) throw new Error(`no pinned Java 25 runtime for ${process.platform}-${process.arch}: nothing was installed`)
+	const tools = join(home, "tools")
+	mkdirSync(tools, { recursive: true })
+	const made: string[] = []
+	try {
+		if (!existsSync(jar)) {
+			d.log(`routing: Freerouting 2.5.0's jar, ${mb(pins.jar.bytes)}, from ${new URL(pins.jar.url).host}`)
+			const part = `${jar}.part`
+			writeFileSync(part, await fetchChecked(pins.jar.url, pins.jar.sha256, d))
+			renameSync(part, jar)
+			made.push(jar)
+		}
+		if (!existsSync(java)) {
+			d.log(`routing: a Java 25 runtime (Adoptium Temurin JRE), ${mb(jre.bytes)}, from ${new URL(jre.url).host}`)
+			const zip = jre.url.endsWith(".zip")
+			const archive = join(tools, `jre-25.download${zip ? ".zip" : ".tar.gz"}`)
+			const unpack = join(tools, "jre-25.installing")
+			rmSync(unpack, { recursive: true, force: true })
+			try {
+				writeFileSync(archive, await fetchChecked(jre.url, jre.sha256, d))
+				mkdirSync(unpack, { recursive: true })
+				if ((await d.exec("tar", zip ? ["xf", archive, "-C", unpack] : ["xzf", archive, "-C", unpack])) !== 0) throw new Error("couldn't unpack the Java runtime")
+				// One folder at the archive's top (jdk-25.0.5.1+2-jre): it becomes tools/jre-25.
+				const top = readdirSync(unpack)
+				if (top.length !== 1) throw new Error("the Java runtime's archive isn't one folder")
+				rmSync(join(home, JRE_DIR), { recursive: true, force: true })
+				renameSync(join(unpack, top[0]), join(home, JRE_DIR))
+				made.push(join(home, JRE_DIR))
+			} finally {
+				rmSync(archive, { force: true })
+				rmSync(unpack, { recursive: true, force: true })
+			}
+			if (!existsSync(java) || (await d.exec(java, ["-version"])) !== 0) {
+				// The portable runtime doesn't start here (an old glibc, a locked-down /tmp): Docker's Java image instead.
+				rmSync(join(home, JRE_DIR), { recursive: true, force: true })
+				made.pop()
+				if (!(await d.dockerOk())) throw new Error("the Java runtime doesn't start on this machine, and Docker isn't running for its image")
+				d.log(`routing: the Java runtime doesn't start here, so Docker's ${JAVA_IMAGE} image instead (about 350 MB)`)
+				if ((await d.exec("docker", ["pull", JAVA_IMAGE])) !== 0) throw new Error(`docker pull ${JAVA_IMAGE} failed`)
+				writeFileSync(join(home, JAVA_DOCKER_MARK), `${JAVA_IMAGE}: the portable Java didn't start here\n`)
+				made.push(join(home, JAVA_DOCKER_MARK))
+			}
+		}
+		if (!kicad.ok) {
+			d.log(`routing: KiCad 10 as Docker's ${KICAD_IMAGE} image, 2.6 GB (${kicad.why})`)
+			if ((await d.exec("docker", ["pull", KICAD_IMAGE])) !== 0) throw new Error(`docker pull ${KICAD_IMAGE} failed`)
+		}
+	} catch (e) {
+		for (const p of made) rmSync(p, { recursive: true, force: true })
+		rmSync(`${jar}.part`, { force: true })
+		throw e
+	}
+	return { installed: true, note: `Freerouting and its Java in ${tools}; KiCad 10: ${kicad.ok ? `yours (${kicad.version})` : `Docker's ${KICAD_IMAGE}`}` }
+}
+
 // Installs one domain into the tools home. Idempotent: an installed domain is left as it is.
 export async function installDomain(domain: Domain, deps: InstallDeps = {}): Promise<{ installed: boolean; note: string }> {
-	const d: Required<InstallDeps> = { home: deps.home ?? bringupHome(), log: deps.log ?? ((m) => console.error(m)), exec: deps.exec ?? execDefault, fetch: deps.fetch ?? fetch }
+	const d: Required<InstallDeps> = { home: deps.home ?? bringupHome(), log: deps.log ?? ((m) => console.error(m)), exec: deps.exec ?? execDefault, fetch: deps.fetch ?? fetch, routingPins: deps.routingPins ?? ROUTING_PINS, kicad: deps.kicad ?? (() => detectNativeKicad()), dockerOk: deps.dockerOk ?? dockerUsable }
 	const home = d.home
+	if (domain === "routing") {
+		if (installedDomains(home).includes("routing")) return { installed: false, note: "routing tools already installed" }
+		return installRouting(d)
+	}
 	if (domain === "board") {
 		const dir = join(home, "tools", "node")
 		if (existsSync(join(dir, "node_modules", ".bin", BIN.tsci))) return { installed: false, note: "board tools already installed" }
@@ -304,6 +418,7 @@ export async function installDomain(domain: Domain, deps: InstallDeps = {}): Pro
 // installed, and "all" never explained).
 const SHORT: Record<Domain, string> = {
 	board: "a routed board, its fab files and pictures of it",
+	routing: "the boards tscircuit can't finish, routed; KiCad's fab checks",
 	case: "the case or chassis as STEP and STL, a robot's 3D pictures",
 	firmware: "firmware built against the board's real pin map",
 	sim: "a robot's firmware in QEMU driving its MuJoCo model",
@@ -311,34 +426,54 @@ const SHORT: Record<Domain, string> = {
 	fluidnc: "a FluidNC CNC's own firmware with its config in flash",
 	marlin: "a 3D printer's own Marlin firmware",
 }
-export function setupListing(home = bringupHome()): string {
+// What a first design needs, before this machine has any (BRI-33): the board with its routing (one pair, so a first
+// board is routed on the best path), the case and firmware; sim for a robot, a CNC pack for a machine on its firmware.
+export const FIRST_DESIGN: Domain[] = ["board", "routing", "case", "firmware"]
+const NOT_YET: Partial<Record<Domain, string>> = { routing: "offered with the board, for a design that has one", sim: "offered for a robot" }
+// The domains to offer, in listing order: what this machine's designs need (src/setup/design-needs.ts), or a first
+// design's when it has none.
+export const offered = (mine: DesignNeeds): Domain[] => [...GENERAL_DOMAINS, ...CNC_DOMAINS].filter((d) => (mine.designs ? d in mine.needs : FIRST_DESIGN.includes(d)))
+
+export function setupListing(home = bringupHome(), mine: DesignNeeds = designNeeds()): string {
 	const have = new Set(installedDomains(home))
 	const all = GENERAL_DOMAINS
-	const size = (d: Domain) => (DOMAINS[d].sizeMb >= 1000 ? `~${(DOMAINS[d].sizeMb / 1000).toFixed(1)} GB` : `~${DOMAINS[d].sizeMb} MB`)
-	const row = (d: Domain) => `  ${d.padEnd(9)} ${(have.has(d) ? "installed" : "not installed").padEnd(14)} ${`${size(d)}, ~${DOMAINS[d].seconds} s`.padEnd(16)} ${SHORT[d]}`
+	const want = new Set(offered(mine))
+	const size = (d: Domain) => d === "routing" ? "~125 MB-2.7 GB" : (DOMAINS[d].sizeMb >= 1000 ? `~${(DOMAINS[d].sizeMb / 1000).toFixed(1)} GB` : `~${DOMAINS[d].sizeMb} MB`)
+	// A CNC pack that's here says what it takes on disk, measured (BRI-33): what removing it frees.
+	const held = (d: Domain) => (isPack(d) ? packBytes(d, home) : 0)
+	// A domain no design here needs says when it will be offered.
+	const later = (d: Domain) => (have.has(d) || held(d) || want.has(d) ? "" : `  (${NOT_YET[d] ?? (isPack(d) ? "offered for a machine on it" : "none of your designs needs it yet")})`)
+	const row = (d: Domain) => `  ${d.padEnd(9)} ${(have.has(d) ? "installed" : held(d) ? "partly there" : "not installed").padEnd(14)} ${(held(d) ? `${human(held(d))} on disk` : `${size(d)}, ~${DOMAINS[d].seconds} s`).padEnd(16)} ${SHORT[d]}${later(d)}`
 	const rows = all.map(row)
-	const missing = all.filter((d) => !have.has(d))
+	const missing = [...all, ...CNC_DOMAINS].filter((d) => want.has(d) && !have.has(d))
+	const names = (ds: Domain[]) => (ds.length > 1 ? `${ds.slice(0, -1).join(", ")} and ${ds.at(-1)}` : ds.join(""))
 	return [
 		`${PRODUCT}'s tools, each installed once into ${home} (pinned versions, nothing system-wide):`,
+		mine.designs
+			? `Your ${mine.designs} design${mine.designs > 1 ? "s" : ""} on this machine need ${names(offered(mine))}; setup offers only those.`
+			: `No designs on this machine yet: a first design needs ${names(FIRST_DESIGN)}; sim is offered for a robot, a CNC pack for a machine on its firmware.`,
 		"",
 		...rows,
 		"           (firmware's first build then downloads the chip's compiler: ~1 GB more, 2.5-3 min, once)",
 		"",
 		missing.length
-			? `Install:  npx bringup-mcp setup ${missing.join(" ")}${missing.length > 1 ? `      (or one at a time; "all" installs every domain)` : ""}`
-			: "Everything is installed.",
+			? `Install:  npx bringup-mcp setup ${missing.join(" ")}${missing.length > 1 ? `      (or one at a time; "all" installs every domain above)` : ""}`
+			: mine.designs ? "Everything your designs need is installed." : "Everything a first design needs is installed.",
 		"Without a domain's tools, designs still run: those parts are stubbed and the run's summary says which command builds them.",
 		"",
 		"For CNC machines and 3D printers only (not in \"all\"; each needs firmware first, and is pulled for a machine on that firmware):",
 		...CNC_DOMAINS.map(row),
 		`           (install one by name: npx bringup-mcp setup grblhal | fluidnc | marlin${process.platform === "linux" ? "" : "; grblHAL's simulated machine needs Linux"})`,
+		...(CNC_DOMAINS.some(held) ? [`Remove:   npx bringup-mcp setup remove ${CNC_DOMAINS.filter(held).join(" ")}      (frees that space; install it again by name when a design needs it)`] : []),
 	].join("\n")
 }
 
-// `npx bringup-mcp setup [board|case|firmware|all]`: what each would download, then the install. With no domain it
+// `npx bringup-mcp setup [board|case|firmware|sim|all|grblhal|fluidnc|marlin]`: what each would download, then the install;
+// `setup remove <pack>` removes a CNC or printer pack (BRI-33). With no domain it
 // only lists them, so nothing is downloaded by accident.
 export async function setupCli(args: string[]): Promise<number> {
 	const asked = args.filter((a) => !a.startsWith("-"))
+	if (asked[0] === "remove") return removeCli(asked.slice(1))
 	const known = [...GENERAL_DOMAINS, ...CNC_DOMAINS]
 	const picked = asked.includes("all") ? GENERAL_DOMAINS : (asked.filter((a) => known.includes(a as Domain)) as Domain[])
 	const unknown = asked.filter((a) => a !== "all" && !known.includes(a as Domain))
@@ -352,12 +487,61 @@ export async function setupCli(args: string[]): Promise<number> {
 		try {
 			const r = await installDomain(dm)
 			console.error(`${dm}: ${r.note}${r.installed ? ` (${Math.round((Date.now() - t) / 1000)} s)` : ""}`)
+			// The board's second half, offered with its size (BRI-33): without it, a board tscircuit can't finish fails.
+			// The board's pair: offered whenever the board is (design-needs.ts).
+			if (dm === "board" && !picked.includes("routing") && !installedDomains().includes("routing") && offered(designNeeds()).includes("routing")) console.error(`routing: not installed. Boards tscircuit's router can't finish need it, and the order checklist's fab checks too: ${describeDomain("routing")}. Install: npx bringup-mcp setup routing`)
 		} catch (e) {
 			failed = true
 			console.error(`${dm}: ${(e as Error).message}`)
 		}
 	}
 	return failed ? 1 : 0
+}
+
+// BRI-33: a CNC pack takes only its own folders in the tools home, so it can be removed as it came (the user, 27 Nov
+// 2026: "we should not clutter user's PC"). grblHAL's Renode goes with it (the pack brought it; a chip simulated in
+// Renode installs it again with the pack). Not here: a chip's PlatformIO platform in ~/.platformio, shared by every
+// design on that chip (PlatformIO's own `pio pkg uninstall` removes it), and the general domains, which share one
+// Python environment.
+export const PACK_DIRS: Record<"grblhal" | "fluidnc" | "marlin", string[]> = {
+	grblhal: [CNC_SOURCES.grblhal.dir, "tools/renode"],
+	fluidnc: [CNC_SOURCES.fluidnc.dir, "tools/pio-fluidnc"],
+	marlin: [CNC_SOURCES.marlin.dir],
+}
+const isPack = (d: string): d is keyof typeof PACK_DIRS => Object.hasOwn(PACK_DIRS, d)
+
+// Bytes a folder takes, links not followed (a link counts as itself); 0 when it isn't there.
+export function diskBytes(path: string): number {
+	let st
+	try { st = lstatSync(path) } catch { return 0 }
+	if (!st.isDirectory()) return st.size
+	let n = 0
+	for (const e of readdirSync(path)) n += diskBytes(join(path, e))
+	return n
+}
+const human = (b: number): string => (b >= 1e9 ? `${(b / 1e9).toFixed(1)} GB` : b >= 1e6 ? `${Math.round(b / 1e6)} MB` : `${Math.round(b / 1e3)} kB`)
+export const packBytes = (pack: keyof typeof PACK_DIRS, home = bringupHome()): number => PACK_DIRS[pack].reduce((n, d) => n + diskBytes(join(home, d)), 0)
+
+// Removes a CNC pack's folders (and a half-finished install of it). Returns what it freed.
+export function removePack(pack: keyof typeof PACK_DIRS, home = bringupHome()): { removed: boolean; bytes: number } {
+	const bytes = packBytes(pack, home) + PACK_DIRS[pack].reduce((n, d) => n + diskBytes(join(home, `${d}.installing`)), 0)
+	if (!bytes) return { removed: false, bytes: 0 }
+	for (const d of PACK_DIRS[pack]) for (const p of [d, `${d}.installing`]) rmSync(join(home, p), { recursive: true, force: true })
+	return { removed: true, bytes }
+}
+
+// `setup remove <pack>...`: CNC packs only; anything else says why not.
+function removeCli(names: string[]): number {
+	if (!names.length || names.some((n) => !isPack(n))) {
+		const bad = names.filter((n) => !isPack(n))
+		console.error(`${bad.length ? `can't remove ${bad.join(", ")}: ` : ""}setup remove takes the CNC and printer packs (${CNC_DOMAINS.join(", ")}). The board, case, firmware and sim tools share one environment in ${bringupHome()}: delete that folder to remove them all.`)
+		return 2
+	}
+	for (const n of names as (keyof typeof PACK_DIRS)[]) {
+		const r = removePack(n)
+		console.error(r.removed ? `${n}: removed, ${human(r.bytes)} freed` : `${n}: not installed, nothing to remove`)
+	}
+	return 0
 }
 
 // For tests and doctor: the domains installed in a tools home.
@@ -372,6 +556,9 @@ function fluidncPlatformInstalled(home: string): boolean {
 export function installedDomains(home = bringupHome()): Domain[] {
 	const out: Domain[] = []
 	if (existsSync(join(home, "tools", "node", "node_modules", ".bin", BIN.tsci))) out.push("board")
+	// Its jar and Java in the tools home; KiCad 10 (the machine's or the image) is checked when it installs and at each
+	// build (freerouting.ts routingReady).
+	if (existsSync(join(home, FREEROUTING_JAR)) && (existsSync(join(home, jreJava())) || existsSync(join(home, JAVA_DOCKER_MARK)))) out.push("routing")
 	const lib = join(home, ".venv", "lib")
 	// Linux and macOS: .venv/lib/python3.12/site-packages; Windows: .venv/Lib/site-packages.
 	const site = existsSync(lib) ? [join(lib, "site-packages"), ...readdirSync(lib).map((v) => join(lib, v, "site-packages"))] : []

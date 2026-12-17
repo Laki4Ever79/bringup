@@ -19,11 +19,11 @@ test("the catalog's module: wired off the board through two screw terminals and 
 	assert.deepEqual(entry.body, [21, 12.1, 10])
 	assert.match(entry.notes, /OFF the board/)
 	assert.ok(THROUGH_HOLE_FOOTPRINT.test(D36V50_OFFBOARD_FOOTPRINT), "nothing goes on the underside below its holes")
-	// The KF301's rating (17 A, its catalog entry) covers the module's 5.5 A out and its input at 80 % from 5.5 V.
-	// Its ratedA once the connector-current check adds it (lead-3's 4a), its notes until then.
+	// The KF301's rating (16 A: Kefa's UL figure, the lower of its two; conn-current, 7 Dec 2026) covers the module's 5.5 A
+	// out and its input at 80 % from 5.5 V.
 	const kf = catalog.find((p) => p.mpn === "KF301-5.0-2P")! as (typeof catalog)[number] & { ratedA?: number }
 	const rated = kf.ratedA ?? Number(/(\d+) A \//.exec(kf.notes)?.[1])
-	assert.equal(rated, 17)
+	assert.equal(rated, 16)
 	assert.ok((5 * 5.5) / (0.8 * 5.5) < rated)
 })
 

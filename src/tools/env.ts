@@ -11,6 +11,7 @@ import { QEMU_BINS } from "./qemu.ts"
 import { popplerAvailable } from "../learn/docs.ts"
 import { dockerBuildsWork, imagePresent, mountDirs, toolchainImage, writeShims } from "./toolchain.ts"
 import { envPath } from "../env/paths.ts"
+import { nativeKicad } from "./kicad-native.ts"
 
 export const KICAD_IMAGE = "kicad/kicad:10.0"
 
@@ -18,6 +19,11 @@ export interface Env {
 	root: string
 	tsci: string | null
 	kicad: "docker" | "local" | null
+	// Why a KiCad on this machine isn't used (src/tools/kicad-native.ts: not KiCad 10 through and through). Optional.
+	kicadWhy?: string
+	// Freerouting can run here: its jar, a Java (the tools home's portable one, else Docker's) and KiCad 10's pcbnew for
+	// its DSN and SES steps (src/tools/freerouting.ts routingReady). Optional.
+	freerouting?: boolean
 	python: string | null
 	pio: string | null
 	// Espressif's QEMU in tools/qemu, only if it actually starts (it needs tools/qemu/lib, see docs/details.md). Optional.
@@ -66,8 +72,9 @@ export async function detectEnvironment(root: string): Promise<Env> {
 	// Either of Espressif's QEMUs (src/tools/qemu.ts): the riscv32 one (ESP32-C3), else the xtensa one (ESP32-S3); each
 	// run checks its own chip's binary.
 	const qemuPath = toolAt(root, QEMU_BINS.riscv32) ?? toolAt(root, QEMU_BINS.xtensa)
+	// A local KiCad counts only when it is KiCad 10 with its pcbnew (kicad-native.ts); else the image, and the reason.
 	const [localKicad, dockerKicad, qemu] = await Promise.all([
-		run("kicad-cli", ["version"], { timeoutMs: 10_000 }),
+		nativeKicad(),
 		run("docker", ["image", "inspect", KICAD_IMAGE], { timeoutMs: 10_000 }),
 		qemuPath ? run(qemuPath, ["--version"], { timeoutMs: 10_000, env: qemuEnv(root) }) : Promise.resolve(null),
 	])
@@ -80,7 +87,10 @@ export async function detectEnvironment(root: string): Promise<Env> {
 		...tools,
 		nodeModules,
 		...(toolchain ? { ...toolchain.shims, toolchain: { image: toolchain.image, tools: toolchain.tools } } : {}),
-		kicad: localKicad.code === 0 ? "local" : dockerKicad.code === 0 && dockerBuildsWork() ? "docker" : null,
+		kicad: localKicad.ok ? "local" : dockerKicad.code === 0 && dockerBuildsWork() ? "docker" : null,
+		...(!localKicad.ok && localKicad.version ? { kicadWhy: localKicad.why } : {}),
+		// Loaded here, not at the top: freerouting.ts imports this module.
+		freerouting: await (await import("./freerouting.ts")).routingReady(root),
 		qemu: qemu?.code === 0 ? qemuPath : null,
 		wokwi: local(root, "tools/wokwi-cli/wokwi-cli"),
 		wokwiToken: Boolean(process.env.WOKWI_CLI_TOKEN),
@@ -151,7 +161,10 @@ async function sharedContainer(): Promise<string | null> {
 }
 
 export async function kicadCli(env: Env, args: string[], cwd: string, timeoutMs: number): Promise<RunResult> {
-	if (env.kicad === "local") return run("kicad-cli", args, { cwd, timeoutMs })
+	if (env.kicad === "local") {
+		const k = await nativeKicad()
+		return run(k.ok ? k.cli : "kicad-cli", args, { cwd, timeoutMs })
+	}
 	if (env.kicad === "docker") {
 		const real = existsSync(cwd) ? realpathSync(cwd) : cwd
 		if (real.startsWith(tmpRoot() + sep)) {

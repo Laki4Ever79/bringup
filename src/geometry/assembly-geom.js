@@ -18,11 +18,11 @@ export function footprint(b) {
 }
 
 // A carrier is a HAT: it sits on top of the bought board it carries, on the board's 40-pin header, held by spacers on
-// the same holes. The gap between the two boards is the spacers' height: the Raspberry Pi M.2 HAT+ "is supplied with a
-// 16mm stacking header and threaded spacers, so it can be fitted to a Raspberry Pi 5 with the Raspberry Pi Active
-// Cooler in place" (https://www.raspberrypi.com/products/m2-hat-plus/). That gap clears the cooler, so it is used here.
+// the same holes. The gap between the two boards is the spacers' height: Raspberry Pi ships its M.2 HAT+ with a 16 mm
+// stacking header and threaded spacers so it fits over a Raspberry Pi 5 with the Active Cooler in place (its product page,
+// named without a link: raspberrypi.com's terms forbid one, lead-6 8 Dec 2026). That gap clears the cooler, so it is used.
 export const HAT_STACK_MM = 16
-export const HAT_STACK_SOURCE = { url: "https://www.raspberrypi.com/products/m2-hat-plus/", where: "'supplied with a 16mm stacking header and threaded spacers, so it can be fitted to a Raspberry Pi 5 with the Raspberry Pi Active Cooler in place'" }
+export const HAT_STACK_SOURCE = { url: "", where: "Raspberry Pi's page 'M.2 HAT+': supplied with a 16 mm stacking header and threaded spacers, to fit over a Raspberry Pi 5 with the Active Cooler in place; recorded 25 Nov 2026 (no link: raspberrypi.com's terms forbid one)" }
 const PCB_MM = 1.6
 // The underside of a HAT over a board whose underside is at `baseZ`: the board, then the spacers.
 export const hatBaseZ = (baseZ) => baseZ + PCB_MM + HAT_STACK_MM

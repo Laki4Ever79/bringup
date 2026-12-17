@@ -1,6 +1,6 @@
 // A system of boards (docs/system.md): the boards, and the links between them. Written by the engineer as
 // system.json; each board is an ordinary Bringup design, and each link becomes one entry in both boards' links field.
-import { readFileSync } from "node:fs"
+import { existsSync, readFileSync } from "node:fs"
 import { dirname, resolve } from "node:path"
 import type { Connector, LinkMessage } from "../contract/types.ts"
 import { assemblyErrors, type SystemAssembly } from "./assembly.ts"
@@ -229,6 +229,17 @@ export function loadSpec(path: string): SystemSpec {
 	const s = JSON.parse(readFileSync(path, "utf8")) as SystemSpec
 	const base = dirname(resolve(path))
 	return { ...s, boards: s.boards.map((b) => ({ ...b, ...(b.brief ? { brief: resolve(base, b.brief) } : {}), ...(b.run ? { run: resolve(base, b.run) } : {}) })) }
+}
+
+// The briefs and run folders a spec names that aren't there (8 Dec walk: a spec copied outside examples/ kept relative
+// briefs that no longer resolved, and its mock sat 25 minutes with empty board folders). Checked before any board starts.
+export function missingPaths(spec: SystemSpec): string[] {
+	const out: string[] = []
+	for (const b of spec.boards) {
+		if (b.brief && !existsSync(b.brief)) out.push(`board ${b.name}: its brief ${b.brief} doesn't exist`)
+		if (b.run && !existsSync(b.run)) out.push(`board ${b.name}: its run folder ${b.run} doesn't exist`)
+	}
+	return out
 }
 
 // The CAN buses of a system: each link's own, or the segments that name one bus (link.can.bus), daisy-chained.
